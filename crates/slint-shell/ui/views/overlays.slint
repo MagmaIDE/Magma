@@ -7,9 +7,15 @@ export struct CompletionEntry {
     detail: string,
 }
 
+export struct HoverSpan {
+    text: string,
+    color: color,
+}
+
 export struct HoverLine {
     text: string,
     kind: string,
+    spans: [HoverSpan],
 }
 
 export component HoverCard inherits Rectangle {
@@ -27,33 +33,77 @@ export component HoverCard inherits Rectangle {
     height: root.hover-height;
     clip: true;
     background: Theme.surface-panel;
-    border-radius: 10px;
+    border-radius: 8px;
     border-width: 1px;
     border-color: Theme.border;
-    drop-shadow-blur: 24px;
-    drop-shadow-color: #00000080;
+    drop-shadow-blur: 20px;
+    drop-shadow-color: #00000066;
+    drop-shadow-offset-y: 4px;
 
     VerticalLayout {
-        padding: 12px;
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 10px;
+        padding-bottom: 8px;
         spacing: 6px;
 
         ScrollView {
             vertical-stretch: 1;
+            min-height: 24px;
 
             VerticalLayout {
                 spacing: 4px;
                 for line in root.hover-lines : Rectangle {
-                    height: line-text.preferred-height + 8px;
-                    background: line.kind == "code" ? Theme.fill-muted : transparent;
-                    border-radius: line.kind == "code" ? 6px : 0px;
+                    property <bool> diag: line.kind == "error" || line.kind == "warning" || line.kind == "info";
+                    property <bool> spanned: line.kind == "code" && line.spans.length > 0;
+                    property <color> tint: line.kind == "error" ? Theme.danger
+                        : line.kind == "warning" ? Theme.warning : Theme.accent;
+                    height: spanned ? Theme.font-ui + 14px : line-text.preferred-height + 8px;
+                    clip: true;
+                    background: line.kind == "code" ? Theme.surface
+                        : diag ? tint.with-alpha(0.10) : transparent;
+                    border-radius: line.kind == "code" || diag ? 6px : 0px;
+                    border-width: line.kind == "code" ? 1px : 0px;
+                    border-color: Theme.border;
+
+                    if line.kind == "code" || diag : Rectangle {
+                        x: 0px;
+                        width: 3px;
+                        background: line.kind == "code" ? Theme.accent : tint;
+                    }
+
+                    if line.kind == "muted" || diag : Text {
+                        x: diag ? 10px : 0px;
+                        y: 4px;
+                        text: line.kind == "error" ? "\u{EA87}" : line.kind == "warning" ? "\u{EA6C}" : "\u{EA74}";
+                        color: diag ? tint : Theme.text-faint;
+                        font-family: "Symbols Nerd Font";
+                        font-size: Theme.font-small;
+                    }
+
+                    if spanned : HorizontalLayout {
+                        x: 10px;
+                        y: 0px;
+                        height: parent.height;
+                        alignment: start;
+                        for span in line.spans : Text {
+                            text: span.text;
+                            color: span.color;
+                            font-size: Theme.font-ui;
+                            font-family: Theme.font-mono;
+                            vertical-alignment: center;
+                        }
+                    }
 
                     line-text := Text {
-                        x: 8px;
+                        visible: !spanned;
+                        x: line.kind == "muted" ? 18px : diag ? 28px : line.kind == "code" ? 10px : 0px;
                         y: 4px;
-                        width: parent.width - 16px;
+                        width: parent.width - (line.kind == "muted" ? 18px : diag ? 36px : line.kind == "code" ? 18px : 0px);
                         text: line.text;
                         color: line.kind == "muted" ? Theme.text-secondary : Theme.text-primary;
-                        font-size: line.kind == "muted" ? Theme.font-small : Theme.font-ui;
+                        font-size: line.kind == "muted" || diag ? Theme.font-small
+                            : line.kind == "heading" ? 13px : Theme.font-ui;
                         font-weight: line.kind == "heading" ? 700 : 400;
                         font-family: line.kind == "code" ? Theme.font-mono : "";
                         wrap: word-wrap;
@@ -62,27 +112,46 @@ export component HoverCard inherits Rectangle {
             }
         }
 
-        // ── Footer link ────────────────────────────────────────────────
-        Rectangle { height: 1px; background: Theme.border; }
-        HorizontalLayout {
+        // Fixed on every axis: a layout shrinks a merely "preferred" height
+        // when the scrolled content is tall, which cropped this footer.
+        Rectangle {
+            height: 1px;
+            vertical-stretch: 0;
+            background: Theme.border;
+        }
+        footer := HorizontalLayout {
+            height: 24px;
+            vertical-stretch: 0;
+            alignment: end;
             Rectangle {
-                horizontal-stretch: 1;
-            }
-            Rectangle {
-                width: gd-label.preferred-width;
-                height: gd-label.preferred-height;
-                gd-touch := TouchArea {
-                    clicked => { root.go-to-definition(); }
+                width: gd-row.preferred-width + 16px;
+                border-radius: 4px;
+                background: gd-touch.has-hover ? Theme.fill : transparent;
+                gd-row := HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    Text {
+                        text: "Go to definition";
+                        color: gd-touch.has-hover ? Theme.accent : Theme.text-secondary;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "\u{EA9C}";
+                        color: gd-touch.has-hover ? Theme.accent : Theme.text-secondary;
+                        font-family: "Symbols Nerd Font";
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                    }
                 }
-                gd-label := Text {
-                    text: "Go to definition";
-                    color: gd-touch.has-hover ? Theme.accent : Theme.text-secondary;
-                    font-size: Theme.font-small;
+                gd-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.go-to-definition(); }
                 }
             }
         }
     }
-
 }
 
 export component CompletionPopup inherits Rectangle {

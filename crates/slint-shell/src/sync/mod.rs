@@ -8,6 +8,7 @@ mod agent;
 mod db;
 mod geometry;
 mod hover;
+mod hover_spans;
 mod overlays;
 mod render;
 pub(crate) mod scrollbar;

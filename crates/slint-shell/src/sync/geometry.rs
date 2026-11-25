@@ -69,7 +69,7 @@ pub(crate) fn editor_grid(app: &AppWindow, cell_w: u32, cell_h: u32) -> (u32, u3
 
 const CARD_W: f32 = 420.0;
 const LINE_H: f32 = 24.0;
-const CARD_CHROME: f32 = 64.0;
+const CARD_CHROME: f32 = 66.0;
 const CARD_MAX_H: f32 = 440.0;
 /// View-edge margin and pointer→card gaps.
 const EDGE: f32 = 8.0;
@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn geometry_grows_with_lines_and_caps() {
-        assert_eq!(hover_card_geometry(1), (420.0, 88.0));
+        assert_eq!(hover_card_geometry(1), (420.0, 90.0));
         assert_eq!(hover_card_geometry(100).1, 440.0);
     }
 

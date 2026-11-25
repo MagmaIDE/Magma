@@ -16,7 +16,7 @@ const RESHOW_MS: u64 = 1500;
 /// augmentation need.
 struct HoverTarget {
     word: String,
-    diag: Option<String>,
+    diag: Option<(String, String)>,
     offset: usize,
     buf_id: usize,
     /// Full text of the hovered line (newline included).
@@ -149,12 +149,37 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
             app.set_hover_x(x);
             app.set_hover_y(y);
             app.set_hover_height(ch);
+            let theme_fg = ed.theme_color("fg");
             let lines: Vec<crate::HoverLine> = card
                 .lines
                 .iter()
-                .map(|l| crate::HoverLine {
-                    text: l.text.as_str().into(),
-                    kind: l.kind.as_str().into(),
+                .map(|l| {
+                    let spans = if l.kind == "code" {
+                        let ranges = kernel::semantic::fallback_syntax::highlight_snippet(
+                            ed,
+                            card.buf_key,
+                            &l.text,
+                        );
+                        super::hover_spans::split_spans(&l.text, &ranges)
+                            .into_iter()
+                            .map(|(text, face)| {
+                                let (r, g, b) = face
+                                    .and_then(|f| ed.faces.get(&f).map(|s| s.fg))
+                                    .unwrap_or(theme_fg);
+                                crate::HoverSpan {
+                                    text: text.into(),
+                                    color: slint::Color::from_rgb_u8(r, g, b),
+                                }
+                            })
+                            .collect::<Vec<_>>()
+                    } else {
+                        Vec::new()
+                    };
+                    crate::HoverLine {
+                        text: l.text.as_str().into(),
+                        kind: l.kind.as_str().into(),
+                        spans: slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(spans))),
+                    }
                 })
                 .collect();
             state.m_hover_lines.set(lines, |m| app.set_hover_lines(m));
@@ -186,7 +211,14 @@ fn hover_target(ed: &mut kernel::state::Editor, buf_id: usize, offset: usize) ->
         .get_diagnostics()
         .into_iter()
         .find(|d| d.line == line)
-        .map(|d| d.display());
+        .map(|d| {
+            let kind = match d.severity {
+                kernel::text_engine::diagnostic::DiagnosticSeverity::Error => "error",
+                kernel::text_engine::diagnostic::DiagnosticSeverity::Warning => "warning",
+                _ => "info",
+            };
+            (kind.to_string(), d.display())
+        });
     let path = buf.path.clone().unwrap_or_default();
     Some(HoverTarget {
         word: buf.slice(ws, we),
@@ -274,10 +306,10 @@ fn build_card(
             text: format!("{} · {count} occurrences in {file}", t.word),
         });
     }
-    if let Some(d) = &t.diag {
+    if let Some((kind, text)) = &t.diag {
         lines.push(kernel::state::HoverLine {
-            kind: "muted".into(),
-            text: d.clone(),
+            kind: kind.clone(),
+            text: text.clone(),
         });
     }
     kernel::state::HoverCard {

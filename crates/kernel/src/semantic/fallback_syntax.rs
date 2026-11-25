@@ -98,6 +98,22 @@ pub fn on_buffer_dropped(ed: &mut Editor, key: usize) {
     ed.fallback_syntax.drop_buffer(key);
 }
 
+/// Colour ranges (byte offsets into `text`, face names) for a snippet shown
+/// outside the buffer, such as a hover signature, using the language rules of
+/// `buf_key`'s buffer.  Empty when that language has no rules.
+pub fn highlight_snippet(ed: &Editor, buf_key: usize, text: &str) -> Vec<(usize, usize, String)> {
+    let Some(arc) = ed.buffers.get(buf_key) else {
+        return Vec::new();
+    };
+    let lang = {
+        let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+        lang_for(&ed.fallback_syntax, &buf)
+    };
+    lang.and_then(|l| ed.fallback_syntax.rules.get(&l))
+        .map(|rules| scan(text, rules))
+        .unwrap_or_default()
+}
+
 /// Full scan when a buffer comes into existence, so opened files are
 /// colored before their first edit.
 pub fn on_buffer_created(ed: &mut Editor, key: usize) {
