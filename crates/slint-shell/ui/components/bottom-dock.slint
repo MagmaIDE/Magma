@@ -517,7 +517,7 @@ export component OutputView inherits Rectangle {
             }
             ToolbarIcon {
                 y: (parent.height - self.height) / 2;
-                glyph: "∅";
+                glyph: "\u{EABF}";
                 clicked => { root.clear(); }
             }
         }
@@ -707,19 +707,19 @@ export component BottomDock inherits Rectangle {
 
                 if root.tool == 0 : ToolbarIcon {
                     y: 2px;
-                    glyph: "+";
+                    glyph: "\u{EA60}";
                     tint: Theme.text-muted;
                     clicked => { root.terminal-new(); }
                 }
                 if root.tool == 2 && root.output-title != "" : ToolbarIcon {
                     y: 2px;
-                    glyph: "∅";
+                    glyph: "\u{EABF}";
                     clicked => { root.output-clear(); }
                 }
 
                 ToolbarIcon {
                     y: 2px;
-                    glyph: "×";
+                    glyph: "\u{EA76}";
                     tint: Theme.text-muted;
                     clicked => { root.close(); }
                 }
