@@ -34,7 +34,14 @@ fn cursor_anchor(ed: &kernel::state::Editor, row_w: f32, row_h: f32) -> (f32, f3
         .unwrap_or(1);
     let gutter = kernel::render::frame::gutter_cols(ed, buf_id, total_lines);
     let scroll_left = kernel::render::frame::pane_scroll_left(pane, buf_id);
-    let x = (gutter + st.cursor_col.saturating_sub(scroll_left)) as f32 * row_w;
+    let inline_shift = kernel::render::decorations::inline_shift_at(
+        ed,
+        buf_id,
+        st.cursor_line,
+        st.cursor_col,
+    );
+    let screen_col = st.cursor_col + inline_shift;
+    let x = (gutter + screen_col.saturating_sub(scroll_left)) as f32 * row_w;
     let y = (header_rows as f32 + st.cursor_vis_row as f32) * row_h;
     let visible = visible_rows.saturating_sub(header_rows);
     (

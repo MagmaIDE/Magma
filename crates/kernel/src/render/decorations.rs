@@ -9,6 +9,61 @@ use crate::render::surface::{Style, Surface};
 use crate::state::Editor;
 use crate::text_engine::Decoration;
 
+/// Collect sorted `(col, cell_width)` pairs for every `InlineText` decoration
+/// on `line` across all layers of `buf_id`.
+fn inline_spans_on_line(host: &dyn RenderHost, buf_id: usize, line: usize) -> Vec<(usize, usize)> {
+    let Some(view) = host.view_of_buffer(buf_id) else {
+        return Vec::new();
+    };
+    let mut spans: Vec<(usize, usize)> = view
+        .decoration_layers
+        .values()
+        .flat_map(|v| v.iter())
+        .filter_map(|d| match d {
+            Decoration::InlineText { line: l, col, text, .. } if *l == line => {
+                let w = text.chars().count();
+                (w > 0).then_some((*col, w))
+            }
+            _ => None,
+        })
+        .collect();
+    spans.sort_by_key(|(col, _)| *col);
+    spans
+}
+
+/// Total screen-column shift introduced by `InlineText` decorations at or
+/// before `buffer_col` on `line`.  Used to place the caret after inline hints.
+pub fn inline_shift_at(host: &dyn RenderHost, buf_id: usize, line: usize, buffer_col: usize) -> usize {
+    inline_spans_on_line(host, buf_id, line)
+        .into_iter()
+        .filter(|(col, _)| *col <= buffer_col)
+        .map(|(_, w)| w)
+        .sum()
+}
+
+/// Map a rendered screen column (relative to line start, including inline
+/// hints) back to the underlying buffer display column.  Clicks landing inside
+/// a hint snap to the hint's anchor column.
+pub fn screen_col_to_buffer_col(
+    host: &dyn RenderHost,
+    buf_id: usize,
+    line: usize,
+    screen_col: usize,
+) -> usize {
+    let mut shift = 0usize;
+    for (col, width) in inline_spans_on_line(host, buf_id, line) {
+        let start = col + shift;
+        if screen_col < start {
+            break;
+        }
+        if screen_col < start + width {
+            return col;
+        }
+        shift += width;
+    }
+    screen_col.saturating_sub(shift)
+}
+
 /// Compute the width of the widest `LinePrefix` decoration across all layers
 /// for the given buffer view.  Returns 0 when no prefix decorations exist.
 pub fn prefix_margin_width(editor: &dyn RenderHost, buf_id: usize) -> usize {
@@ -144,7 +199,22 @@ pub fn render_decorations(
         if sx >= surface.width {
             continue;
         }
-        let style = editor.resolve_face_style(&face);
+        let mut style = editor.resolve_face_style(&face);
+        // Preserve continuous selection background when a visual selection
+        // spans across an inline hint.
+        let sel_bg = editor.theme_color("selection-bg");
+        let left_sel = sx > content_x
+            && surface
+                .cell(sx - 1, surf_row)
+                .is_some_and(|c| c.style.bg == sel_bg);
+        let at_sel = surface
+            .cell(sx, surf_row)
+            .is_some_and(|c| c.style.bg == sel_bg);
+        if left_sel && at_sel {
+            let mut s = style.unwrap_or_default();
+            s.bg = sel_bg;
+            style = Some(s);
+        }
         let max_cols = (surface.width - sx) as usize;
         let drawn: String = text.chars().take(max_cols).collect();
         let hint_width = drawn.chars().count();
@@ -225,5 +295,35 @@ pub fn render_overlays(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::DiskFileSystem;
+
+    #[test]
+    fn inline_shift_and_screen_col_round_trip() {
+        let mut ed = Editor::new(Box::new(DiskFileSystem::new()));
+        let buf_id = ed.create_buffer_from_str("a.rs", "let x = foo(1, 2);\n");
+        let view = ed.view_of_buffer_mut(buf_id).unwrap();
+        // ": i32" (len 5) at col 5, "a: " (len 3) at col 12.
+        view.decor_set_inline("lsp-inlay", 0, 5, ": i32".into(), "comment".into());
+        view.decor_set_inline("lsp-inlay", 0, 12, "a: ".into(), "comment".into());
+
+        // Before first hint
+        assert_eq!(inline_shift_at(&ed, buf_id, 0, 4), 0);
+        assert_eq!(screen_col_to_buffer_col(&ed, buf_id, 0, 4), 4);
+        // At/after first hint, before second
+        assert_eq!(inline_shift_at(&ed, buf_id, 0, 5), 5);
+        assert_eq!(screen_col_to_buffer_col(&ed, buf_id, 0, 10), 5);
+        // Clicking inside the first hint snaps to col 5
+        assert_eq!(screen_col_to_buffer_col(&ed, buf_id, 0, 7), 5);
+        // After second hint (rendered col = 12 + 5 + 3 = 20)
+        assert_eq!(inline_shift_at(&ed, buf_id, 0, 12), 8);
+        assert_eq!(screen_col_to_buffer_col(&ed, buf_id, 0, 20), 12);
+        // Clicking inside second hint (rendered cols 17..20) snaps to col 12
+        assert_eq!(screen_col_to_buffer_col(&ed, buf_id, 0, 18), 12);
     }
 }

@@ -449,13 +449,15 @@ impl View for EditorView {
         let stamps = matches!(ctx.cursor, CursorPaint::Stamp { .. });
         let stamp_caret = matches!(ctx.cursor, CursorPaint::Stamp { visible: true })
             || ctx.cursor == CursorPaint::Overlay;
+        let cursor_screen_col = cursor_col
+            + crate::render::decorations::inline_shift_at(editor, buf_id, cursor_line, cursor_col);
         if is_focused && stamp_caret {
             if let Some(vis_row) = cursor_vis_row
                 && vis_row < visible_lines
-                && cursor_col >= scroll_left
-                && cursor_col - scroll_left < content_cols
+                && cursor_screen_col >= scroll_left
+                && cursor_screen_col - scroll_left < content_cols
             {
-                let sx = content_x + (cursor_col - scroll_left) as u16;
+                let sx = content_x + (cursor_screen_col - scroll_left) as u16;
                 let sy = row_offset + vis_row as u16;
                 let (cr, cg, cb) = editor.theme_color("cursor");
                 let orig = surface.cell(sx, sy).cloned();
@@ -549,7 +551,7 @@ impl View for EditorView {
                 && let Some(vis_row) = cursor_vis_row
                 && vis_row < visible_lines
             {
-                let caret_x = content_x + (cursor_col.saturating_sub(scroll_left)) as u16;
+                let caret_x = content_x + (cursor_screen_col.saturating_sub(scroll_left)) as u16;
                 let caret_y = row_offset + vis_row as u16;
                 crate::render::signature_popup::render(editor, surface, (caret_x, caret_y));
             }

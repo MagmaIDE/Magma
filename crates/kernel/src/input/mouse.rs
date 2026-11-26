@@ -403,6 +403,11 @@ pub fn resolve_click_to_offset(
         .unwrap_or(scroll_top + vis_row)
         .min(total_lines.saturating_sub(1));
 
+    // Subtract any inline-text decorations (e.g. LSP inlay hints) rendered on
+    // this line so clicks and drag-selections land on the real buffer column.
+    let click_col =
+        crate::render::decorations::screen_col_to_buffer_col(ed, buf_id, abs_line, click_col);
+
     let arc = ed.buffers.get(buf_id)?;
     let buf = arc.lock().ok()?;
 
