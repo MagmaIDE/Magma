@@ -1,0 +1,22 @@
+plugins {
+    id 'groovy'
+    id 'application'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation "org.apache.groovy:groovy:{{groovy_version}}"
+
+    testImplementation "org.apache.groovy:groovy-test:{{groovy_version}}"
+}
+
+application {
+    mainClass = '{{main_class}}'
+}
+
+tasks.withType(GroovyCompile).configureEach {
+    compilerOptions.options.encoding = 'UTF-8'
+}

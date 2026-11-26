@@ -1,0 +1,4 @@
+-std=c++{{cpp_standard}}
+-Wall
+-Wextra
+-Isrc

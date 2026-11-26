@@ -1,0 +1,6 @@
+{:paths ["src"]
+ :deps {org.clojure/clojure {:mvn/version "{{clojure_version}}"}}
+ :aliases
+ {:main {:main-opts ["-m" "core"]}
+  :test {:extra-paths ["test"]
+         :main-opts ["-m" "test-runner"]}}}

@@ -1,0 +1,21 @@
+[tool.poetry]
+name = "{{project_name}}"
+version = "0.1.0"
+description = "A short description of {{project_name}}."
+authors = ["{{author}}"]
+readme = "README.md"
+packages = [{ include = "{{project_name}}", from = "src" }]
+
+[tool.poetry.dependencies]
+python = "^{{python_version}}"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3.0"
+
+[build-system]
+requires = ["poetry-core>=1.9.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

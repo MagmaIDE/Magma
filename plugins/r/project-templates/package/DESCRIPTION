@@ -1,0 +1,13 @@
+Package: {{project_name}}
+Type: Package
+Title: A Short Title of {{project_name}}
+Version: 0.1.0
+Authors@R: person("Your", "Name", role = c("aut", "cre"), email = "you@example.com")
+Description: A longer description of what the package does,
+    one paragraph, wrapped over several lines.
+License: {{license}}
+Encoding: UTF-8
+Depends: R (>= {{r_version}}.0)
+Suggests:
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3

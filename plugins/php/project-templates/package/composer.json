@@ -1,0 +1,25 @@
+{
+    "name": "{{project_name}}",
+    "description": "A short description of {{project_name}}.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^{{php_version}}"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "{{namespace}}\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "{{namespace}}\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    }
+}

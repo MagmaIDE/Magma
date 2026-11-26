@@ -1,0 +1,10 @@
+name: {{project_name}}
+description: A short description of {{project_name}}.
+version: 0.1.0
+
+environment:
+  sdk: ^{{sdk_version}}
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

@@ -1,0 +1,8 @@
+(executable
+ (name test_mylib)
+ (libraries mylib))
+
+(rule
+ (alias runtest)
+ (action
+  (run %{exe:tests/test_mylib.exe})))

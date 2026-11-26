@@ -1,0 +1,31 @@
+cabal-version:      {{cabal_version}}
+name:               {{project_name}}
+version:            0.1.0
+synopsis:           A short synopsis of {{project_name}}.
+license:            MIT
+build-type:         Simple
+
+library
+    exposed-modules:  MyLib
+    hs-source-dirs:   src
+    build-depends:    base >=4.17 && <5
+    default-language: Haskell2010
+    ghc-options:      -Wall
+
+executable {{project_name}}
+    main-is:          Main.hs
+    hs-source-dirs:   app
+    build-depends:    base >=4.17 && <5
+                    , {{project_name}}
+    default-language: Haskell2010
+    ghc-options:      -Wall
+
+test-suite {{project_name}}-test
+    main-is:          Main.hs
+    hs-source-dirs:   test
+    other-modules:    MyLibSpec
+    build-depends:    base >=4.17 && <5
+                    , hspec ^>=2.11.0
+                    , {{project_name}}
+    default-language: Haskell2010
+    ghc-options:      -Wall
