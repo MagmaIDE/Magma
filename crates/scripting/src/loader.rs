@@ -396,6 +396,12 @@ pub fn init_vm() {
         "builtins/plugin_system.janet",
         include_str!("../../../builtins/plugin_system.janet"),
     );
+    // Manifests call plugin/define at discovery time; it needs the
+    // filesystem helpers plugin_system.janet defines.
+    load_builtin(
+        "builtins/plugin_manifest.janet",
+        include_str!("../../../builtins/plugin_manifest.janet"),
+    );
     load_builtin(
         "builtins/plugin_install.janet",
         include_str!("../../../builtins/plugin_install.janet"),
