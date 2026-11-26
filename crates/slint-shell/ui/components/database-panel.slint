@@ -217,6 +217,7 @@ export component DatabasePanel inherits Rectangle {
                 Field {
                     placeholder: "search database objects…";
                     font-size: Theme.font-small;
+                    auto-focus: true;
                     text <=> root.tree-filter;
                     edited => { root.tree-filter-edited(); }
                 }

@@ -210,17 +210,34 @@ export component TerminalView inherits Rectangle {
     in property <[string]> sessions;
     in property <int> active-session: 0;
     in property <length> body-height: 0px;
+    in property <int> focus-seq: 0;
     callback new-session();
     callback terminal-focus(int);
     callback terminal-close(int);
     callback terminal-scroll(length);
     callback terminal-send(string);
+    callback terminal-key(string, bool, bool, bool, bool);
 
     background: Theme.surface;
 
     property <length> tabs-h: sessions.length > 0 ? 26px : 0px;
     property <length> input-h: 26px;
     property <length> body-h: Math.floor((root.height - self.tabs-h - root.input-h) / 20px) * 20px;
+
+    init => { term-focus.focus(); }
+    changed focus-seq => { term-focus.focus(); }
+
+    term-focus := FocusScope {
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+
+        key-pressed(event) => {
+            root.terminal-key(event.text, event.modifiers.control, event.modifiers.shift,
+                              event.modifiers.alt, event.modifiers.meta);
+            accept
+        }
+    }
 
     // ── Session tabs ────────────────────────────────────────────────────
     if sessions.length > 0 : Rectangle {
@@ -243,7 +260,10 @@ export component TerminalView inherits Rectangle {
             for s[i] in root.sessions : TerminalTab {
                 label: s;
                 active: i == root.active-session;
-                selected => { root.terminal-focus(i); }
+                selected => {
+                    term-focus.focus();
+                    root.terminal-focus(i);
+                }
                 closed => { root.terminal-close(i); }
             }
         }
@@ -254,7 +274,10 @@ export component TerminalView inherits Rectangle {
         title: "No terminal session";
         detail: "Start one to use the shell.";
         action-label: "Start Terminal";
-        action => { root.new-session(); }
+        action => {
+            term-focus.focus();
+            root.new-session();
+        }
     }
 
     if image.width > 0 : Image {
@@ -266,17 +289,6 @@ export component TerminalView inherits Rectangle {
         image-rendering: smooth;
     }
 
-    if image.width > 0 : TouchArea {
-        y: root.tabs-h;
-        width: 100%;
-        height: root.height - root.tabs-h;
-        clicked => { root.terminal-focus(root.active-session); }
-        scroll-event(event) => {
-            root.terminal-scroll(event.delta-y);
-            accept
-        }
-    }
-
     ScrollView {
         visible: root.text != "" && image.width == 0;
         y: root.tabs-h;
@@ -286,6 +298,22 @@ export component TerminalView inherits Rectangle {
             color: Theme.text-secondary;
             font-size: 11px;
             wrap: no-wrap;
+        }
+    }
+
+    if sessions.length > 0 : TouchArea {
+        y: root.tabs-h;
+        width: 100%;
+        height: root.height - root.tabs-h;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                term-focus.focus();
+                root.terminal-focus(root.active-session);
+            }
+        }
+        scroll-event(event) => {
+            root.terminal-scroll(event.delta-y);
+            accept
         }
     }
 
@@ -331,9 +359,11 @@ export component FindView inherits Rectangle {
                     search-input := TextInput {
                         x: 6px;
                         width: parent.width - 12px;
+                        height: parent.height;
                         text <=> root.query;
                         color: Theme.text-primary;
                         font-size: Theme.font-ui;
+                        vertical-alignment: center;
                         single-line: true;
                         accepted => { root.search(root.query); }
                     }
@@ -838,6 +868,7 @@ export component BottomDock inherits Rectangle {
     in property <[string]> terminal-sessions;
     in property <int> terminal-active: 0;
     in property <length> terminal-body-height: 0px;
+    in property <int> terminal-focus-seq: 0;
     in property <[FindRow]> find-rows;
     in-out property <string> find-query;
     in property <string> find-status: "";
@@ -855,6 +886,7 @@ export component BottomDock inherits Rectangle {
     callback terminal-close(int);
     callback terminal-scroll(length);
     callback terminal-send(string);
+    callback terminal-key(string, bool, bool, bool, bool);
     callback find-search(string);
     callback find-open(string, int);
     callback output-clear();
@@ -952,11 +984,15 @@ export component BottomDock inherits Rectangle {
             sessions: root.terminal-sessions;
             active-session: root.terminal-active;
             body-height: root.terminal-body-height;
+            focus-seq: root.terminal-focus-seq;
             new-session => { root.terminal-new(); }
             terminal-focus(i) => { root.terminal-focus(i); }
             terminal-close(i) => { root.terminal-close(i); }
             terminal-scroll(d) => { root.terminal-scroll(d); }
             terminal-send(t) => { root.terminal-send(t); }
+            terminal-key(text, ctrl, shift, alt, meta) => {
+                root.terminal-key(text, ctrl, shift, alt, meta);
+            }
         }
         if tool == 1 : FindView {
             rows: root.find-rows;

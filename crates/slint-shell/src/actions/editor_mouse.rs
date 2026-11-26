@@ -22,6 +22,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let weak = app.as_weak();
         app.on_mouse_pressed_left(move |x, y, ctrl, shift, alt, meta| {
             let mut s = state.borrow_mut();
+            if s.editor.io.terminals.focused.is_some() {
+                kernel::terminal::set_focused(&mut s.editor, None);
+            }
             let (cell_x, cell_y) = cell_xy(&s, x, y);
             let mut mods = Vec::new();
             if ctrl || meta {

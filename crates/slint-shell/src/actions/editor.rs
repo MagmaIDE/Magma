@@ -237,9 +237,17 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                     Err(e) => s.message = e,
                 },
             }
+            let focus_terminal = matches!(command.as_str(), "terminal-start" | "terminal-focus")
+                && s.editor.io.terminals.focused.is_some();
+            if focus_terminal {
+                s.bottom = 0;
+            }
             s.menu_visible = false;
             s.editor.frame_dirty = true;
             refresh(&weak, &mut s);
+            if focus_terminal && let Some(app) = weak.upgrade() {
+                app.set_terminal_focus_seq(app.get_terminal_focus_seq() + 1);
+            }
         });
     }
 

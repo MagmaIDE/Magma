@@ -39,6 +39,10 @@ export component EditorView inherits Rectangle {
 
     init => { ime.focus(); }
 
+    public function focus-editor() {
+        ime.focus();
+    }
+
     Image {
         // Explicit origin: without it the image is centered in the view and
         // the text lands a few pixels below the gutter and caret overlays.

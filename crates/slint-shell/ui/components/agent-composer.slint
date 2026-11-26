@@ -344,6 +344,7 @@ export component AgentComposer inherits Rectangle {
                 x: 10px;
                 y: 9px;
                 width: parent.width - 20px;
+                height: parent.height - 18px;
                 text <=> root.prompt;
                 color: Theme.text-primary;
                 font-size: Theme.font-ui;
@@ -359,6 +360,8 @@ export component AgentComposer inherits Rectangle {
                     }
                 }
             }
+
+            init => { prompt-input.focus(); }
 
             if root.prompt == "" && !prompt-input.has-focus : Text {
                 x: 10px;

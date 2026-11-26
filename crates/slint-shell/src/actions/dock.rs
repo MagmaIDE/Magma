@@ -17,19 +17,41 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let weak = app.as_weak();
         app.on_toggle_bottom(move |index| {
             let mut s = state.borrow_mut();
+            let leaving_terminal = s.bottom == 0 && (s.bottom == index || index != 0);
             if s.bottom == index {
                 s.bottom = -1;
             } else {
                 s.bottom = index;
-                if index == 0 && s.editor.io.terminals.sessions.is_empty() {
-                    let _ = execute_command(&mut s.editor, "terminal-start", &HashMap::new());
+                if index == 0 {
+                    if s.editor.io.terminals.sessions.is_empty() {
+                        let _ = execute_command(&mut s.editor, "terminal-start", &HashMap::new());
+                    } else if let Some(id) = s
+                        .editor
+                        .io
+                        .terminals
+                        .active_id()
+                        .or_else(|| s.editor.io.terminals.sessions.first().map(|t| t.id))
+                    {
+                        kernel::terminal::set_focused(&mut s.editor, Some(id));
+                    }
                 }
                 if index == 3 {
                     refresh_git_history(&mut s);
                 }
             }
+            if leaving_terminal && s.editor.io.terminals.focused.is_some() {
+                kernel::terminal::set_focused(&mut s.editor, None);
+            }
+            let bottom = s.bottom;
             s.editor.frame_dirty = true;
             refresh(&weak, &mut s);
+            if let Some(app) = weak.upgrade() {
+                if bottom == 0 {
+                    app.set_terminal_focus_seq(app.get_terminal_focus_seq() + 1);
+                } else if bottom == -1 {
+                    app.invoke_focus_editor();
+                }
+            }
         });
     }
     {
@@ -74,8 +96,14 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let weak = app.as_weak();
         app.on_close_bottom(move || {
             let mut s = state.borrow_mut();
+            if s.bottom == 0 && s.editor.io.terminals.focused.is_some() {
+                kernel::terminal::set_focused(&mut s.editor, None);
+            }
             s.bottom = -1;
             refresh(&weak, &mut s);
+            if let Some(app) = weak.upgrade() {
+                app.invoke_focus_editor();
+            }
         });
     }
     {
@@ -83,8 +111,8 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let weak = app.as_weak();
         app.on_terminal_focus(move |i| {
             let mut s = state.borrow_mut();
-            if let Some(sess) = s.editor.io.terminals.sessions.get(i as usize) {
-                s.editor.io.terminals.focused = Some(sess.id);
+            if let Some(id) = s.editor.io.terminals.sessions.get(i as usize).map(|t| t.id) {
+                kernel::terminal::set_focused(&mut s.editor, Some(id));
             }
             s.editor.frame_dirty = true;
             refresh(&weak, &mut s);
@@ -134,6 +162,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             }
             s.bottom = 0;
             refresh(&weak, &mut s);
+            if let Some(app) = weak.upgrade() {
+                app.set_terminal_focus_seq(app.get_terminal_focus_seq() + 1);
+            }
         });
     }
     {
