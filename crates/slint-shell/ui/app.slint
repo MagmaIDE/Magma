@@ -187,6 +187,9 @@ export component AppWindow inherits Window {
     in property <int> terminal-active: 0;
     in property <length> terminal-body-height: 0px;
     in-out property <int> terminal-focus-seq: 0;
+    in property <bool> terminal-scrollbar-visible: false;
+    in property <float> terminal-scrollbar-size: 1;
+    in property <float> terminal-scrollbar-pos: 1;
     in property <[FindRow]> find-rows;
     in-out property <string> find-query: "";
     in property <string> find-status;
@@ -404,6 +407,7 @@ export component AppWindow inherits Window {
     callback terminal-focus(int);
     callback terminal-close(int);
     callback terminal-scroll(length);
+    callback terminal-scrollbar-dragged(float);
     callback find-open(string, int);
     callback find-search(string);
     callback terminal-send(string);
@@ -906,6 +910,9 @@ export component AppWindow inherits Window {
             terminal-active: root.terminal-active;
             terminal-body-height: root.terminal-body-height;
             terminal-focus-seq: root.terminal-focus-seq;
+            terminal-scrollbar-visible: root.terminal-scrollbar-visible;
+            terminal-scrollbar-size: root.terminal-scrollbar-size;
+            terminal-scrollbar-pos: root.terminal-scrollbar-pos;
             find-rows: root.find-rows;
             find-query <=> root.find-query;
             find-status: root.find-status;
@@ -921,6 +928,7 @@ export component AppWindow inherits Window {
             terminal-focus(i) => { root.terminal-focus(i); }
             terminal-close(i) => { root.terminal-close(i); }
             terminal-scroll(d) => { root.terminal-scroll(d); }
+            terminal-scrollbar-dragged(f) => { root.terminal-scrollbar-dragged(f); }
             terminal-send(t) => { root.terminal-send(t); }
             terminal-key(text, ctrl, shift, alt, meta) => {
                 root.key(text, ctrl, shift, alt, meta);

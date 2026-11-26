@@ -8,6 +8,32 @@ use std::hash::{Hash, Hasher};
 
 use crate::{AppState, AppWindow, pane, theme};
 
+/// BottomDock chrome above `TerminalView`: 4px top padding + 26px header.
+const DOCK_CHROME_H: f32 = 30.0;
+
+/// `(visible, thumb_size, thumb_pos)` for the terminal scrollbar.
+/// `pos = 0.0` is the oldest scrollback line; `pos = 1.0` is the live bottom.
+pub(crate) fn terminal_scrollbar_thumb(
+    total: usize,
+    visible: usize,
+    scroll_from_bottom: usize,
+) -> (bool, f32, f32) {
+    let max_scroll = total.saturating_sub(visible);
+    if max_scroll == 0 {
+        return (false, 1.0, 1.0);
+    }
+    let size = (visible.max(1) as f32 / total.max(1) as f32).clamp(0.05, 1.0);
+    let clamped = scroll_from_bottom.min(max_scroll);
+    let pos = ((max_scroll - clamped) as f32 / max_scroll as f32).clamp(0.0, 1.0);
+    (true, size, pos)
+}
+
+/// Scrollback offset from the bottom for a dragged track fraction in `0.0..=1.0`.
+pub(crate) fn scroll_for_fraction(total: usize, visible: usize, fraction: f32) -> usize {
+    let max_scroll = total.saturating_sub(visible);
+    ((1.0 - fraction.clamp(0.0, 1.0)) * max_scroll as f32).round() as usize
+}
+
 pub(super) fn sync(app: &AppWindow, state: &mut AppState, logical_w: f32, ppx: f32, dock_h: f32) {
     let ed = &mut state.editor;
     // terminal sessions
@@ -33,10 +59,16 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState, logical_w: f32, ppx: f
     // terminal image (styled, device resolution)
     {
         let session_count = ed.io.terminals.sessions.len();
-        let term_view_h = (dock_h - 35.0).max(1.0);
-        let (term_cols, term_rows) =
-            pane::terminal_grid_size(logical_w, session_count, state.cell_w, state.cell_h, term_view_h);
-        app.set_terminal_body_height(term_rows as f32 * state.cell_h as f32);
+        let term_view_h = (dock_h - DOCK_CHROME_H).max(1.0);
+        let (_, logical_cell_h) = pane::logical_cell(state.cell_w, state.cell_h, ppx);
+        let (term_cols, term_rows) = pane::terminal_grid_size(
+            logical_w,
+            session_count,
+            state.cell_w,
+            state.cell_h,
+            term_view_h,
+        );
+        app.set_terminal_body_height(term_rows as f32 * logical_cell_h);
         let term_id = ed
             .io
             .terminals
@@ -63,6 +95,11 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState, logical_w: f32, ppx: f
                 if state.terminal_scroll > max_scroll {
                     state.terminal_scroll = max_scroll;
                 }
+                let (sb_vis, sb_size, sb_pos) =
+                    terminal_scrollbar_thumb(total, visible, state.terminal_scroll);
+                app.set_terminal_scrollbar_visible(sb_vis);
+                app.set_terminal_scrollbar_size(sb_size);
+                app.set_terminal_scrollbar_pos(sb_pos);
                 let start = total
                     .saturating_sub(visible)
                     .saturating_sub(state.terminal_scroll);
@@ -115,6 +152,39 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState, logical_w: f32, ppx: f
             }
         } else if state.bottom == 0 {
             app.set_terminal_image(slint::Image::default());
+            app.set_terminal_scrollbar_visible(false);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scrollbar_hidden_when_no_scrollback() {
+        assert_eq!(terminal_scrollbar_thumb(20, 20, 0), (false, 1.0, 1.0));
+        assert_eq!(terminal_scrollbar_thumb(10, 20, 0), (false, 1.0, 1.0));
+    }
+
+    #[test]
+    fn scrollbar_tracks_bottom_to_top() {
+        let (vis, size, pos_bottom) = terminal_scrollbar_thumb(100, 20, 0);
+        assert!(vis);
+        assert!((size - 0.2).abs() < 1e-6);
+        assert!((pos_bottom - 1.0).abs() < 1e-6);
+
+        let (_, _, pos_top) = terminal_scrollbar_thumb(100, 20, 80);
+        assert!(pos_top.abs() < 1e-6);
+
+        let (_, _, pos_mid) = terminal_scrollbar_thumb(100, 20, 40);
+        assert!((pos_mid - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn drag_fraction_inverts_to_scroll_from_bottom() {
+        assert_eq!(scroll_for_fraction(100, 20, 1.0), 0);
+        assert_eq!(scroll_for_fraction(100, 20, 0.0), 80);
+        assert_eq!(scroll_for_fraction(100, 20, 0.5), 40);
     }
 }

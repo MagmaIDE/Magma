@@ -211,18 +211,20 @@ export component TerminalView inherits Rectangle {
     in property <int> active-session: 0;
     in property <length> body-height: 0px;
     in property <int> focus-seq: 0;
+    in property <bool> scrollbar-visible: false;
+    in property <float> scrollbar-size: 1;
+    in property <float> scrollbar-pos: 1;
     callback new-session();
     callback terminal-focus(int);
     callback terminal-close(int);
     callback terminal-scroll(length);
+    callback terminal-scrollbar-dragged(float);
     callback terminal-send(string);
     callback terminal-key(string, bool, bool, bool, bool);
 
     background: Theme.surface;
 
     property <length> tabs-h: sessions.length > 0 ? 26px : 0px;
-    property <length> input-h: 26px;
-    property <length> body-h: Math.floor((root.height - self.tabs-h - root.input-h) / 20px) * 20px;
 
     init => { term-focus.focus(); }
     changed focus-seq => { term-focus.focus(); }
@@ -280,19 +282,21 @@ export component TerminalView inherits Rectangle {
         }
     }
 
+    // Anchor the blitted grid to the bottom of the body so any sub-row
+    // remainder sits above row 0 rather than leaving a gap below the prompt.
     if image.width > 0 : Image {
-        y: root.tabs-h;
+        y: max(root.tabs-h, root.height - root.body-height);
         width: 100%;
         height: root.body-height;
         source: root.image;
         image-fit: fill;
-        image-rendering: smooth;
+        image-rendering: pixelated;
     }
 
     ScrollView {
         visible: root.text != "" && image.width == 0;
         y: root.tabs-h;
-        height: root.body-height;
+        height: root.height - root.tabs-h;
         Text {
             text: root.text;
             color: Theme.text-secondary;
@@ -303,7 +307,7 @@ export component TerminalView inherits Rectangle {
 
     if sessions.length > 0 : TouchArea {
         y: root.tabs-h;
-        width: 100%;
+        width: root.scrollbar-visible ? root.width - 12px : root.width;
         height: root.height - root.tabs-h;
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
@@ -317,6 +321,47 @@ export component TerminalView inherits Rectangle {
         }
     }
 
+    if sessions.length > 0 && root.scrollbar-visible : Rectangle {
+        x: root.width - self.width;
+        y: root.tabs-h;
+        width: 12px;
+        height: root.height - root.tabs-h;
+
+        property <length> thumb-h: max(24px, root.scrollbar-size * self.height);
+        property <length> thumb-y: root.scrollbar-pos * (self.height - self.thumb-h);
+
+        Rectangle {
+            x: parent.width - 8px;
+            y: parent.thumb-y;
+            width: 6px;
+            height: parent.thumb-h;
+            border-radius: 3px;
+            background: sb-touch.pressed ? Theme.accent
+                : sb-touch.has-hover ? Theme.text-faint : Theme.fill-strong;
+            animate background { duration: 120ms; }
+        }
+
+        sb-touch := TouchArea {
+            mouse-cursor: pointer;
+            function drag() {
+                root.terminal-scrollbar-dragged(clamp(
+                    (self.mouse-y - parent.thumb-h / 2) / max(1px, parent.height - parent.thumb-h),
+                    0, 1));
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    self.drag();
+                }
+            }
+            moved => {
+                if (self.pressed) { self.drag(); }
+            }
+            scroll-event(event) => {
+                root.terminal-scroll(event.delta-y);
+                accept
+            }
+        }
+    }
 }
 
 export component FindView inherits Rectangle {
@@ -869,6 +914,9 @@ export component BottomDock inherits Rectangle {
     in property <int> terminal-active: 0;
     in property <length> terminal-body-height: 0px;
     in property <int> terminal-focus-seq: 0;
+    in property <bool> terminal-scrollbar-visible: false;
+    in property <float> terminal-scrollbar-size: 1;
+    in property <float> terminal-scrollbar-pos: 1;
     in property <[FindRow]> find-rows;
     in-out property <string> find-query;
     in property <string> find-status: "";
@@ -885,6 +933,7 @@ export component BottomDock inherits Rectangle {
     callback terminal-focus(int);
     callback terminal-close(int);
     callback terminal-scroll(length);
+    callback terminal-scrollbar-dragged(float);
     callback terminal-send(string);
     callback terminal-key(string, bool, bool, bool, bool);
     callback find-search(string);
@@ -985,10 +1034,14 @@ export component BottomDock inherits Rectangle {
             active-session: root.terminal-active;
             body-height: root.terminal-body-height;
             focus-seq: root.terminal-focus-seq;
+            scrollbar-visible: root.terminal-scrollbar-visible;
+            scrollbar-size: root.terminal-scrollbar-size;
+            scrollbar-pos: root.terminal-scrollbar-pos;
             new-session => { root.terminal-new(); }
             terminal-focus(i) => { root.terminal-focus(i); }
             terminal-close(i) => { root.terminal-close(i); }
             terminal-scroll(d) => { root.terminal-scroll(d); }
+            terminal-scrollbar-dragged(f) => { root.terminal-scrollbar-dragged(f); }
             terminal-send(t) => { root.terminal-send(t); }
             terminal-key(text, ctrl, shift, alt, meta) => {
                 root.terminal-key(text, ctrl, shift, alt, meta);

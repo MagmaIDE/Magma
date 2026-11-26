@@ -154,6 +154,29 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
+        app.on_terminal_scrollbar_dragged(move |fraction| {
+            let mut s = state.borrow_mut();
+            let term_id = s
+                .editor
+                .io
+                .terminals
+                .focused
+                .or_else(|| s.editor.io.terminals.sessions.first().map(|t| t.id));
+            if let Some(id) = term_id
+                && let Some(sess) = s.editor.io.terminals.get(id)
+            {
+                let total = sess.screen.line_count();
+                let visible = s.terminal_grid.2.max(1) as usize;
+                s.terminal_scroll =
+                    crate::sync::terminal::scroll_for_fraction(total, visible, fraction);
+            }
+            s.editor.frame_dirty = true;
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
         app.on_terminal_new(move || {
             let mut s = state.borrow_mut();
             match execute_command(&mut s.editor, "terminal-start", &HashMap::new()) {

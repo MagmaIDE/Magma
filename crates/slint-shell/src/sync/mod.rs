@@ -13,7 +13,7 @@ mod hover_spans;
 mod overlays;
 mod render;
 pub(crate) mod scrollbar;
-mod terminal;
+pub(crate) mod terminal;
 mod tool_windows;
 mod tree;
 
