@@ -1,7 +1,7 @@
 (template/define
   {:id "haskell.cabal-library"
    :name "Haskell Library (cabal)"
-   :description "A cabal-built Haskell library with an hspec test suite and cabal build/test wired up. Package names must be lowercase."
+   :description "A cabal-built Haskell library with an hspec test suite and cabal build/test wired up. The package name derives from the project name (lowercase kebab-case)."
    :category "library"
    :language "haskell"
    :source "."

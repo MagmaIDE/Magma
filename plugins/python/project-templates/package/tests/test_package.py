@@ -1,4 +1,4 @@
-from {{project_name}} import add
+from {{project_name:snake}} import add
 
 
 def test_add() -> None:

@@ -1,5 +1,5 @@
 import std/unittest
-import {{project_name}}
+import {{project_name:snake}}
 
 suite "{{project_name}}":
   test "greets by name":

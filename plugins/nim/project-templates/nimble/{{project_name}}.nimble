@@ -11,4 +11,4 @@ srcDir        = "src"
 requires "nim >= {{nim_version}}.0"
 
 task test, "run tests":
-  selfExec "r tests/t{{project_name}}.nim"
+  selfExec "r tests/t{{project_name:snake}}.nim"

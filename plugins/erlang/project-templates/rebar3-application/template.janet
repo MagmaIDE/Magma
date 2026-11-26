@@ -1,7 +1,7 @@
 (template/define
   {:id "erlang.rebar3"
    :name "Erlang Application (rebar3)"
-   :description "A supervised OTP application built with rebar3: app/supervisor modules, EUnit suite, and rebar3 compile/eunit/shell wired up. Underscore names keep Erlang module names valid."
+   :description "A supervised OTP application built with rebar3: app/supervisor modules, EUnit suite, and rebar3 compile/eunit/shell wired up. Application and module names derive from the snake_case project name."
    :category "application"
    :language "erlang"
    :source "."

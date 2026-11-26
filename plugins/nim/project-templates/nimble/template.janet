@@ -1,7 +1,7 @@
 (template/define
   {:id "nim.nimble"
    :name "Nim Package (nimble)"
-   :description "A nimble-packaged Nim module with a test task and nimble build/test wired up. Underscore names keep module imports valid."
+   :description "A nimble-packaged Nim module with a test task and nimble build/test wired up. The module name is the snake_case form of the project name, so dashed names stay importable."
    :category "library"
    :language "nim"
    :source "."

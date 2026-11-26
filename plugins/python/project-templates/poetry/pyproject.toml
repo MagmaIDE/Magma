@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "A short description of {{project_name}}."
 authors = ["{{author}}"]
 readme = "README.md"
-packages = [{ include = "{{project_name}}", from = "src" }]
+packages = [{ include = "{{project_name:snake}}", from = "src" }]
 
 [tool.poetry.dependencies]
 python = "^{{python_version}}"

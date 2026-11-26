@@ -1,6 +1,6 @@
-defmodule {{module_name}} do
+defmodule {{project_name:pascal}} do
   @moduledoc """
-  Documentation for `{{module_name}}`.
+  Documentation for `{{project_name:pascal}}`.
   """
 
   def greet(name) do

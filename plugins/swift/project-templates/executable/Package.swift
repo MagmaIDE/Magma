@@ -5,7 +5,7 @@ let package = Package(
     name: "{{project_name}}",
     targets: [
         .executableTarget(
-            name: "{{project_name}}"
+            name: "{{project_name:snake}}"
         ),
     ]
 )

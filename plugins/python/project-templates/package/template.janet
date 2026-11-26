@@ -1,7 +1,7 @@
 (template/define
   {:id "python.package"
    :name "Python Package"
-   :description "A src-layout Python library package with pyproject.toml and pytest."
+   :description "A src-layout Python library package with pyproject.toml and pytest. The importable package under src/ is the snake_case form of the project name."
    :category "library"
    :language "python"
    :source "."

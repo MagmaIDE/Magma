@@ -1,7 +1,7 @@
 (template/define
   {:id "swift.executable"
    :name "Swift Executable (SwiftPM)"
-   :description "A Swift Package Manager executable with swift build, test, and run wired up. Use underscores in the name if you plan to import it as a module."
+   :description "A Swift Package Manager executable with swift build, test, and run wired up. Target and module names derive from the project name, so dashed names stay importable."
    :category "application"
    :language "swift"
    :source "."

@@ -1,0 +1,8 @@
+{application, '{{project_name:snake}}', [
+  {description, "A short description of {{project_name}}"},
+  {vsn, "0.1.0"},
+  {registered, ['{{project_name:snake}}_sup']},
+  {applications, [kernel, stdlib]},
+  {mod, {'{{project_name:snake}}_app', []}},
+  {modules, ['{{project_name:snake}}_app', '{{project_name:snake}}_sup']}
+]}.

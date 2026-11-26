@@ -1,4 +1,4 @@
--module('{{project_name}}_sup').
+-module('{{project_name:snake}}_sup').
 
 -behaviour(supervisor).
 

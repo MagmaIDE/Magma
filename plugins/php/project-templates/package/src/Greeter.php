@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace {{namespace}};
+namespace {{project_name:pascal}};
 
 final class Greeter
 {

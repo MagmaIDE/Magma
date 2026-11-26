@@ -1,10 +1,9 @@
-defmodule {{module_name}}.MixProject do
+defmodule {{project_name:pascal}}.MixProject do
   use Mix.Project
 
   def project do
     [
       app: :"{{project_name}}",
-
       version: "0.1.0",
       elixir: "~> {{elixir_version}}",
       start_permanent: Mix.env() == :prod,

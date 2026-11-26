@@ -1,9 +1,9 @@
-defmodule {{module_name}}Test do
+defmodule {{project_name:pascal}}Test do
   use ExUnit.Case, async: true
 
-  alias {{module_name}}
+  alias {{project_name:pascal}}
 
   test "greets by name" do
-    assert {{module_name}}.greet("world") == "Hello, world!"
+    assert {{project_name:pascal}}.greet("world") == "Hello, world!"
   end
 end

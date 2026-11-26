@@ -1,7 +1,7 @@
 (template/define
   {:id "swift.library"
    :name "Swift Library (SwiftPM)"
-   :description "A Swift Package Manager library with an XCTest suite and swift build/test wired up. Use underscores in the name if you plan to import it as a module."
+   :description "A Swift Package Manager library with an XCTest suite and swift build/test wired up. Target and module names derive from the project name, so dashed names stay importable."
    :category "library"
    :language "swift"
    :source "."

@@ -1,7 +1,7 @@
 (template/define
   {:id "haskell.cabal-executable"
    :name "Haskell Executable (cabal)"
-   :description "A cabal-built Haskell executable with a library, hspec test suite, and cabal build/test/run wired up. Package names must be lowercase."
+   :description "A cabal-built Haskell executable with a library, hspec test suite, and cabal build/test/run wired up. The package name derives from the project name (lowercase kebab-case)."
    :category "application"
    :language "haskell"
    :source "."

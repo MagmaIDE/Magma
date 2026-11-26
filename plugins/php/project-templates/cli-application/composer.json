@@ -11,12 +11,12 @@
     },
     "autoload": {
         "psr-4": {
-            "{{namespace}}\\": "src/"
+            "{{project_name:pascal}}\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "{{namespace}}\\Tests\\": "tests/"
+            "{{project_name:pascal}}\\Tests\\": "tests/"
         }
     },
     "bin": [

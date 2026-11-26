@@ -1,7 +1,7 @@
 (template/define
   {:id "python.poetry"
    :name "Python Package (Poetry)"
-   :description "A Poetry-managed src-layout Python package with pytest wired to poetry run pytest."
+   :description "A Poetry-managed src-layout Python package with pytest wired to poetry run pytest. The importable package under src/ is the snake_case form of the project name."
    :category "library"
    :language "python"
    :source "."

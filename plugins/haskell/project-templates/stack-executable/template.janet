@@ -1,7 +1,7 @@
 (template/define
   {:id "haskell.stack-executable"
    :name "Haskell Executable (Stack)"
-   :description "A Stack-managed Haskell executable: stack.yaml resolver, cabal package with a library and hspec suite, and stack build/test/run wired up. Package names must be lowercase."
+   :description "A Stack-managed Haskell executable: stack.yaml resolver, cabal package with a library and hspec suite, and stack build/test/run wired up. The package name derives from the project name (lowercase kebab-case)."
    :category "application"
    :language "haskell"
    :source "."

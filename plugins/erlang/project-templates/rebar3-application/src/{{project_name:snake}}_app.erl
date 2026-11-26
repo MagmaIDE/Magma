@@ -1,11 +1,11 @@
--module('{{project_name}}_app').
+-module('{{project_name:snake}}_app').
 
 -behaviour(application).
 
 -export([start/2, stop/1]).
 
 start(_StartType, _StartArgs) ->
-    '{{project_name}}_sup':start_link().
+    '{{project_name:snake}}_sup':start_link().
 
 stop(_State) ->
     ok.

@@ -5,6 +5,6 @@ declare(strict_types=1);
 
 require __DIR__ . '/../vendor/autoload.php';
 
-use {{namespace}}\Greeter;
+use {{project_name:pascal}}\Greeter;
 
 echo (new Greeter())->greet('{{project_name}}'), PHP_EOL;

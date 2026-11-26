@@ -58,8 +58,8 @@ fn bundled_language_plugins_register_and_generate_templates() {
             ("elixir", "elixir.library", "mix.exs"),
             ("scala", "scala.sbt-application", "build.sbt"),
             ("scala", "scala.cli-project", "project.scala"),
-            ("haskell", "haskell.cabal-executable", "demo_app.cabal"),
-            ("haskell", "haskell.cabal-library", "demo_app.cabal"),
+            ("haskell", "haskell.cabal-executable", "demo-app.cabal"),
+            ("haskell", "haskell.cabal-library", "demo-app.cabal"),
             ("haskell", "haskell.stack-executable", "stack.yaml"),
             ("ocaml", "ocaml.dune-executable", "dune-project"),
             ("ocaml", "ocaml.dune-library", "dune-project"),
@@ -117,6 +117,22 @@ fn bundled_language_plugins_register_and_generate_templates() {
                 "template {template_id} left unsubstituted placeholder in {check_file}: {content}"
             );
         }
+
+        // Case transforms: a dashed project name must render valid
+        // identifiers through the :pascal / :snake / :kebab modifiers.
+        let tpl = ed
+            .templates
+            .get("ruby.gem")
+            .expect("ruby.gem registered")
+            .clone();
+        let dashed = base.join("ruby_gem_dashed");
+        kernel::templates::generate::generate(&tpl, &dashed, "demo-app", &HashMap::new(), &cancel)
+            .unwrap_or_else(|e| panic!("generate dashed ruby.gem failed: {e}"));
+        let module = std::fs::read_to_string(dashed.join("lib/demo-app.rb")).unwrap();
+        assert!(
+            module.contains("module DemoApp"),
+            "dashed name must render a PascalCase module: {module}"
+        );
 
         let _ = std::fs::remove_dir_all(&base);
     });

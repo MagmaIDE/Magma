@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace {{namespace}}\Tests;
+namespace {{project_name:pascal}}\Tests;
 
 use PHPUnit\Framework\TestCase;
-use {{namespace}}\Greeter;
+use {{project_name:pascal}}\Greeter;
 
 final class GreeterTest extends TestCase
 {

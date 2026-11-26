@@ -1,4 +1,4 @@
-from {{project_name}} import greet
+from {{project_name:snake}} import greet
 
 
 def test_greets_by_name() -> None:

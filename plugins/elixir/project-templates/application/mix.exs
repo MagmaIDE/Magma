@@ -1,4 +1,4 @@
-defmodule {{module_name}}.MixProject do
+defmodule {{project_name:pascal}}.MixProject do
   use Mix.Project
 
   def project do
@@ -14,7 +14,7 @@ defmodule {{module_name}}.MixProject do
   def application do
     [
       extra_applications: [:logger],
-      mod: { {{module_name}}.Application, []}
+      mod: { {{project_name:pascal}}.Application, []}
     ]
   end
 
