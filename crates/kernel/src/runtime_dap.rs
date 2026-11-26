@@ -43,7 +43,7 @@ pub(crate) fn open_source_line(ed: &mut Editor, path: &str, line: usize) {
 /// is correlated back through the session's `pending_variables`.
 pub fn request_variables(ed: &mut Editor, session_id: u64, r: i64) {
     if let Some(session) = ed.debug.sessions.get_mut(&session_id) {
-        session.pending_variables = Some(r);
+        session.queue_variables_ref(r);
     }
     crate::script_runtime::send_dap_command(
         ed,
@@ -175,10 +175,25 @@ pub fn apply_dap_command_result(
                 .debug
                 .sessions
                 .get_mut(&session_id)
-                .and_then(|s| s.pending_variables.take())
+                .and_then(|s| s.take_pending_variables())
                 .unwrap_or(0);
+            let mut auto_fetch: Vec<i64> = Vec::new();
             if let Some(session) = ed.debug.sessions.get_mut(&session_id) {
+                let is_root = session.scope_ref == Some(r);
+                if is_root {
+                    for v in &vars {
+                        if crate::debug::inline_values::needs_summary(v)
+                            && !session.variable_scopes.contains_key(&v.variables_reference)
+                            && auto_fetch.len() < 16
+                        {
+                            auto_fetch.push(v.variables_reference);
+                        }
+                    }
+                }
                 session.set_variables(r, vars);
+            }
+            for child_ref in auto_fetch {
+                request_variables(ed, session_id, child_ref);
             }
             crate::debug::inline_values::sync(ed, session_id);
         }

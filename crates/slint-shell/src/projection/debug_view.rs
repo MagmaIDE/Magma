@@ -259,7 +259,7 @@ fn flatten_vars(
         out.push(DebugVarRow {
             depth: depth as i32,
             name: v.name.clone().into(),
-            value: v.value.clone().into(),
+            value: kernel::debug::inline_values::format_var_value(v, scopes).into(),
             type_name: v.type_name.clone().unwrap_or_default().into(),
             var_ref: slot,
             has_children,

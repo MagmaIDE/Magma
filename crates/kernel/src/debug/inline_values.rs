@@ -7,13 +7,96 @@
 use std::collections::{HashMap, HashSet};
 
 use super::SessionId;
+use super::types::Variable;
 use crate::state::Editor;
 
 pub const LAYER: &str = "debug-values";
 
 const SCAN_LINES_ABOVE: usize = 50;
-const MAX_VALUE_CHARS: usize = 40;
-const MAX_LINE_CHARS: usize = 80;
+const MAX_VALUE_CHARS: usize = 48;
+const MAX_LINE_CHARS: usize = 88;
+const MAX_SUMMARY_ITEMS: usize = 4;
+
+/// True when `v` has children and its raw DAP `value` is empty, a bare hex
+/// memory address, or an opaque placeholder — worth expanding 1 level to
+/// synthesize a JetBrains-style inline summary.
+pub fn needs_summary(v: &Variable) -> bool {
+    if v.variables_reference <= 0 {
+        return false;
+    }
+    let val = v.value.trim();
+    val.is_empty()
+        || is_hex_address(val)
+        || matches!(val, "{...}" | "(...)" | "..." | "struct" | "Object")
+}
+
+/// Format a variable's display value, synthesizing a compact JetBrains-style
+/// summary (`{ field: val, … }` / `[v0, v1, …]` / dereferenced pointer) from
+/// fetched children when the raw DAP value is only an address or placeholder.
+pub fn format_var_value(v: &Variable, scopes: &HashMap<i64, Vec<Variable>>) -> String {
+    format_var_value_depth(v, scopes, 0)
+}
+
+fn format_var_value_depth(
+    v: &Variable,
+    scopes: &HashMap<i64, Vec<Variable>>,
+    depth: u8,
+) -> String {
+    if !needs_summary(v) || depth >= 2 {
+        return v.value.clone();
+    }
+    let Some(children) = scopes.get(&v.variables_reference) else {
+        return v.value.clone();
+    };
+    if children.is_empty() {
+        return v.value.clone();
+    }
+    // Single deref child (e.g. `*x` on a Rust `&T` / pointer in LLDB).
+    if children.len() == 1 && children[0].name.starts_with('*') {
+        let inner = format_var_value_depth(&children[0], scopes, depth + 1);
+        if !inner.is_empty() && !is_hex_address(inner.trim()) {
+            return inner;
+        }
+    }
+    let indexed = children.iter().all(|c| {
+        (c.name.starts_with('[') && c.name.ends_with(']'))
+            || c.name.chars().all(|ch| ch.is_ascii_digit())
+    });
+    let mut parts: Vec<String> = Vec::new();
+    for child in children.iter().take(MAX_SUMMARY_ITEMS) {
+        let child_val = format_var_value_depth(child, scopes, depth + 1);
+        let short = sanitize_and_truncate(&child_val, 24);
+        if short.is_empty() {
+            continue;
+        }
+        if indexed {
+            parts.push(short);
+        } else {
+            parts.push(format!("{}: {short}", child.name));
+        }
+    }
+    if parts.is_empty() {
+        return v.value.clone();
+    }
+    let ellipsis = if children.len() > MAX_SUMMARY_ITEMS {
+        ", …"
+    } else {
+        ""
+    };
+    if indexed {
+        format!("[{}{ellipsis}]", parts.join(", "))
+    } else {
+        format!("{{ {}{ellipsis} }}", parts.join(", "))
+    }
+}
+
+fn is_hex_address(s: &str) -> bool {
+    let head = s.split_whitespace().next().unwrap_or(s);
+    let Some(rest) = head.strip_prefix("0x").or_else(|| head.strip_prefix("0X")) else {
+        return false;
+    };
+    !rest.is_empty() && rest.chars().all(|c| c.is_ascii_hexdigit())
+}
 
 /// Remove all inline debug value decorations across every open buffer view.
 pub fn clear(ed: &mut Editor) {
@@ -54,8 +137,9 @@ pub fn sync(ed: &mut Editor, session_id: SessionId) {
         && let Some(scope_vars) = session.variable_scopes.get(&r)
     {
         for v in scope_vars {
-            if is_displayable_var(&v.name, &v.value) {
-                vars.entry(v.name.clone()).or_insert_with(|| v.value.clone());
+            let formatted = format_var_value(v, &session.variable_scopes);
+            if is_displayable_var(&v.name, &formatted) {
+                vars.entry(v.name.clone()).or_insert(formatted);
             }
         }
     }
@@ -256,5 +340,77 @@ mod tests {
 
         clear(&mut ed);
         assert!(!ed.views.get(&key).unwrap().decoration_layers.contains_key(LAYER));
+    }
+
+    #[test]
+    fn format_var_value_synthesizes_struct_array_and_deref_summaries() {
+        let mut scopes = HashMap::new();
+        scopes.insert(
+            20,
+            vec![
+                Variable {
+                    name: "x".into(),
+                    value: "10".into(),
+                    type_name: Some("i32".into()),
+                    variables_reference: 0,
+                },
+                Variable {
+                    name: "y".into(),
+                    value: "20".into(),
+                    type_name: Some("i32".into()),
+                    variables_reference: 0,
+                },
+            ],
+        );
+        scopes.insert(
+            21,
+            vec![Variable {
+                name: "*p".into(),
+                value: "0x16fdff100".into(),
+                type_name: Some("Point".into()),
+                variables_reference: 20,
+            }],
+        );
+        scopes.insert(
+            22,
+            vec![
+                Variable {
+                    name: "[0]".into(),
+                    value: "1".into(),
+                    type_name: None,
+                    variables_reference: 0,
+                },
+                Variable {
+                    name: "[1]".into(),
+                    value: "2".into(),
+                    type_name: None,
+                    variables_reference: 0,
+                },
+            ],
+        );
+
+        let pt = Variable {
+            name: "pt".into(),
+            value: "0x000000016fdff100".into(),
+            type_name: Some("Point".into()),
+            variables_reference: 20,
+        };
+        assert_eq!(format_var_value(&pt, &scopes), "{ x: 10, y: 20 }");
+
+        let ptr = Variable {
+            name: "p".into(),
+            value: "0x000000016fdff100".into(),
+            type_name: Some("&Point".into()),
+            variables_reference: 21,
+        };
+        assert_eq!(format_var_value(&ptr, &scopes), "{ x: 10, y: 20 }");
+
+        let arr = Variable {
+            name: "nums".into(),
+            value: "".into(),
+            type_name: Some("[i32; 2]".into()),
+            variables_reference: 22,
+        };
+        assert_eq!(format_var_value(&arr, &scopes), "[1, 2]");
     }
 }

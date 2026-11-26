@@ -24,6 +24,8 @@ pub struct DebugSession {
     pub scope_name: Option<String>,
     /// The reference whose `variables` response is expected next.
     pub pending_variables: Option<i64>,
+    /// Additional in-flight `variables` requests queued behind `pending_variables`.
+    pub pending_variable_queue: VecDeque<i64>,
     /// Watch expression results, aligned with `DebugManager::watches`.
     pub watch_results: Vec<Option<String>>,
     /// Indices into the watch list whose `evaluate` responses are expected,
@@ -62,6 +64,7 @@ impl DebugSession {
             scope_ref: None,
             scope_name: None,
             pending_variables: None,
+            pending_variable_queue: VecDeque::new(),
             watch_results: Vec::new(),
             pending_watch_evals: VecDeque::new(),
             stopped_line: None,
@@ -109,6 +112,24 @@ impl DebugSession {
         self.selected_frame = None;
         self.watch_results = vec![None; watch_count];
         self.pending_watch_evals = VecDeque::new();
+        self.pending_variables = None;
+        self.pending_variable_queue.clear();
+    }
+
+    /// Record an outgoing `variables` request in FIFO order.
+    pub fn queue_variables_ref(&mut self, r: i64) {
+        if self.pending_variables.is_none() {
+            self.pending_variables = Some(r);
+        } else {
+            self.pending_variable_queue.push_back(r);
+        }
+    }
+
+    /// Pop the next expected `variables` response reference.
+    pub fn take_pending_variables(&mut self) -> Option<i64> {
+        let head = self.pending_variables.take();
+        self.pending_variables = self.pending_variable_queue.pop_front();
+        head
     }
 
     /// The frame the UI should inspect: the explicit selection, else the top
