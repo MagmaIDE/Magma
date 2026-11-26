@@ -84,7 +84,11 @@ impl DebugSession {
 
     /// Append a console line, dropping the oldest past the cap.
     pub fn push_console(&mut self, line: &str) {
-        for piece in line.split('\n').filter(|s| !s.is_empty()) {
+        for piece in line
+            .split('\n')
+            .map(|s| s.trim_end_matches('\r'))
+            .filter(|s| !s.is_empty())
+        {
             self.console.push(piece.to_string());
         }
         if self.console.len() > CONSOLE_CAP {

@@ -206,15 +206,22 @@ pub fn snapshot(ed: &Editor, expanded: &std::collections::HashSet<i64>) -> Debug
     let start = console_total.saturating_sub(200);
     let console = session.console[start..]
         .iter()
-        .map(|line| ConsoleRow {
-            text: line.clone().into(),
-            kind: if line.starts_with("! ") {
-                "error".into()
-            } else if line.starts_with("= ") {
-                "result".into()
+        .filter_map(|line| {
+            let clean = sanitize_console_line(line);
+            if clean.is_empty() {
+                return None;
+            }
+            let kind = if clean.starts_with("! ") {
+                "error"
+            } else if clean.starts_with("= ") {
+                "result"
             } else {
-                "out".into()
-            },
+                "out"
+            };
+            Some(ConsoleRow {
+                text: clean.into(),
+                kind: kind.into(),
+            })
         })
         .collect();
 
@@ -287,4 +294,65 @@ fn all_breakpoints(ed: &Editor) -> Vec<DebugBpRow> {
 
 fn short_name(path: &str) -> String {
     path.rsplit('/').next().unwrap_or(path).to_string()
+}
+
+/// Strip ANSI escape sequences and non-printable control characters so DAP
+/// console output never renders missing-glyph squares in Slint text nodes.
+fn sanitize_console_line(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            match chars.peek() {
+                // CSI: ESC [ params intermediates final-byte (@ through ~).
+                Some('[') => {
+                    chars.next();
+                    for ch in chars.by_ref() {
+                        if ('\u{40}'..='\u{7e}').contains(&ch) {
+                            break;
+                        }
+                    }
+                }
+                // OSC: ESC ] ... (BEL or ST).
+                Some(']') => {
+                    chars.next();
+                    while let Some(ch) = chars.next() {
+                        if ch == '\u{07}' {
+                            break;
+                        }
+                        if ch == '\u{1b}' && chars.peek() == Some(&'\\') {
+                            chars.next();
+                            break;
+                        }
+                    }
+                }
+                _ => {
+                    chars.next();
+                }
+            }
+            continue;
+        }
+        if c == '\t' {
+            out.push_str("    ");
+        } else if !c.is_control() && c != '\u{feff}' {
+            out.push(c);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_console_line;
+
+    #[test]
+    fn strips_ansi_csi_osc_and_control_chars() {
+        assert_eq!(sanitize_console_line("\x1b[31merror\x1b[0m\r"), "error");
+        assert_eq!(
+            sanitize_console_line("\x1b]0;title\x07hello\x1b]8;;https://x\x1b\\ world"),
+            "hello world"
+        );
+        assert_eq!(sanitize_console_line("a\tb\x07\x08\x00c\r"), "a    bc");
+        assert_eq!(sanitize_console_line("\x1b[0m\r"), "");
+    }
 }

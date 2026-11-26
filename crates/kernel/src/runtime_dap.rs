@@ -10,6 +10,9 @@ use crate::state::MessageKind;
 
 /// Open `path` in a buffer and place the cursor at the 1-based `line`.
 pub(crate) fn open_source_line(ed: &mut Editor, path: &str, line: usize) {
+    if path.is_empty() || !ed.fs.exists(path) {
+        return;
+    }
     let mut args = std::collections::HashMap::new();
     args.insert(
         "path".to_string(),
@@ -97,7 +100,9 @@ pub fn apply_dap_command_result(
                         .map(|f| crate::debug::types::StackFrame {
                             id: f["id"].as_u64().unwrap_or(0),
                             name: f["name"].as_str().unwrap_or("?").to_string(),
-                            source: f["source"]["path"].as_str().map(|s| s.to_string()),
+                            source: (f["source"]["sourceReference"].as_i64().unwrap_or(0) == 0)
+                                .then(|| f["source"]["path"].as_str().map(str::to_string))
+                                .flatten(),
                             line: f["line"].as_u64().unwrap_or(0) as usize,
                             column: f["column"].as_u64().unwrap_or(0) as usize,
                         })

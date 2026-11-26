@@ -179,3 +179,29 @@ fn toggle_past_eof_never_reanchors_to_line_one() {
     );
     assert_eq!(ed.debug.breakpoints.get(path.as_str()).unwrap()[0].line, 9);
 }
+
+#[test]
+fn stack_trace_ignores_virtual_source_reference_and_missing_files() {
+    let (mut ed, _bg, _rx) = crate::tests::helpers::editor_with_background();
+    let sid = ed.debug.new_session("lldb-dap".into());
+
+    crate::kernel::runtime_dap::apply_dap_command_result(
+        &mut ed,
+        sid,
+        "stackTrace",
+        true,
+        r#"{"stackFrames":[
+            {"id":1,"name":"__psynch_cvwait","line":1,"column":0,"source":{"path":"/usr/lib/system/libsystem_kernel.dylib`__psynch_cvwait","sourceReference":1001}},
+            {"id":2,"name":"main","line":12,"column":1,"source":{"path":"/nonexistent/src/main.rs","sourceReference":0}}
+        ]}"#,
+    );
+
+    let session = ed.debug.sessions.get(&sid).unwrap();
+    assert_eq!(session.frames.len(), 2);
+    assert_eq!(session.frames[0].source, None);
+    assert_eq!(
+        session.frames[1].source.as_deref(),
+        Some("/nonexistent/src/main.rs")
+    );
+    assert!(session.stopped_line.is_none());
+}

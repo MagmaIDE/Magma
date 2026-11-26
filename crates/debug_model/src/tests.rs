@@ -33,7 +33,7 @@ fn sequence_numbers_are_monotonic_from_one() {
 #[test]
 fn console_lines_split_and_drop_the_oldest_past_the_cap() {
     let mut s = DebugSession::new(1, "adapter".into());
-    s.push_console("one\ntwo\n\nthree\n");
+    s.push_console("one\r\ntwo\n\r\nthree\r\n");
     assert_eq!(s.console, vec!["one", "two", "three"]);
 
     for i in 0..600 {
