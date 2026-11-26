@@ -5,6 +5,7 @@
 //! (hover/completion/quickfix/minimap) so each surface owns its sync.
 
 mod agent;
+mod build_tools;
 mod db;
 mod geometry;
 mod hover;
@@ -90,6 +91,13 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
             if request == "database" {
                 state.db_open = true;
                 state.agent_open = false;
+                state.build_open = false;
+                continue;
+            }
+            if request == "build-tools" {
+                state.build_open = true;
+                state.agent_open = false;
+                state.db_open = false;
                 continue;
             }
             if !picker::handle_request(weak, state, &request) {
@@ -318,6 +326,7 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     app.set_context_menu_visible(state.context_menu.is_some());
 
     agent::sync(&app, state);
+    build_tools::sync(&app, state);
     tool_windows::sync_commit(&app, &mut state.editor, &state.message);
     tool_windows::sync_debug(&app, state);
     db::sync(&app, state);

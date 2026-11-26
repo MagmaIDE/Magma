@@ -12,6 +12,7 @@ import { ProjectTree, TreeItem } from "components/project-tree.slint";
 import { CommitPanel, ChangeRow } from "components/commit-panel.slint";
 import { DebuggerPanel } from "components/debugger-panel.slint";
 import { DatabasePanel, DbTreeRow, DbTabInfo, DbGridColumn, DbCell, DbGridRow } from "components/database-panel.slint";
+import { BuildToolsPanel, BuildToolRow } from "components/build-tools-panel.slint";
 import { DatabaseDataView } from "components/database-data-view.slint";
 import { DbConnectionDialog } from "components/db-dialog.slint";
 import { Field } from "components/controls.slint";
@@ -219,6 +220,10 @@ export component AppWindow inherits Window {
     in property <[PickerChoice]> agent-reasoning-choices;
     in property <[string]> agent-attachments;
     in property <string> agent-send-blocked-reason: "";
+    in property <bool> build-open: false;
+    in property <bool> build-running: false;
+    in property <string> build-status: "";
+    in property <[BuildToolRow]> build-rows;
 
     // ── Status ───────────────────────────────────────────────────────────
     in property <string> status-file;
@@ -443,6 +448,12 @@ export component AppWindow inherits Window {
     callback agent-attach-active-buffer();
     callback agent-attach-file();
     callback agent-attach-remove(int);
+    callback build-toggle();
+    callback build-toolbar(string);
+    callback build-row-clicked(string);
+    callback build-row-run(string);
+    callback build-row-debug(string);
+    callback build-row-save(string);
     callback agent-manage-providers();
     callback agent-resized(length);
     callback menu-opened(string, length);
@@ -747,8 +758,8 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // Drag handle: resize the right tool column (Agent, Database).
-            if root.agent-open || root.db-open : Rectangle {
+            // Drag handle: resize the right tool column (Agent, Database, Build Tools).
+            if root.agent-open || root.db-open || root.build-open : Rectangle {
                 width: 5px;
                 TouchArea {
                     mouse-cursor: ew-resize;
@@ -831,11 +842,26 @@ export component AppWindow inherits Window {
                 tree-filter-edited => { root.db-tree-filter-edited(); }
             }
 
+            if root.build-open : BuildToolsPanel {
+                vertical-stretch: 1;
+                width: root.agent-dock-width;
+                rows: root.build-rows;
+                running: root.build-running;
+                status-text: root.build-status;
+                toolbar(a) => { root.build-toolbar(a); }
+                row-clicked(k) => { root.build-row-clicked(k); }
+                row-run(k) => { root.build-row-run(k); }
+                row-debug(k) => { root.build-row-debug(k); }
+                row-save(k) => { root.build-row-save(k); }
+            }
+
             RightRail {
                 agent-open: root.agent-open;
                 db-open: root.db-open;
+                build-open: root.build-open;
                 agent-toggled => { root.agent-toggle(); }
                 db-toggled => { root.db-toggle(); }
+                build-toggled => { root.build-toggle(); }
             }
         }
 

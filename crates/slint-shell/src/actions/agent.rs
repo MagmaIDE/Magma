@@ -20,6 +20,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             s.agent_open = !s.agent_open;
             if s.agent_open {
                 s.db_open = false;
+                s.build_open = false;
             }
             refresh(&weak, &mut s);
         });

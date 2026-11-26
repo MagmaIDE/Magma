@@ -31,6 +31,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             s.db_open = !s.db_open;
             if s.db_open {
                 s.agent_open = false;
+                s.build_open = false;
             }
             refresh(&weak, &mut s);
         });

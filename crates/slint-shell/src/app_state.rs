@@ -13,7 +13,7 @@ use kernel::workspace::WorkspaceRuntime;
 
 use crate::actions::picker;
 use crate::sync;
-use crate::{CompletionEntry, DbCell, DbGridColumn, DbTreeRow, FindRow, GitHistoryRow, HoverLine, LanguageItem, MenuItem, OutputLine, ProblemRow, ProgressTask, TabItem, TemplateItem, TreeItem, WelcomeWindow};
+use crate::{BuildToolRow, CompletionEntry, DbCell, DbGridColumn, DbTreeRow, FindRow, GitHistoryRow, HoverLine, LanguageItem, MenuItem, OutputLine, ProblemRow, ProgressTask, TabItem, TemplateItem, TreeItem, WelcomeWindow};
 use crate::context;
 
 use crate::new_project;
@@ -98,6 +98,9 @@ pub(crate) struct AppState {
     /// DAP variablesReferences the user opened in the variables tree.
     /// The Database tool window on the right, beneath the Agent dock.
     pub(crate) db_open: bool,
+    /// The Build Tools right dock and the set of collapsed toolchain ids.
+    pub(crate) build_open: bool,
+    pub(crate) build_collapsed: HashSet<String>,
     /// Per-tab grid column widths, the drag handle edits the active tab's.
     pub(crate) db_col_widths: HashMap<u64, Vec<f32>>,
     /// Explorer object-name filter (live, projection-side).
@@ -210,6 +213,7 @@ pub(crate) struct AppState {
     pub(crate) m_db_sources: sync::ModelGate<slint::SharedString>,
     pub(crate) m_db_tree: sync::ModelGate<DbTreeRow>,
     pub(crate) m_db_columns: sync::ModelGate<DbGridColumn>,
+    pub(crate) m_build_rows: sync::ModelGate<BuildToolRow>,
     pub(crate) db_rows_cache: Vec<(String, String, Vec<DbCell>)>,
 }
 

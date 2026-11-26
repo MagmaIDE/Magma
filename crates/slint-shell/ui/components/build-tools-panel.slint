@@ -1,0 +1,168 @@
+import { Theme } from "../theme.slint";
+import { ListView } from "std-widgets.slint";
+import { ToolWindowHeader } from "controls.slint";
+import { EmptyState } from "tool-window.slint";
+import { ToolButton } from "database-panel.slint";
+
+export struct BuildToolRow {
+    key: string,
+    depth: int,
+    kind: string,       // tool | action
+    label: string,
+    detail: string,
+    status: string,     // "" | running | ok | failed
+    expanded: bool,
+    debuggable: bool,
+    saved: bool,
+}
+
+export component BuildToolsPanel inherits Rectangle {
+    in property <[BuildToolRow]> rows;
+    in property <bool> running: false;
+    in property <string> status-text: "";
+
+    callback toolbar(string);
+    callback row-clicked(string);
+    callback row-run(string);
+    callback row-debug(string);
+    callback row-save(string);
+
+    background: Theme.surface-panel;
+
+    VerticalLayout {
+        ToolWindowHeader {
+            title: "Build Tools";
+            glyph: "\u{F0AD}";
+            status-text: root.status-text;
+            status-tint: root.running ? Theme.warning : Theme.text-faint;
+
+            HorizontalLayout {
+                spacing: 2px;
+                alignment: end;
+
+                ToolButton {
+                    glyph: "\u{F021}";
+                    tooltip: "Reload build tools";
+                    clicked => { root.toolbar("reload"); }
+                }
+                ToolButton {
+                    glyph: "\u{F04D}";
+                    tooltip: "Stop running task";
+                    enabled: root.running;
+                    tint: root.running ? Theme.danger : Theme.text-faint;
+                    clicked => { root.toolbar("stop"); }
+                }
+                ToolButton {
+                    glyph: "\u{F0147}";
+                    tooltip: "Collapse all";
+                    clicked => { root.toolbar("collapse"); }
+                }
+            }
+        }
+
+        if root.rows.length == 0 : EmptyState {
+            vertical-stretch: 1;
+            glyph: "\u{F0AD}";
+            title: "No build tools detected";
+            detail: "Open a project with a recognized build file (Cargo.toml, CMakeLists.txt, package.json, go.mod, build.gradle, …).";
+        }
+
+        if root.rows.length > 0 : ListView {
+            vertical-stretch: 1;
+
+            for row in root.rows : Rectangle {
+                height: row.kind == "tool" ? 28px : 26px;
+                background: row-touch.has-hover ? Theme.fill-muted : transparent;
+
+                row-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.row-clicked(row.key); }
+                    double-clicked => {
+                        if row.kind == "action" {
+                            root.row-run(row.key);
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: 8px + row.depth * 14px;
+                    padding-right: 6px;
+                    spacing: 6px;
+                    alignment: stretch;
+
+                    if row.kind == "tool" : Text {
+                        text: row.expanded ? "\u{F078}" : "\u{F054}";
+                        color: Theme.text-faint;
+                        font-family: "Symbols Nerd Font";
+                        font-size: 10px;
+                        width: 12px;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                    }
+
+                    if row.kind == "action" : Text {
+                        text: row.status == "running" ? "\u{F110}"
+                            : row.status == "ok" ? "\u{F00C}"
+                            : row.status == "failed" ? "\u{F00D}"
+                            : "\u{F04B}";
+                        color: row.status == "running" ? Theme.warning
+                            : row.status == "ok" ? Theme.success
+                            : row.status == "failed" ? Theme.danger
+                            : Theme.accent;
+                        font-family: "Symbols Nerd Font";
+                        font-size: 10px;
+                        width: 12px;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                    }
+
+                    Text {
+                        text: row.label;
+                        color: row.kind == "tool" ? Theme.text-primary : Theme.text-secondary;
+                        font-size: Theme.font-small;
+                        font-weight: row.kind == "tool" ? 600 : 400;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    if row.detail != "" : Text {
+                        text: row.detail;
+                        color: Theme.text-faint;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+
+                    if row.detail == "" : Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    if row.kind == "action" && (row-touch.has-hover || row.status == "running") : HorizontalLayout {
+                        spacing: 2px;
+                        alignment: end;
+
+                        ToolButton {
+                            glyph: "\u{F04B}";
+                            tooltip: "Run";
+                            tint: Theme.success;
+                            clicked => { root.row-run(row.key); }
+                        }
+                        if row.debuggable : ToolButton {
+                            glyph: "\u{EAAF}";
+                            tooltip: "Debug";
+                            tint: Theme.accent;
+                            clicked => { root.row-debug(row.key); }
+                        }
+                        ToolButton {
+                            glyph: row.saved ? "\u{F02E}" : "\u{F097}";
+                            tooltip: "Save as run configuration";
+                            tint: row.saved ? Theme.accent : Theme.text-muted;
+                            clicked => { root.row-save(row.key); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

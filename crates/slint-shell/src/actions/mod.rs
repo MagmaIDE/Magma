@@ -6,6 +6,7 @@
 //! editor input, docks, the agent tool window, and dialogs/settings.
 
 mod agent;
+mod build_tools;
 pub(crate) mod context_menu;
 mod db;
 mod debug;
@@ -34,6 +35,7 @@ pub(crate) fn install(app: &crate::AppWindow, state: Rc<RefCell<AppState>>) {
     editor::install(&app, Rc::clone(&state));
     dock::install(&app, Rc::clone(&state));
     db::install(&app, Rc::clone(&state));
+    build_tools::install(&app, Rc::clone(&state));
     debug::install(&app, Rc::clone(&state));
     agent::install(&app, Rc::clone(&state));
     settings::install(&app, Rc::clone(&state));

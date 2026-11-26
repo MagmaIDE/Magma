@@ -74,8 +74,10 @@ export component ToolRail inherits Rectangle {
 export component RightRail inherits Rectangle {
     in property <bool> agent-open: false;
     in property <bool> db-open: false;
+    in property <bool> build-open: false;
     callback agent-toggled();
     callback db-toggled();
+    callback build-toggled();
 
     width: Theme.rail-width;
     background: Theme.chrome;
@@ -96,6 +98,12 @@ export component RightRail inherits Rectangle {
             name: "Database";
             active: root.db-open;
             clicked => { root.db-toggled(); }
+        }
+        RailButton {
+            glyph: "\u{F0AD}";
+            name: "Build Tools";
+            active: root.build-open;
+            clicked => { root.build-toggled(); }
         }
     }
 }

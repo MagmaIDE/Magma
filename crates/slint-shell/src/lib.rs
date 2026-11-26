@@ -147,6 +147,8 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         find_rows_cache: None,
         sidebar_widths: [240.0, 300.0, 420.0],
         db_open: false,
+        build_open: false,
+        build_collapsed: HashSet::new(),
         db_col_widths: HashMap::new(),
         db_tree_filter: String::new(),
         db_tree_filter_active: false,
@@ -225,6 +227,7 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         m_db_sources: sync::ModelGate::new(),
         m_db_tree: sync::ModelGate::new(),
         m_db_columns: sync::ModelGate::new(),
+        m_build_rows: sync::ModelGate::new(),
         db_rows_cache: Vec::new(),
     }));
 
