@@ -53,7 +53,11 @@
      :grammar-symbols {\"terraform\" \"tree_sitter_hcl\"} — export name
                      override for a grammar whose C entry point deviates
                      from the conventional tree_sitter_<lang>
-     :toolchain      {\"id\" ...} — a toolchain/register spec table"
+     :toolchain      {\"id\" ...} — a toolchain/register spec table
+     :core           load right after discovery, without waiting for a
+                     project or an offer — for plugins that provide
+                     editor-wide surfaces (themes) rather than per-project
+                     language support"
   [spec]
   (def root (dyn :magma/plugin-dir ""))
   (def name (get spec :name))
@@ -180,14 +184,17 @@
 # ── Startup ──────────────────────────────────────────────────────────────────
 
 (defn plugin/bootstrap
-  "Discover plugins from disk — nothing loads here.  Manifests evaluate
-   (languages, launch policies, toolchains register) but entries stay
-   unloaded until enabled: explicitly by a verb or the settings page, or
-   on request when an opened project matches a plugin's language
-   (plugin_install.janet offers the enable).  plugins-enabled=false
-   disables discovery entirely; plugins-root overrides the user plugin
-   directory (the fallback is ~/.config/magma/plugins); plugins-disabled
-   names are never offered.  The bundled directory is <cwd>/plugins."
+  "Discover plugins from disk — nothing loads here except :core plugins,
+   which enable right after discovery (they provide editor-wide surfaces
+   like themes, not per-project language support).  Manifests evaluate
+   (languages, launch policies, toolchains register) but other entries
+   stay unloaded until enabled: explicitly by a verb or the settings
+   page, or on request when an opened project matches a plugin's
+   language (plugin_install.janet offers the enable).
+   plugins-enabled=false disables discovery entirely; plugins-root
+   overrides the user plugin directory (the fallback is
+   ~/.config/magma/plugins); plugins-disabled names are never offered.
+   The bundled directory is <cwd>/plugins."
   [cwd home]
   (unless (= (option/get "plugins-enabled") "false")
     (plugin/discover (string cwd "/plugins"))
@@ -198,7 +205,12 @@
         (> (length home) 0) (string home "/.config/magma/plugins")
         nil))
     (when (and user-root (> (length user-root) 0))
-      (plugin/discover user-root))))
+      (plugin/discover user-root))
+    (each p (plugin/list)
+      (when (get p :core)
+        (when (= :ok (plugin/enable (get p :name)))
+          (editor/log-message
+            (string "[plugin] enabled core: " (get p :name))))))))
 
 # ── Events ───────────────────────────────────────────────────────────────────
 

@@ -175,6 +175,7 @@ pub fn init_vm() {
         regs.extend(super::agent_api::register());
         regs.extend(super::language_api::register());
         regs.extend(super::template_api::register());
+        regs.extend(super::theme_api::register());
         regs.push(evil_janet::JanetReg {
             name: std::ptr::null(),
             cfun: None,
@@ -382,6 +383,10 @@ pub fn init_vm() {
     load_builtin(
         "builtins/template.janet",
         include_str!("../../../builtins/template.janet"),
+    );
+    load_builtin(
+        "builtins/theme.janet",
+        include_str!("../../../builtins/theme.janet"),
     );
     load_builtin(
         "builtins/plugin_templates.janet",

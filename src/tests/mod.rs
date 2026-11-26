@@ -35,6 +35,7 @@ mod signature_help_tests;
 mod terminal_manager_tests;
 mod terminal_palette_tests;
 mod terminal_tests;
+mod theme_registry_tests;
 mod text_layout_tests;
 mod transaction_core_tests;
 mod transaction_tests;

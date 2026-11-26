@@ -2262,6 +2262,27 @@ All registered templates, sorted by category then id.
 
 One template's metadata.
 
+## Color themes
+
+### `(theme/register spec)` → `:ok`
+
+Register a color theme from a spec table; `theme/define` is the validating
+plugin-facing form that builds this spec.
+
+### `(theme/list)` → `[{:name :label :mode :aliases} …]`
+
+All registered themes, grouped by contributing plugin.
+
+### `(theme/resolve name)` → table or nil
+
+Look up a theme by its id or a legacy alias, returning its metadata.
+
+### `(theme/define spec)` → `:ok`
+
+Declare a plugin color theme with validated chrome, syntax, and terminal
+colors; `:name` is kebab-case, `:mode` is `"dark"` or `"light"`, and
+`:label` and `:aliases` are optional.
+
 ## Project creation — the `new-project` command
 
 `(new-project template dest name vars open)` creates a project from a

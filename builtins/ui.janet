@@ -39,17 +39,23 @@
   (face/define "overlay-border"    {:fg (C :text)    :bg (C :mantle)}))
 
 # ── Colorscheme command ───────────────────────────────────────────────────────
+# Plugin themes resolve first (aliases included); anything else falls back
+# to a user theme file in ~/.config/magma/themes.
 
 (command/define "colorscheme"
   (fn [& args]
     (def name (string/trim (or (first args) "")))
     (if (= name "")
       (editor/echo "Usage: colorscheme <name>")
-      (let [home (or (os/getenv "HOME") "")
-            path (string home "/.config/magma/themes/" name ".janet")]
-        (if (editor/fs-exists? path)
-          (ui/load-theme path)
-          (editor/echo (string "Theme not found: " path) "error"))))))
+      (if-let [t (theme/resolve name)]
+        (do
+          (option/set "gui-theme" (get t :name))
+          (editor/echo (string "Theme: " (get t :label))))
+        (let [home (or (os/getenv "HOME") "")
+              path (string home "/.config/magma/themes/" name ".janet")]
+          (if (editor/fs-exists? path)
+            (ui/load-theme path)
+            (editor/echo (string "Theme not found: " name) "error")))))))
 
 # ── Editor-ready: defaults ────────────────────────────────────────────────────
 

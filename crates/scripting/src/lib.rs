@@ -391,6 +391,8 @@ mod task_api;
 #[cfg(feature = "janet")]
 mod template_api;
 #[cfg(feature = "janet")]
+mod theme_api;
+#[cfg(feature = "janet")]
 mod toolchain_api;
 #[cfg(feature = "janet")]
 mod treesitter_api;

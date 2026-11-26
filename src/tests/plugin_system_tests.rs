@@ -13,6 +13,7 @@ fn record(name: &str, deps: &[&str], langs: &[&str]) -> PluginRecord {
         author: None,
         homepage: None,
         tags: Vec::new(),
+        core: false,
     }
 }
 

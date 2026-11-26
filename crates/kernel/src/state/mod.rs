@@ -22,6 +22,7 @@ pub mod overlay;
 pub mod search;
 pub mod signature;
 pub mod snippet;
+pub mod themes;
 pub mod visual;
 
 use std::sync::{Arc, Mutex};
@@ -303,6 +304,9 @@ pub struct Editor {
     pub template_jobs: crate::templates::TemplateJobs,
     /// Plugin-registered toolchains / project-type detectors.
     pub toolchains: crate::toolchains::ToolchainRegistry,
+    /// Plugin-registered color themes (plugins/<family>/); the shell
+    /// resolves the `gui-theme` option here.
+    pub themes: themes::ThemeRegistry,
     pub agent: AgentManager,
     /// Per-provider connection state for the agent (auth, model catalogs).
     pub agent_connections: crate::agent::connections::AgentConnections,
@@ -432,6 +436,7 @@ impl Editor {
             templates: crate::templates::TemplateRegistry::default(),
             template_jobs: crate::templates::TemplateJobs::default(),
             toolchains: crate::toolchains::ToolchainRegistry::default(),
+            themes: themes::ThemeRegistry::default(),
             agent: AgentManager::new(),
             agent_connections: crate::agent::connections::AgentConnections::default(),
             db: Default::default(),

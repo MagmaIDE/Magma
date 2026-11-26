@@ -37,7 +37,7 @@ use super::extension_api::{ExecContext, with_context};
 /// this plugin's handlers at invocation time.
 unsafe extern "C-unwind" fn c_plugin_register(argc: i32, argv: *mut Janet) -> Janet {
     with_editor(|ed| unsafe {
-        let (name, version, root, entry, deps, langs, caps, description, author, homepage, tags) =
+        let (name, version, root, entry, deps, langs, caps, description, author, homepage, tags, core) =
             if argc >= 1 && jtable::is_spec(*argv.add(0)) {
                 let spec = *argv.add(0);
                 let get_arr =
@@ -60,6 +60,7 @@ unsafe extern "C-unwind" fn c_plugin_register(argc: i32, argv: *mut Janet) -> Ja
                     get_str("author"),
                     get_str("homepage"),
                     get_arr("tags"),
+                    jtable::get_bool(spec, "core").unwrap_or(false),
                 )
             } else {
                 if argc < 4 {
@@ -83,6 +84,7 @@ unsafe extern "C-unwind" fn c_plugin_register(argc: i32, argv: *mut Janet) -> Ja
                     None,
                     None,
                     Vec::new(),
+                    false,
                 )
             };
 
@@ -101,6 +103,7 @@ unsafe extern "C-unwind" fn c_plugin_register(argc: i32, argv: *mut Janet) -> Ja
             author,
             homepage,
             tags,
+            core,
         };
         ed.plugin_registry.register(record);
         ed.events.emit_typed(
@@ -254,6 +257,7 @@ unsafe extern "C-unwind" fn c_plugin_unload(argc: i32, argv: *mut Janet) -> Jane
         let langs_removed = ed.language_registry.remove_owner(&name);
         let templates_removed = ed.templates.remove_owner(&name);
         let toolchains_removed = ed.toolchains.remove_owner(&name);
+        let themes_removed = ed.themes.remove_owner(&name);
         if let Some(record) = ed.plugin_registry.get_mut(&name) {
             record.loaded = false;
         }
@@ -300,8 +304,8 @@ unsafe extern "C-unwind" fn c_plugin_unload(argc: i32, argv: *mut Janet) -> Jane
             );
         }
         info!(
-            "plugin unloaded: {name} ({} languages, {} templates, {} toolchains, {} commands, {} handlers, {} keybindings, {} snippets, {} picker sources)",
-            langs_removed, templates_removed, toolchains_removed, commands, events, keymaps, snippets_removed_total, sources
+            "plugin unloaded: {name} ({} languages, {} templates, {} toolchains, {} themes, {} commands, {} handlers, {} keybindings, {} snippets, {} picker sources)",
+            langs_removed, templates_removed, toolchains_removed, themes_removed, commands, events, keymaps, snippets_removed_total, sources
         );
         ed.events.emit(
             kernel::event::keys::events::PLUGIN_UNLOADED,

@@ -73,6 +73,7 @@ unsafe fn plugin_record_table(ed: &mut kernel::state::Editor, record: &PluginRec
         janet_table_put(t, conv::keyword("capabilities"), caps);
 
         janet_table_put(t, conv::keyword("loaded"), conv::boolean(record.loaded));
+        janet_table_put(t, conv::keyword("core"), conv::boolean(record.core));
         tbl
     }
 }

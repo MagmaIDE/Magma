@@ -27,6 +27,9 @@ pub struct PluginRecord {
     pub homepage: Option<String>,
     /// Free-form discovery keywords.
     pub tags: Vec<String>,
+    /// Core plugins load right after discovery — they provide editor-wide
+    /// surfaces (themes, …), not per-project language support.
+    pub core: bool,
 }
 
 /// Registry of installed plugins, keyed by name.
@@ -92,6 +95,7 @@ mod tests {
             author: None,
             homepage: None,
             tags: Vec::new(),
+            core: false,
         }
     }
 
