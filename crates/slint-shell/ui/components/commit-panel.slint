@@ -48,9 +48,15 @@ component ChangeRowView inherits Rectangle {
     callback staged(string, bool);
     callback discarded(string);
     callback resolved(string, bool);
+    callback action-hovered(string);
 
     height: 22px;
     background: touch.has-hover ? Theme.fill-muted : transparent;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 
     HorizontalLayout {
         padding-left: 10px;
@@ -83,25 +89,61 @@ component ChangeRowView inherits Rectangle {
         }
         if change.dir == "" : Rectangle { horizontal-stretch: 1; }
 
-        // Row actions appear on hover only — the list stays scannable.
-        if change.kind == "conflict" : VerticalLayout {
+        if change.kind == "conflict" : HorizontalLayout {
+            spacing: 4px;
             alignment: center;
-            Rectangle {
-                width: resolve-text.preferred-width + 12px;
-                height: 16px;
-                border-radius: Theme.radius;
-                background: resolve-touch.has-hover ? Theme.danger : Theme.danger.transparentize(0.85);
-                resolve-text := Text {
-                    text: "Resolve";
-                    color: Theme.danger;
-                    font-size: 9px;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: ours-text.preferred-width + 10px;
+                    height: 16px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: ours-touch.has-hover ? Theme.success : Theme.success.transparentize(0.5);
+                    background: ours-touch.has-hover ? Theme.success : Theme.success.transparentize(0.85);
+                    ours-text := Text {
+                        text: "Ours";
+                        color: ours-touch.has-hover ? white : Theme.success;
+                        font-size: 9px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    ours-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.resolved(change.path, true); }
+                        changed has-hover => {
+                            root.action-hovered(self.has-hover ? "Accept Ours (keep local) — " + change.name : "");
+                        }
+                    }
                 }
-                resolve-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.resolved(change.path, true); }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: theirs-text.preferred-width + 10px;
+                    height: 16px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: theirs-touch.has-hover ? Theme.accent : Theme.accent.transparentize(0.5);
+                    background: theirs-touch.has-hover ? Theme.accent : Theme.accent.transparentize(0.85);
+                    theirs-text := Text {
+                        text: "Theirs";
+                        color: theirs-touch.has-hover ? white : Theme.accent;
+                        font-size: 9px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    theirs-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.resolved(change.path, false); }
+                        changed has-hover => {
+                            root.action-hovered(self.has-hover ? "Accept Theirs (keep incoming) — " + change.name : "");
+                        }
+                    }
                 }
             }
         }
@@ -114,7 +156,7 @@ component ChangeRowView inherits Rectangle {
                 border-radius: Theme.radius;
                 background: stage-touch.has-hover ? Theme.fill : transparent;
                 Text {
-                    text: change.staged ? "\u{F0375}" : "\u{F0416}";   // minus-box (unstage) / plus-box (stage)
+                    text: change.staged ? "\u{F068}" : "\u{F067}";
                     color: stage-touch.has-hover ? (change.staged ? Theme.warning : Theme.success) : Theme.text-faint;
                     font-family: "Symbols Nerd Font";
                     font-size: 11px;
@@ -124,11 +166,15 @@ component ChangeRowView inherits Rectangle {
                 stage-touch := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { root.staged(change.path, change.staged); }
+                    changed has-hover => {
+                        root.action-hovered(self.has-hover
+                            ? ((change.staged ? "Unstage — " : "Stage — ") + change.name)
+                            : "");
+                    }
                 }
             }
         }
 
-        // Discard only ever shows for worktree rows; it rewrites the file.
         if change.kind == "unstaged" || change.kind == "untracked" : VerticalLayout {
             alignment: center;
             Rectangle {
@@ -137,7 +183,7 @@ component ChangeRowView inherits Rectangle {
                 border-radius: Theme.radius;
                 background: discard-touch.has-hover ? Theme.fill : transparent;
                 Text {
-                    text: "\u{F0A7A}";
+                    text: "\u{F0E2}";
                     color: discard-touch.has-hover ? Theme.danger : Theme.text-faint;
                     font-family: "Symbols Nerd Font";
                     font-size: 11px;
@@ -147,14 +193,12 @@ component ChangeRowView inherits Rectangle {
                 discard-touch := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { root.discarded(change.path); }
+                    changed has-hover => {
+                        root.action-hovered(self.has-hover ? "Discard changes — " + change.name : "");
+                    }
                 }
             }
         }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
     }
 }
 
@@ -185,6 +229,13 @@ export component CommitPanel inherits Rectangle {
     // staging backend commits the index; otherwise the tracked worktree
     // changes (untracked files still need an explicit add).
     property <int> included-count: has-staging ? staged.length : staged.length + unstaged.length;
+    property <bool> show-conflicts: true;
+    property <bool> show-staged: true;
+    property <bool> show-unstaged: true;
+    property <bool> show-untracked: true;
+    property <string> toolbar-hint: "";
+    property <length> toolbar-hint-x: 8px;
+    property <string> list-hint: "";
 
     background: Theme.surface;
 
@@ -194,7 +245,7 @@ export component CommitPanel inherits Rectangle {
             ToolWindowHeader {
                 horizontal-stretch: 1;
                 title: "Commit";
-                glyph: "\u{F062C}";
+                glyph: "\u{F126}";
                 status-text: root.repo-label;
             }
             Picker {
@@ -207,13 +258,13 @@ export component CommitPanel inherits Rectangle {
         }
         if !root.has-repo : ToolWindowHeader {
             title: "Commit";
-            glyph: "\u{F062C}";
+            glyph: "\u{F126}";
             status-text: "no repository";
         }
 
         // ── No repository ────────────────────────────────────────────────
         if !root.has-repo : EmptyState {
-            glyph: "\u{F02A2}";
+            glyph: "\u{F126}";
             title: "No repository detected";
             detail: "Open a folder managed by git, hg, svn, or jj to review and commit changes.";
         }
@@ -225,43 +276,105 @@ export component CommitPanel inherits Rectangle {
                 background: Theme.chrome;
 
                 HorizontalLayout {
-                    padding-left: 4px;
-                    padding-right: 4px;
+                    padding-left: 6px;
+                    padding-right: 6px;
                     spacing: 2px;
                     alignment: start;
 
-                    ToolbarIcon {
-                        glyph: "\u{F0450}";
+                    btn-refresh := ToolbarIcon {
+                        y: (parent.height - self.height) / 2;
+                        glyph: "\u{F021}";
                         symbol: true;
                         enabled: !root.busy;
                         clicked => { root.command("vc-refresh"); }
+                        changed hovered => {
+                            if self.hovered {
+                                root.toolbar-hint = "Refresh";
+                                root.toolbar-hint-x = self.x;
+                            } else if root.toolbar-hint == "Refresh" {
+                                root.toolbar-hint = "";
+                            }
+                        }
                     }
-                    if root.has-staging : ToolbarIcon {
-                        glyph: "\u{F1143}";
+                    if root.has-staging : btn-stage-all := ToolbarIcon {
+                        y: (parent.height - self.height) / 2;
+                        glyph: "\u{F0FE}";
                         symbol: true;
+                        tint: self.hovered ? Theme.success : Theme.text-muted;
                         enabled: !root.busy && (root.unstaged.length + root.untracked.length) > 0;
                         clicked => { root.command("vc-stage-all"); }
+                        changed hovered => {
+                            if self.hovered {
+                                root.toolbar-hint = "Stage All";
+                                root.toolbar-hint-x = self.x;
+                            } else if root.toolbar-hint == "Stage All" {
+                                root.toolbar-hint = "";
+                            }
+                        }
                     }
-                    if root.has-staging : ToolbarIcon {
-                        glyph: "\u{F1142}";
+                    if root.has-staging : btn-unstage-all := ToolbarIcon {
+                        y: (parent.height - self.height) / 2;
+                        glyph: "\u{F146}";
                         symbol: true;
+                        tint: self.hovered ? Theme.warning : Theme.text-muted;
                         enabled: !root.busy && root.staged.length > 0;
                         clicked => { root.command("vc-unstage-all"); }
+                        changed hovered => {
+                            if self.hovered {
+                                root.toolbar-hint = "Unstage All";
+                                root.toolbar-hint-x = self.x;
+                            } else if root.toolbar-hint == "Unstage All" {
+                                root.toolbar-hint = "";
+                            }
+                        }
                     }
 
                     Rectangle { horizontal-stretch: 1; }
 
-                    ToolbarIcon {
-                        glyph: "\u{F01DA}";
+                    btn-fetch := ToolbarIcon {
+                        y: (parent.height - self.height) / 2;
+                        glyph: "\u{F019}";
                         symbol: true;
                         enabled: !root.busy;
                         clicked => { root.command("vc-fetch"); }
+                        changed hovered => {
+                            if self.hovered {
+                                root.toolbar-hint = "Fetch";
+                                root.toolbar-hint-x = self.x;
+                            } else if root.toolbar-hint == "Fetch" {
+                                root.toolbar-hint = "";
+                            }
+                        }
                     }
-                    ToolbarIcon {
-                        glyph: "\u{F0552}";
+                    btn-pull := ToolbarIcon {
+                        y: (parent.height - self.height) / 2;
+                        glyph: "\u{F063}";
+                        symbol: true;
+                        enabled: !root.busy;
+                        clicked => { root.command("vc-pull"); }
+                        changed hovered => {
+                            if self.hovered {
+                                root.toolbar-hint = "Pull";
+                                root.toolbar-hint-x = self.x;
+                            } else if root.toolbar-hint == "Pull" {
+                                root.toolbar-hint = "";
+                            }
+                        }
+                    }
+                    btn-push := ToolbarIcon {
+                        y: (parent.height - self.height) / 2;
+                        glyph: "\u{F062}";
                         symbol: true;
                         enabled: !root.busy;
                         clicked => { root.command("vc-push"); }
+                        changed hovered => {
+                            if self.hovered {
+                                root.toolbar-hint = "Push";
+                                root.toolbar-hint-x = self.x;
+                            } else if root.toolbar-hint == "Push" {
+                                root.toolbar-hint = "";
+                            }
+                        }
                     }
                 }
 
@@ -323,61 +436,140 @@ export component CommitPanel inherits Rectangle {
                         if root.conflicts.length > 0 : SectionHeader {
                             label: "CONFLICTS";
                             count: root.conflicts.length;
+                            expanded: root.show-conflicts;
                             accent: true;
-                            toggled => { }
+                            toggled => { root.show-conflicts = !root.show-conflicts; }
                         }
-                        for change in root.conflicts : ChangeRowView {
-                            change: change;
-                            clicked => { root.change-clicked(change.path); }
-                            staged(p, s) => { root.stage-clicked(p, s); }
-                            discarded(p) => { root.discard-clicked(p); }
-                            resolved(p, ours) => { root.resolve-clicked(p, ours); }
+                        if root.show-conflicts : VerticalLayout {
+                            spacing: 0px;
+                            for change in root.conflicts : ChangeRowView {
+                                change: change;
+                                clicked => { root.change-clicked(change.path); }
+                                staged(p, s) => { root.stage-clicked(p, s); }
+                                discarded(p) => { root.discard-clicked(p); }
+                                resolved(p, ours) => { root.resolve-clicked(p, ours); }
+                                action-hovered(lbl) => { root.list-hint = lbl; }
+                            }
                         }
 
                         if root.has-staging && root.staged.length > 0 : SectionHeader {
                             label: "STAGED";
                             count: root.staged.length;
-                            actions: ["\u{F0135}"];
-                            toggled => { }
+                            expanded: root.show-staged;
+                            actions: ["\u{F068}"];
+                            action-labels: ["Unstage All"];
+                            toggled => { root.show-staged = !root.show-staged; }
                             action(i, g) => { root.command("vc-unstage-all"); }
+                            action-hovered(lbl) => { root.list-hint = lbl; }
                         }
-                        for change in root.staged : ChangeRowView {
-                            change: change;
-                            clicked => { root.change-clicked(change.path); }
-                            staged(p, s) => { root.stage-clicked(p, s); }
-                            discarded(p) => { root.discard-clicked(p); }
-                            resolved(p, ours) => { root.resolve-clicked(p, ours); }
+                        if root.has-staging && root.show-staged : VerticalLayout {
+                            spacing: 0px;
+                            for change in root.staged : ChangeRowView {
+                                change: change;
+                                clicked => { root.change-clicked(change.path); }
+                                staged(p, s) => { root.stage-clicked(p, s); }
+                                discarded(p) => { root.discard-clicked(p); }
+                                resolved(p, ours) => { root.resolve-clicked(p, ours); }
+                                action-hovered(lbl) => { root.list-hint = lbl; }
+                            }
                         }
 
                         if root.unstaged.length > 0 : SectionHeader {
-                            label: root.has-staging ? "CHANGES" : "CHANGES";
+                            label: "CHANGES";
                             count: root.unstaged.length;
-                            actions: root.has-staging ? ["\u{F0134}"] : [];
-                            toggled => { }
+                            expanded: root.show-unstaged;
+                            actions: root.has-staging ? ["\u{F067}"] : [];
+                            action-labels: root.has-staging ? ["Stage All"] : [];
+                            toggled => { root.show-unstaged = !root.show-unstaged; }
                             action(i, g) => { root.command("vc-stage-all"); }
+                            action-hovered(lbl) => { root.list-hint = lbl; }
                         }
-                        for change in root.unstaged : ChangeRowView {
-                            change: change;
-                            clicked => { root.change-clicked(change.path); }
-                            staged(p, s) => { root.stage-clicked(p, s); }
-                            discarded(p) => { root.discard-clicked(p); }
-                            resolved(p, ours) => { root.resolve-clicked(p, ours); }
+                        if root.show-unstaged : VerticalLayout {
+                            spacing: 0px;
+                            for change in root.unstaged : ChangeRowView {
+                                change: change;
+                                clicked => { root.change-clicked(change.path); }
+                                staged(p, s) => { root.stage-clicked(p, s); }
+                                discarded(p) => { root.discard-clicked(p); }
+                                resolved(p, ours) => { root.resolve-clicked(p, ours); }
+                                action-hovered(lbl) => { root.list-hint = lbl; }
+                            }
                         }
 
                         if root.untracked.length > 0 : SectionHeader {
                             label: "UNTRACKED";
                             count: root.untracked.length;
-                            actions: root.has-staging ? ["\u{F0134}"] : [];
-                            toggled => { }
+                            expanded: root.show-untracked;
+                            actions: root.has-staging ? ["\u{F067}"] : [];
+                            action-labels: root.has-staging ? ["Stage All"] : [];
+                            toggled => { root.show-untracked = !root.show-untracked; }
                             action(i, g) => { root.command("vc-stage-all"); }
+                            action-hovered(lbl) => { root.list-hint = lbl; }
                         }
-                        for change in root.untracked : ChangeRowView {
-                            change: change;
-                            clicked => { root.change-clicked(change.path); }
-                            staged(p, s) => { root.stage-clicked(p, s); }
-                            discarded(p) => { root.discard-clicked(p); }
-                            resolved(p, ours) => { root.resolve-clicked(p, ours); }
+                        if root.show-untracked : VerticalLayout {
+                            spacing: 0px;
+                            for change in root.untracked : ChangeRowView {
+                                change: change;
+                                clicked => { root.change-clicked(change.path); }
+                                staged(p, s) => { root.stage-clicked(p, s); }
+                                discarded(p) => { root.discard-clicked(p); }
+                                resolved(p, ours) => { root.resolve-clicked(p, ours); }
+                                action-hovered(lbl) => { root.list-hint = lbl; }
+                            }
                         }
+                    }
+                }
+
+                // Floating action hint for hovered row/section buttons.
+                if root.list-hint != "" : Rectangle {
+                    x: parent.width - self.width - 8px;
+                    y: parent.height - self.height - 6px;
+                    width: min(parent.width - 16px, list-tip.preferred-width + 14px);
+                    height: 20px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.chrome;
+                    drop-shadow-blur: 6px;
+                    drop-shadow-color: #00000055;
+                    drop-shadow-offset-y: 2px;
+
+                    list-tip := Text {
+                        x: 7px;
+                        width: parent.width - 14px;
+                        height: parent.height;
+                        text: root.list-hint;
+                        color: Theme.text-primary;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            // ── Conflict guard ───────────────────────────────────────────
+            if root.conflicts.length > 0 : Rectangle {
+                height: 24px;
+                background: Theme.danger.transparentize(0.88);
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 6px;
+                    alignment: start;
+                    Text {
+                        text: "!";
+                        color: Theme.danger;
+                        font-size: 11px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "Resolve " + root.conflicts.length + (root.conflicts.length == 1 ? " conflict" : " conflicts") + " before committing";
+                        color: Theme.danger;
+                        font-size: 10px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
                     }
                 }
             }
@@ -495,10 +687,34 @@ export component CommitPanel inherits Rectangle {
         }
     }
 
+    // Floating tooltip for toolbar icons, declared last so it paints above the
+    // changes list without being clipped or occluded.
+    if root.has-repo && root.toolbar-hint != "" : Rectangle {
+        x: clamp(root.toolbar-hint-x, 6px, max(6px, root.width - self.width - 6px));
+        y: Theme.tool-header-height + 32px;
+        width: toolbar-tip.preferred-width + 14px;
+        height: 20px;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.chrome;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: #00000055;
+        drop-shadow-offset-y: 2px;
+
+        toolbar-tip := Text {
+            text: root.toolbar-hint;
+            color: Theme.text-primary;
+            font-size: 10px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
     property <int> total-changes: staged.length + unstaged.length + untracked.length + conflicts.length;
 
     // The commit action exists only when the backend's inclusion set is
     // non-empty and a message is present — never enabled on faith.  (A
     // whitespace-only message is re-checked, and refused, Rust-side.)
-    property <bool> commit-enabled: !busy && message != "" && included-count > 0;
+    property <bool> commit-enabled: !busy && message != "" && included-count > 0 && conflicts.length == 0;
 }

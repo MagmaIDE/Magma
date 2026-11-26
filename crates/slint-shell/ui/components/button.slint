@@ -39,6 +39,7 @@ export component ToolbarIcon inherits Rectangle {
     in property <bool> enabled: true;
     /// Glyph comes from the bundled Symbols Nerd Font rather than the UI font.
     in property <bool> symbol: false;
+    out property <bool> hovered: touch.has-hover;
     callback clicked();
 
     width: 24px;

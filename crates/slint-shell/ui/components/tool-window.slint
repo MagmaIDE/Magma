@@ -13,9 +13,11 @@ export component SectionHeader inherits Rectangle {
     in property <int> count: -1;
     in property <bool> expanded: true;
     in property <[string]> actions;
+    in property <[string]> action-labels;
     in property <bool> accent: false;
     callback toggled();
     callback action(int, string);
+    callback action-hovered(string);
 
     height: 26px;
     background: header-touch.has-hover ? Theme.fill-muted : transparent;
@@ -82,6 +84,9 @@ export component SectionHeader inherits Rectangle {
             act-touch := TouchArea {
                 mouse-cursor: pointer;
                 clicked => { root.action(i, action); }
+                changed has-hover => {
+                    root.action-hovered(self.has-hover && i < root.action-labels.length ? root.action-labels[i] : "");
+                }
             }
         }
     }
