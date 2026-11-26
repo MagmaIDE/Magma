@@ -119,6 +119,9 @@ pub(crate) struct AppState {
     pub(crate) welcome: slint::Weak<WelcomeWindow>,
     pub(crate) launcher_visible: bool,
     pub(crate) theme_name: String,
+    /// The theme registry epoch the applied `theme_name` came from; a
+    /// plugin reload or unload bumps it and forces a re-apply.
+    pub(crate) theme_epoch: u64,
     pub(crate) app_font_name: String,
     pub(crate) app_font_size: f32,
     pub(crate) menu_title: Option<&'static str>,

@@ -1,85 +1,83 @@
 //! Palette and editor-theme projection for the Slint shell.
 //!
 //! The chrome reads the Slint `Theme` global; the editor pane reads
-//! `Editor.theme` and `Editor.faces`.  Both are pushed from the same palette
-//! so the surface never clashes with the shell.
+//! `Editor.theme` and `Editor.faces`.  Theme *values* live in the Janet
+//! theme plugins (resolved through `Editor.themes`); this module only
+//! projects a resolved palette into the two rendering surfaces and keeps
+//! the built-in magma palettes as the fallback for names no plugin
+//! provides (builds without the Janet runtime, or before plugins load).
 
 use kernel::render::surface::Style;
 use kernel::state::Editor;
+use kernel::state::themes::ThemeMode;
 use slint::ComponentHandle;
 
 use crate::{AppWindow, Theme, WelcomeWindow};
 
-pub type Rgb = (u8, u8, u8);
+pub use kernel::state::themes::{Palette, Rgb, Syntax, TerminalPalette};
 
-pub struct Syntax {
-    pub keyword: Rgb,
-    pub string: Rgb,
-    pub comment: Rgb,
-    pub type_: Rgb,
-    pub function: Rgb,
-    pub variable: Rgb,
-    pub constant: Rgb,
-    pub operator: Rgb,
-    pub punctuation: Rgb,
-    pub error: Rgb,
-    pub warning: Rgb,
+/// The built-in fallback palettes.  Only the magma pair lives here: they
+/// are the editor's identity, the first-launch defaults, and what renders
+/// when a `gui-theme` value resolves to nothing.
+pub fn builtin(name: &str) -> Option<Palette> {
+    crate::palettes::builtin(name)
 }
 
-pub struct Palette {
-    pub chrome: Rgb,
-    pub surface_panel: Rgb,
-    pub surface: Rgb,
-    pub fill_muted: Rgb,
-    pub fill: Rgb,
-    pub fill_strong: Rgb,
-    pub text_faint: Rgb,
-    pub text_muted: Rgb,
-    pub text_secondary: Rgb,
-    pub text_primary: Rgb,
-    pub accent: Rgb,
-    pub danger: Rgb,
-    pub success: Rgb,
-    pub accent_muted: Rgb,
-    pub warning: Rgb,
-    pub border: Rgb,
-    pub tab_active: Rgb,
-    pub tab_hover: Rgb,
-    pub selection: Rgb,
-    pub syntax: Syntax,
-    pub terminal: TerminalPalette,
+/// Resolve a theme id or alias to its palette: plugin registry first, the
+/// built-in magma pair second, and magma-dark as the silent last resort —
+/// an unknown name must still render something.
+pub fn palette(ed: &Editor, name: &str) -> Palette {
+    if let Some(def) = ed.themes.resolve(name) {
+        return def.palette;
+    }
+    builtin(name).unwrap_or_else(|| builtin("magma-dark").expect("magma-dark builtin exists"))
 }
 
-/// Console colors for the terminal dock: default foreground/background, the
-/// block cursor, and the 16 ANSI slots.  Each theme carries its own set so the
-/// PTY output never falls back to another frontend's palette.
-pub struct TerminalPalette {
-    pub fg: Rgb,
-    pub bg: Rgb,
-    pub cursor: Rgb,
-    pub ansi: [Rgb; 16],
+/// The mode of the theme the option names, or None when it does not
+/// resolve (nothing registered yet, or the plugin was unloaded).
+fn current_mode(ed: &Editor, name: &str) -> Option<ThemeMode> {
+    if let Some(def) = ed.themes.resolve(name) {
+        return Some(def.mode);
+    }
+    // The builtins carry the same intent; an unknown name does not inherit
+    // magma's mode — Toggle Theme resets it to magma-dark.
+    match builtin(name) {
+        Some(p) if p.surface.0 > 128 => Some(ThemeMode::Light),
+        Some(_) => Some(ThemeMode::Dark),
+        None => None,
+    }
 }
 
-pub fn palette(name: &str) -> Palette {
-    if let Some(p) = crate::noctis::palette(name) {
-        return p;
+/// The next theme for the Toggle Theme action: stay in the family when it
+/// has a variant of the other mode, otherwise cross to the first theme of
+/// the opposite mode (magma's pair is the deterministic fallback).
+pub fn next_theme(ed: &Editor, current: &str) -> String {
+    let Some(mode) = current_mode(ed, current) else {
+        return "magma-dark".to_string();
+    };
+    let other = mode.opposite();
+    if let Some(owner) = ed
+        .themes
+        .resolve(current)
+        .and_then(|d| d.owner.clone())
+        .or_else(|| current.strip_prefix("magma-").map(|_| "magma".to_string()))
+    {
+        if let Some(sibling) = ed
+            .themes
+            .list()
+            .iter()
+            .find(|d| d.owner.as_deref() == Some(owner.as_str()) && d.mode == other)
+        {
+            return sibling.name.clone();
+        }
     }
-    if let Some(p) = crate::dracula::palette(name) {
-        return p;
+    if let Some(def) = ed.themes.list().iter().find(|d| d.mode == other) {
+        return def.name.clone();
     }
-    if let Some(p) = crate::tokyo_night::palette(name) {
-        return p;
+    match other {
+        ThemeMode::Light => "magma-light".to_string(),
+        ThemeMode::Dark => "magma-dark".to_string(),
     }
-    if let Some(p) = crate::catppuccin::palette(name) {
-        return p;
-    }
-    if matches!(
-        name,
-        "monokai" | "monokai-dark" | "ayu-dark" | "ayu" | "ayu-light"
-    ) {
-        return crate::new_palettes::palette(name);
-    }
-    crate::palettes::palette(name)
 }
 
 /// Push a palette into one window's `Theme` global instance.  Each
@@ -210,4 +208,61 @@ fn blend(over: Rgb, base: Rgb, amount: f32) -> Rgb {
         mix(over.1, base.1),
         mix(over.2, base.2),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kernel::state::themes::{ThemeDef, ThemeMode};
+
+    fn editor_with(entries: &[(&str, Option<&str>, ThemeMode)]) -> Editor {
+        let mut ed = Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));
+        for (name, owner, mode) in entries {
+            ed.themes
+                .register(ThemeDef {
+                    name: name.to_string(),
+                    label: name.replace('-', " "),
+                    mode: *mode,
+                    aliases: Vec::new(),
+                    palette: builtin("magma-dark").unwrap(),
+                    owner: owner.map(String::from),
+                })
+                .unwrap();
+        }
+        ed
+    }
+
+    #[test]
+    fn toggle_stays_within_the_family_when_it_has_both_modes() {
+        let ed = editor_with(&[
+            ("ayu-dark", Some("ayu"), ThemeMode::Dark),
+            ("ayu-light", Some("ayu"), ThemeMode::Light),
+            ("magma-dark", Some("magma"), ThemeMode::Dark),
+        ]);
+        assert_eq!(next_theme(&ed, "ayu-dark"), "ayu-light");
+        assert_eq!(next_theme(&ed, "ayu-light"), "ayu-dark");
+    }
+
+    #[test]
+    fn toggle_without_a_family_sibling_crosses_to_the_opposite_mode() {
+        let ed = editor_with(&[
+            ("magma-dark", Some("magma"), ThemeMode::Dark),
+            ("magma-light", Some("magma"), ThemeMode::Light),
+            ("monokai", Some("monokai"), ThemeMode::Dark),
+        ]);
+        assert_eq!(next_theme(&ed, "monokai"), "magma-light");
+    }
+
+    #[test]
+    fn builtin_magma_pairs_toggle_even_with_an_empty_registry() {
+        let ed = editor_with(&[]);
+        assert_eq!(next_theme(&ed, "magma-dark"), "magma-light");
+        assert_eq!(next_theme(&ed, "magma-light"), "magma-dark");
+    }
+
+    #[test]
+    fn an_unresolvable_theme_falls_back_to_magma_dark() {
+        let ed = editor_with(&[]);
+        assert_eq!(next_theme(&ed, "no-such-theme"), "magma-dark");
+    }
 }

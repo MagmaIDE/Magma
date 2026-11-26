@@ -13,6 +13,11 @@ export struct SettingsRow {
     value: string,
     int-value: int,
     choices: [string],
+    // Values written back per choice; when it holds as many entries as
+    // `choices`, the Picker shows the labels and emits these (the theme
+    // picker: "Ayu Mirage" displayed, "ayu-mirage" written).  Empty means
+    // the choice itself is the value.
+    choice-values: [string],
     modified: bool,
 }
 
@@ -85,7 +90,9 @@ component OptionRow inherits Rectangle {
         if spec.kind == "enum" : Picker {
             y: (parent.height - self.height) / 2;
             choices: spec.choices;
+            choice-values: spec.choice-values;
             current-value: spec.value;
+            changed-value(v) => { root.set(spec.key, v); }
             changed(v) => { root.set(spec.key, v); }
         }
         if spec.kind == "str" : str-field := Field {

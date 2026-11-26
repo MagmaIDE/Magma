@@ -6,6 +6,35 @@ use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{PluginRow, SettingsRow};
 
+/// Theme picker choices as `(label, id)` pairs, family-grouped: the
+/// editor's own magma family leads, the plugin families follow
+/// alphabetically, and within a family the registration order stands
+/// (authored dark→light).  Labels are what the picker shows; ids are what
+/// the option stores.
+pub fn theme_choices(ed: &Editor) -> Vec<(String, String)> {
+    let mut owners: Vec<String> = ed
+        .themes
+        .list()
+        .iter()
+        .map(|d| d.owner.clone().unwrap_or_default())
+        .collect();
+    owners.sort();
+    owners.dedup();
+    if let Some(pos) = owners.iter().position(|o| o == "magma") {
+        let magma = owners.remove(pos);
+        owners.insert(0, magma);
+    }
+    let mut out = Vec::new();
+    for owner in owners {
+        for def in ed.themes.list().iter().filter(|d| {
+            d.owner.clone().unwrap_or_default() == owner
+        }) {
+            out.push((def.label.clone(), def.name.clone()));
+        }
+    }
+    out
+}
+
 /// Registry-backed rows for one settings page.  The Agent and Plugins pages
 /// select by name prefix rather than registry category; the Advanced page
 /// lists custom options (never secrets).
@@ -17,9 +46,34 @@ pub fn settings_rows(ed: &Editor, category: i32, filter: &str) -> Vec<SettingsRo
             || desc.to_lowercase().contains(&filter)
     };
 
+    let theme_pairs = theme_choices(ed);
     let from_spec = |spec: &kernel::state::options::OptionSpec| {
         let value = kernel::state::options::effective(ed, spec);
         let int_value: i32 = value.parse().unwrap_or(0);
+        // The theme picker's choices come from the theme registry at
+        // runtime — labels displayed, ids written back — and its value
+        // reads as the resolved label.  Every other enum keeps the static
+        // spec choices, where choice == value.
+        let (labels, values): (Vec<String>, Vec<String>) =
+            if spec.name == "gui-theme" && !theme_pairs.is_empty() {
+                (
+                    theme_pairs.iter().map(|(l, _)| l.clone()).collect(),
+                    theme_pairs.iter().map(|(_, id)| id.clone()).collect(),
+                )
+            } else {
+                (
+                    spec.choices.iter().map(|c| c.to_string()).collect(),
+                    Vec::new(),
+                )
+            };
+        let display = if spec.name == "gui-theme" && !values.is_empty() {
+            ed.themes
+                .resolve(&value)
+                .map(|d| d.label.clone())
+                .unwrap_or_else(|| value.clone())
+        } else {
+            value.clone()
+        };
         SettingsRow {
             // Users read labels; the registry key stays available (meta row,
             // scripts) and is what the controls write back to.
@@ -33,13 +87,13 @@ pub fn settings_rows(ed: &Editor, category: i32, filter: &str) -> Vec<SettingsRo
                 OptionKind::Str => "str",
             }
             .into(),
-            value: value.into(),
+            value: display.into(),
             int_value,
             choices: ModelRc::new(VecModel::from(
-                spec.choices
-                    .iter()
-                    .map(|c| SharedString::from(*c))
-                    .collect::<Vec<_>>(),
+                labels.iter().map(|c| SharedString::from(c.as_str())).collect::<Vec<_>>(),
+            )),
+            choice_values: ModelRc::new(VecModel::from(
+                values.iter().map(|c| SharedString::from(c.as_str())).collect::<Vec<_>>(),
             )),
             modified: ed.options.contains_key(spec.name),
         }
@@ -112,6 +166,7 @@ pub fn settings_rows(ed: &Editor, category: i32, filter: &str) -> Vec<SettingsRo
                 value: ed.options.get(name).cloned().unwrap_or_default().into(),
                 int_value: 0,
                 choices: ModelRc::new(VecModel::from(Vec::<SharedString>::new())),
+                choice_values: ModelRc::new(VecModel::from(Vec::<SharedString>::new())),
                 modified: true,
             }));
         }
@@ -165,4 +220,99 @@ pub fn disabled_plugins(ed: &Editor) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kernel::state::themes::{ThemeDef, ThemeMode};
+
+    fn editor_with(entries: &[(&str, &str, ThemeMode)]) -> Editor {
+        let mut ed = Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));
+        for (name, owner, mode) in entries {
+            ed.themes
+                .register(ThemeDef {
+                    name: name.to_string(),
+                    label: name.replace('-', " "),
+                    mode: *mode,
+                    aliases: Vec::new(),
+                    palette: kernel::state::themes::Palette {
+                        chrome: (0, 0, 0),
+                        surface_panel: (0, 0, 0),
+                        surface: (0, 0, 0),
+                        fill_muted: (0, 0, 0),
+                        fill: (0, 0, 0),
+                        fill_strong: (0, 0, 0),
+                        text_faint: (0, 0, 0),
+                        text_muted: (0, 0, 0),
+                        text_secondary: (0, 0, 0),
+                        text_primary: (0, 0, 0),
+                        accent: (0, 0, 0),
+                        danger: (0, 0, 0),
+                        success: (0, 0, 0),
+                        accent_muted: (0, 0, 0),
+                        warning: (0, 0, 0),
+                        border: (0, 0, 0),
+                        tab_active: (0, 0, 0),
+                        tab_hover: (0, 0, 0),
+                        selection: (0, 0, 0),
+                        syntax: kernel::state::themes::Syntax {
+                            keyword: (0, 0, 0),
+                            string: (0, 0, 0),
+                            comment: (0, 0, 0),
+                            type_: (0, 0, 0),
+                            function: (0, 0, 0),
+                            variable: (0, 0, 0),
+                            constant: (0, 0, 0),
+                            operator: (0, 0, 0),
+                            punctuation: (0, 0, 0),
+                            error: (0, 0, 0),
+                            warning: (0, 0, 0),
+                        },
+                        terminal: kernel::state::themes::TerminalPalette {
+                            fg: (0, 0, 0),
+                            bg: (0, 0, 0),
+                            cursor: (0, 0, 0),
+                            ansi: [(0, 0, 0); 16],
+                        },
+                    },
+                    owner: Some(owner.to_string()),
+                })
+                .unwrap();
+        }
+        ed
+    }
+
+    #[test]
+    fn theme_choices_lead_with_magma_then_group_by_family() {
+        // Registered deliberately out of family order; within a family the
+        // registration order (authored dark→light) stands.
+        let ed = editor_with(&[
+            ("tokyo-night", "tokyo-night", ThemeMode::Dark),
+            ("ayu-dark", "ayu", ThemeMode::Dark),
+            ("magma-dark", "magma", ThemeMode::Dark),
+            ("magma-light", "magma", ThemeMode::Light),
+            ("ayu-light", "ayu", ThemeMode::Light),
+        ]);
+        let pairs = theme_choices(&ed);
+        let ids: Vec<&str> = pairs.iter().map(|(_, id)| id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "magma-dark",
+                "magma-light",
+                "ayu-dark",
+                "ayu-light",
+                "tokyo-night"
+            ]
+        );
+        let labels: Vec<&str> = pairs.iter().map(|(l, _)| l.as_str()).collect();
+        assert_eq!(labels[0], "magma dark");
+    }
+
+    #[test]
+    fn theme_choices_are_empty_without_registered_themes() {
+        let ed = Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));
+        assert!(theme_choices(&ed).is_empty());
+    }
 }

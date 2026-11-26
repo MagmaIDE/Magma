@@ -9,20 +9,15 @@ mod actions;
 mod app_state;
 mod context;
 mod dock_icon;
-mod catppuccin;
-mod dracula;
 mod input;
 mod lifecycle;
-mod new_palettes;
 mod new_project;
-mod noctis;
 mod offers;
 mod palettes;
 mod pane;
 mod projection;
 mod sync;
 mod theme;
-mod tokyo_night;
 mod window_chrome;
 
 use std::cell::RefCell;
@@ -164,6 +159,7 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         welcome: slint::Weak::default(),
         launcher_visible: false,
         theme_name: String::new(),
+        theme_epoch: 0,
         app_font_name: String::new(),
         app_font_size: 12.0,
         menu_title: None,

@@ -192,7 +192,7 @@ export component Check inherits Rectangle {
 component PopupList inherits Rectangle {
     in property <[string]> choices;
     in property <string> current;
-    callback selected(string);
+    callback selected(int);
     callback dismiss();
 
     height: min(root.choices.length * 24px + 8px, 220px);
@@ -211,7 +211,7 @@ component PopupList inherits Rectangle {
         VerticalLayout {
             padding: 4px;
             spacing: 0px;
-            for choice in root.choices : Rectangle {
+            for choice[idx] in root.choices : Rectangle {
                 height: 24px;
                 border-radius: 2px;
                 background: row-touch.has-hover ? Theme.fill
@@ -229,7 +229,7 @@ component PopupList inherits Rectangle {
                 }
                 row-touch := TouchArea {
                     mouse-cursor: pointer;
-                    clicked => { root.selected(choice); }
+                    clicked => { root.selected(idx); }
                 }
             }
         }
@@ -243,11 +243,18 @@ component PopupList inherits Rectangle {
 
 export component Picker inherits Rectangle {
     in property <[string]> choices;
+    // Values emitted per choice; when it holds as many entries as
+    // `choices`, the popup shows the labels and picking one emits the
+    // paired value through `changed-value` (the theme picker: "Ayu
+    // Mirage" displayed, "ayu-mirage" written).  Empty means the choice
+    // itself is the value and `changed` carries it.
+    in property <[string]> choice-values;
     in-out property <string> current-value;
     in property <string> placeholder: "";
     in property <bool> enabled: true;
     in property <length> min-w: 100px;
     callback changed(string);
+    callback changed-value(string);
 
     width: max(root.min-w, value.preferred-width + 40px);
     height: Theme.control-height;
@@ -298,11 +305,15 @@ export component Picker inherits Rectangle {
             height: 100%;
             choices: root.choices;
             current: root.current-value;
-            selected(v) => {
+            selected(idx) => {
                 list-view.close();
-                if v != root.current-value {
-                    root.current-value = v;
-                    root.changed(v);
+                if root.choices[idx] != root.current-value {
+                    root.current-value = root.choices[idx];
+                    if (root.choice-values.length == root.choices.length) {
+                        root.changed-value(root.choice-values[idx]);
+                    } else {
+                        root.changed(root.choices[idx]);
+                    }
                 }
             }
             dismiss => { list-view.close(); }

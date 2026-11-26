@@ -80,7 +80,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState, logical_w: f32, ppx: f
                 } else {
                     None
                 };
-                let terminal_palette = theme::palette(&state.theme_name).terminal;
+                let terminal_palette = theme::palette(ed, &state.theme_name).terminal;
                 // A full device-resolution blit plus texture upload only pays
                 // for itself when the rendered rows actually changed.
                 let content_key = format!("{:?}{cursor:?}{}", lines, state.theme_name);

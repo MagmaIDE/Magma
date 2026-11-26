@@ -186,13 +186,13 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                     super::open_project_dialog(&mut s);
                 }
                 "toggle-theme" => {
-                    let next = match s.theme_name.as_str() {
-                        "magma-dark" => "magma-light",
-                        "magma-light" => "catppuccin-mocha",
-                        "mocha" | "catppuccin-mocha" => "catppuccin-latte",
-                        "latte" | "catppuccin-latte" => "monokai",
-                        _ => "magma-dark",
-                    };
+                    let current = s
+                        .editor
+                        .options
+                        .get("gui-theme")
+                        .cloned()
+                        .unwrap_or_else(|| s.theme_name.clone());
+                    let next = crate::theme::next_theme(&s.editor, &current);
                     s.editor.options.insert("gui-theme".into(), next.into());
                     kernel::state::persist::save_settings(&s.editor);
                     s.theme_name.clear();

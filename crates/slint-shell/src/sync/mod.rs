@@ -360,14 +360,17 @@ fn sync_theme(app: &AppWindow, state: &mut AppState) {
         .get("gui-theme")
         .cloned()
         .unwrap_or_else(|| "magma-dark".into());
-    if state.theme_name == name {
+    // The registry epoch joins the cache key: enabling, disabling, or
+    // reloading a theme plugin changes what the same name resolves to.
+    if state.theme_name == name && state.theme_epoch == state.editor.themes.epoch {
         return;
     }
-    let palette = theme::palette(&name);
+    let palette = theme::palette(&state.editor, &name);
     theme::apply_slint(app, &palette, &state.editor.font_config.family);
     if let Some(w) = state.welcome.upgrade() {
         theme::apply_launcher(&w, &palette, &state.editor.font_config.family);
     }
     theme::apply_editor(&mut state.editor, &palette);
     state.theme_name = name;
+    state.theme_epoch = state.editor.themes.epoch;
 }
