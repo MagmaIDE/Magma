@@ -2,7 +2,10 @@
 
 use std::collections::HashSet;
 
-use crate::kernel::project::tree::{build, collect_dirs, visible_rows};
+use crate::kernel::project::tree::{
+    ancestor_dirs, build, collect_dirs, compact_middle, filter_tree, visible_rows,
+    visible_rows_all_expanded,
+};
 
 fn files() -> Vec<String> {
     vec![
@@ -56,4 +59,53 @@ fn view_names(nodes: &[crate::kernel::project::tree::FileNode]) -> Vec<&str> {
 
 fn row_paths(rows: &[crate::kernel::project::tree::TreeRow]) -> Vec<&str> {
     rows.iter().map(|r| r.path.as_str()).collect()
+}
+
+#[test]
+fn compact_middle_collapses_single_child_dir_chains() {
+    let paths: Vec<String> = vec![
+        "crates/kernel/src/lib.rs".into(),
+        "crates/kernel/src/mod.rs".into(),
+        "src/a/file.rs".into(),
+        "src/b/file.rs".into(),
+    ];
+    let tree = build(&paths, &HashSet::new());
+    let compacted = compact_middle(&tree);
+
+    let crates = compacted.iter().find(|n| n.path == "crates/kernel/src").unwrap();
+    assert_eq!(crates.name, "crates/kernel/src");
+    assert_eq!(crates.children.len(), 2);
+
+    // `src` has two child dirs (`a` and `b`), so it stays uncompacted.
+    let src = compacted.iter().find(|n| n.path == "src").unwrap();
+    assert_eq!(src.name, "src");
+    assert_eq!(view_names(&src.children), vec!["a", "b"]);
+}
+
+#[test]
+fn filter_tree_keeps_matching_files_and_ancestors() {
+    let tree = build(&files(), &HashSet::new());
+
+    let filtered = filter_tree(&tree, "MOD.RS");
+    let rows = visible_rows_all_expanded(&filtered);
+    assert_eq!(row_paths(&rows), vec!["src", "src/kernel", "src/kernel/mod.rs"]);
+    assert!(rows[0].expanded && rows[1].expanded);
+
+    // Matching a directory name keeps its full subtree.
+    let dir_match = filter_tree(&tree, "docs");
+    let dir_rows = visible_rows_all_expanded(&dir_match);
+    assert_eq!(row_paths(&dir_rows), vec!["docs", "docs/readme.md"]);
+
+    // Blank query leaves the tree intact.
+    assert_eq!(filter_tree(&tree, "   ").len(), tree.len());
+}
+
+#[test]
+fn ancestor_dirs_returns_all_prefixes_in_order() {
+    assert_eq!(
+        ancestor_dirs("crates/kernel/src/lib.rs"),
+        vec!["crates", "crates/kernel", "crates/kernel/src"]
+    );
+    assert!(ancestor_dirs("Cargo.toml").is_empty());
+    assert!(ancestor_dirs("").is_empty());
 }
