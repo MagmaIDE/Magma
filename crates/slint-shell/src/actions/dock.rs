@@ -339,27 +339,6 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             refresh(&weak, &mut s);
         });
     }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_sidebar_refresh(move || {
-            let mut s = state.borrow_mut();
-            match execute_command(&mut s.editor, "index-project", &HashMap::new()) {
-                Ok(()) => s.message.clear(),
-                Err(e) => s.message = e,
-            }
-            refresh(&weak, &mut s);
-        });
-    }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_sidebar_collapse(move || {
-            let mut s = state.borrow_mut();
-            s.expanded.clear();
-            refresh(&weak, &mut s);
-        });
-    }
 }
 
 /// Load `git log` for the focused project (or the focused file's directory).

@@ -19,6 +19,7 @@ pub(crate) mod fonts;
 mod navigation;
 pub(crate) mod picker;
 mod settings;
+mod tree;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -33,6 +34,7 @@ use crate::{AppState, sync::refresh};
 
 pub(crate) fn install(app: &crate::AppWindow, state: Rc<RefCell<AppState>>) {
     editor::install(&app, Rc::clone(&state));
+    tree::install(&app, Rc::clone(&state));
     dock::install(&app, Rc::clone(&state));
     db::install(&app, Rc::clone(&state));
     build_tools::install(&app, Rc::clone(&state));

@@ -1,12 +1,13 @@
 //! Project-tree projection: editor file list → sidebar rows.
 //!
 //! Rebuilds the node tree when the walk epoch advances and flattens the
-//! visible rows through the expanded set.  Expansion state survives
-//! incremental walk batches; a new project root starts fully expanded.
+//! visible rows through the expanded set.  A new project root starts with
+//! all folders collapsed (only top-level entries visible); user expansions
+//! survive incremental walk batches.
 
 use std::collections::HashSet;
 
-use kernel::project::tree::{build, collect_dirs};
+use kernel::project::tree::{ancestor_dirs, build, collect_dirs};
 
 use crate::{AppState, AppWindow, projection};
 
@@ -24,42 +25,72 @@ pub(crate) fn sync_tree(app: &AppWindow, state: &mut AppState) {
         let mut dirs = HashSet::new();
         collect_dirs(&state.tree_nodes, &mut dirs);
         if new_root {
-            state.expanded = dirs.clone();
-        } else {
-            // Incremental walk batches rebuild the tree repeatedly; only
-            // directories first seen in this batch open automatically, so
-            // the user's expansions survive the load.
-            for dir in &dirs {
-                if !state.dirs.contains(dir) {
-                    state.expanded.insert(dir.clone());
-                }
-            }
+            state.expanded.clear();
+            state.tree_last_selected_path.clear();
         }
         state.dirs = dirs;
     }
 
-    let (title, empty) = match state.rail {
-        1 => ("Commit", ""),
-        2 => ("Debugger", ""),
-        _ => (
-            "Project",
-            if !state.tree_nodes.is_empty() {
-                "No matching files"
-            } else if project.indexing {
-                "Indexing files…"
-            } else {
-                "No project open. Use File › Open Folder…"
-            },
-        ),
-    };
-    app.set_tree_title(title.into());
-    app.set_tree_empty(empty.into());
+    let selected_path = projection::current_path(&state.editor);
+    if state.tree_auto_select
+        && !selected_path.is_empty()
+        && selected_path != state.tree_last_selected_path
+    {
+        for dir in ancestor_dirs(&selected_path) {
+            if state.dirs.contains(&dir) {
+                state.expanded.insert(dir);
+            }
+        }
+    }
+    state.tree_last_selected_path = selected_path.clone();
 
-    let rows = if state.rail == 0 {
-        projection::tree_rows(&state.editor, &state.tree_nodes, &state.expanded)
+    let project = &state.editor.project_manager.project;
+    let has_project = project.root.is_some();
+    let (root_name, root_hint) = projection::project_root_display(&state.editor);
+    let status_text = if !has_project {
+        String::new()
+    } else if project.indexing {
+        "indexing…".to_string()
+    } else {
+        let count = project.files.len();
+        if count == 1 {
+            "1 file".to_string()
+        } else {
+            format!("{count} files")
+        }
+    };
+
+    let empty = if !has_project {
+        "No project open. Use File › Open Folder…"
+    } else if project.indexing {
+        "Indexing files…"
+    } else if !state.tree_filter.trim().is_empty() {
+        "No matching files"
+    } else {
+        "Project folder is empty"
+    };
+
+    app.set_tree_has_project(has_project);
+    app.set_tree_root_name(root_name.into());
+    app.set_tree_root_hint(root_hint.into());
+    app.set_tree_status_text(status_text.into());
+    app.set_tree_empty(empty.into());
+    app.set_tree_filter(state.tree_filter.as_str().into());
+    app.set_tree_filter_active(state.tree_filter_active);
+    app.set_tree_compact_middle(state.tree_compact_middle);
+    app.set_tree_auto_select(state.tree_auto_select);
+
+    let rows = if state.rail == 0 && has_project {
+        projection::tree_rows(
+            &state.editor,
+            &state.tree_nodes,
+            &state.expanded,
+            &state.tree_filter,
+            state.tree_compact_middle,
+        )
     } else {
         Vec::new()
     };
     state.m_tree.set(rows, |m| app.set_tree(m));
-    app.set_selected_path(projection::current_path(&state.editor).into());
+    app.set_selected_path(selected_path.into());
 }

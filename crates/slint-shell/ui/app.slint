@@ -132,8 +132,15 @@ export component AppWindow inherits Window {
     in property <bool> db-dialog-testing: false;
     in property <length> sidebar-width: 300px;
     in property <[TreeItem]> tree;
-    in property <string> tree-title: "Project";
+    in property <bool> tree-has-project: false;
+    in property <string> tree-root-name: "";
+    in property <string> tree-root-hint: "";
+    in property <string> tree-status-text: "";
     in property <string> tree-empty;
+    in-out property <string> tree-filter: "";
+    in property <bool> tree-filter-active: false;
+    in property <bool> tree-compact-middle: true;
+    in property <bool> tree-auto-select: false;
     in property <string> selected-path;
 
     // ── Commit tool window ───────────────────────────────────────────────
@@ -365,6 +372,8 @@ export component AppWindow inherits Window {
     callback tab-clicked(int);
     callback tab-closed(int);
     callback tree-clicked(string);
+    callback tree-toolbar(string);
+    callback tree-filter-edited();
     callback rail-selected(int);
     callback db-toggle();
     callback db-source-changed(string);
@@ -388,8 +397,6 @@ export component AppWindow inherits Window {
     callback db-dialog-kind-changed(string);
     callback db-dialog-ssl-changed(string);
     callback db-dialog-url-toggled();
-    callback sidebar-refresh();
-    callback sidebar-collapse();
     callback sidebar-resized(length);
     callback change-clicked(string);
     callback stage-clicked(string, bool);
@@ -607,14 +614,21 @@ export component AppWindow inherits Window {
 
             if root.active-rail == 0 && root.sidebar-open : ProjectTree {
                 width: root.sidebar-width;
-                title: root.tree-title;
+                has-project: root.tree-has-project;
+                root-name: root.tree-root-name;
+                root-hint: root.tree-root-hint;
+                status-text: root.tree-status-text;
                 rows: root.tree;
                 selected-path: root.selected-path;
                 empty-message: root.tree-empty;
+                filter-text <=> root.tree-filter;
+                filter-active: root.tree-filter-active;
+                compact-middle: root.tree-compact-middle;
+                auto-select: root.tree-auto-select;
                 activated(path) => { root.tree-clicked(path); }
                 context-menu(path, x, y) => { root.tree-context(path, x, y); }
-                refresh => { root.sidebar-refresh(); }
-                collapse => { root.sidebar-collapse(); }
+                toolbar(action) => { root.tree-toolbar(action); }
+                filter-edited => { root.tree-filter-edited(); }
             }
 
             if root.active-rail == 1 && root.sidebar-open : CommitPanel {

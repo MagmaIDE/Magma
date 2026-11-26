@@ -79,6 +79,11 @@ pub(crate) struct AppState {
     pub(crate) expanded: HashSet<String>,
     pub(crate) tree_epoch: u64,
     pub(crate) tree_root: Option<PathBuf>,
+    pub(crate) tree_filter: String,
+    pub(crate) tree_filter_active: bool,
+    pub(crate) tree_compact_middle: bool,
+    pub(crate) tree_auto_select: bool,
+    pub(crate) tree_last_selected_path: String,
     pub(crate) rail: i32,
     pub(crate) sidebar_open: bool,
     /// Bottom dock height; the top-edge drag handle edits it.

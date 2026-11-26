@@ -5,7 +5,6 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use kernel::command::args::ArgValue;
 use kernel::command::execute_command;
 use kernel::render::tabs;
 use slint::ComponentHandle;
@@ -113,28 +112,6 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             } else if let Some(db_tab) = s.editor.db.tabs.get(idx - tabs.len()) {
                 let id = db_tab.id;
                 s.editor.db.close_tab(id);
-                s.editor.frame_dirty = true;
-            }
-            refresh(&weak, &mut s);
-        });
-    }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_tree_clicked(move |path| {
-            let path = path.to_string();
-            let mut s = state.borrow_mut();
-            if s.dirs.contains(&path) {
-                if !s.expanded.remove(&path) {
-                    s.expanded.insert(path);
-                }
-            } else {
-                let mut args = HashMap::new();
-                args.insert("path".to_string(), ArgValue::Path(path));
-                match execute_command(&mut s.editor, "open-file", &args) {
-                    Ok(()) => s.message.clear(),
-                    Err(e) => s.message = e,
-                }
                 s.editor.frame_dirty = true;
             }
             refresh(&weak, &mut s);

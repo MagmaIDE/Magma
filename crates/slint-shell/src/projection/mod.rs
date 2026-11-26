@@ -10,6 +10,7 @@ mod db_structure;
 mod debug_view;
 mod menus;
 mod settings;
+mod tree;
 
 pub use agent::{
     active_session_id, agent_approval_summary, agent_entries, agent_files, agent_phase,
@@ -29,15 +30,14 @@ pub use db::{
 pub use debug_view::snapshot as debug_snapshot;
 pub use menus::{menu_items, menu_title};
 pub use settings::{disabled_plugins, plugin_rows, settings_rows};
+pub use tree::{project_root_display, tree_rows};
 
-use std::collections::HashSet;
-
-use kernel::project::tree::{FileNode, relative_to_project, segments, visible_rows};
+use kernel::project::tree::{relative_to_project, segments};
 use kernel::state::{Editor, MessageKind};
 
 use kernel::render::tabs;
 
-use crate::{FindRow, ProgressTask, TreeItem};
+use crate::{FindRow, ProgressTask};
 
 pub fn focused_key(ed: &Editor) -> Option<usize> {
     ed.view_tree
@@ -162,106 +162,6 @@ pub fn progress_tasks(ed: &Editor) -> Vec<ProgressTask> {
     tasks
 }
 
-pub fn tree_rows(ed: &Editor, nodes: &[FileNode], expanded: &HashSet<String>) -> Vec<TreeItem> {
-    // Collect modified files and files with errors.
-    let mut modified_files: HashSet<String> = HashSet::new();
-    let mut error_files: HashSet<String> = HashSet::new();
-    for (key, arc) in &ed.buffers {
-        let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
-        if buf.modified() {
-            let rel = relative_to_project(
-                ed.project_manager.project.root.as_deref(),
-                &buf.path.clone().unwrap_or_else(|| buf.name.clone()),
-            );
-            if !rel.is_empty() {
-                modified_files.insert(rel);
-            }
-        }
-        let has_err = buf
-            .get_diagnostics()
-            .iter()
-            .any(|d| d.severity == kernel::text_engine::diagnostic::DiagnosticSeverity::Error);
-        if has_err {
-            let rel = relative_to_project(
-                ed.project_manager.project.root.as_deref(),
-                &buf.path.clone().unwrap_or_else(|| buf.name.clone()),
-            );
-            if !rel.is_empty() {
-                error_files.insert(rel);
-            }
-        }
-        let _ = key;
-    }
-    visible_rows(nodes, expanded)
-        .into_iter()
-        .map(|row| {
-            let (icon, color, icon_path, icon_image) =
-                icon_for(ed, &row.name, row.is_dir, row.expanded);
-            TreeItem {
-                name: row.name.into(),
-                path: row.path.clone().into(),
-                depth: row.depth as i32,
-                is_dir: row.is_dir,
-                ignored: row.ignored,
-                modified: modified_files.contains(&row.path),
-                has_error: error_files.contains(&row.path),
-                expanded: row.expanded,
-                icon: icon.into(),
-                icon_color: color,
-                icon_path: icon_path.into(),
-                icon_image,
-            }
-        })
-        .collect()
-}
-
-fn icon_for(
-    ed: &Editor,
-    name: &str,
-    is_dir: bool,
-    expanded: bool,
-) -> (String, slint::Color, String, slint::Image) {
-    let (glyph, color, path) = if is_dir {
-        match ed.icons.folder_icon(expanded) {
-            Some(kernel::icons::IconKind::Glyph { glyph, color }) => (
-                *glyph,
-                color.map(|(r, g, b)| slint::Color::from_rgb_u8(r, g, b)),
-                None,
-            ),
-            Some(kernel::icons::IconKind::Svg { path }) => ('\0', None, Some(path.clone())),
-            _ => ('\u{F024B}', None, None),
-        }
-    } else {
-        match ed.icons.lookup(name) {
-            Some(kernel::icons::IconKind::Glyph { glyph, color }) => (
-                *glyph,
-                color.map(|(r, g, b)| slint::Color::from_rgb_u8(r, g, b)),
-                None,
-            ),
-            Some(kernel::icons::IconKind::Svg { path }) => ('\0', None, Some(path.clone())),
-            _ => ('\u{EA7B}', None, None),
-        }
-    };
-    let color = color.unwrap_or(if is_dir {
-        slint::Color::from_rgb_u8(180, 190, 254)
-    } else {
-        slint::Color::from_rgb_u8(166, 173, 200)
-    });
-    let icon_path = path
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let icon_image = if !icon_path.is_empty() {
-        slint::Image::load_from_path(std::path::Path::new(&icon_path)).unwrap_or_default()
-    } else {
-        slint::Image::default()
-    };
-    let glyph_str = if icon_path.is_empty() {
-        glyph.to_string()
-    } else {
-        String::new()
-    };
-    (glyph_str, color, icon_path, icon_image)
-}
 // ── Tool windows ──────────────────────────────────────────────────────────────
 
 pub fn terminal_text(ed: &Editor) -> String {
