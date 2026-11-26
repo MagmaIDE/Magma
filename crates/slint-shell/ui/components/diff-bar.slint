@@ -169,14 +169,25 @@ export component DiffBar inherits Rectangle {
             vertical-alignment: center;
         }
 
-        Rectangle { horizontal-stretch: 1; }
+        // Fixed-flex spacer so showing/hiding the hover hint never shifts
+        // the action buttons out from under the pointer.
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            clip: true;
 
-        if root.hint != "" : Text {
-            text: root.hint;
-            color: Theme.text-faint;
-            font-size: 10px;
-            vertical-alignment: center;
-            overflow: elide;
+            if root.hint != "" : Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: root.hint;
+                color: Theme.text-faint;
+                font-size: 10px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                overflow: elide;
+            }
         }
 
         btn-prev := ToolbarIcon {
