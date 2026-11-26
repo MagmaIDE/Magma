@@ -140,12 +140,27 @@ impl View for EditorView {
         };
         let (bg_r, bg_g, bg_b) = editor.theme_color("bg");
 
+        let is_focused = editor.view_tree.focused_window() == Some(self.pane_id);
         if let Some(ref hl_text) = buf.header_line {
-            let hl_style = style_theme("status-fg", "status-bg");
+            let hl_style = if is_focused {
+                Style {
+                    fg: editor.theme_color("accent"),
+                    bg: editor.theme_color("status-bg"),
+                    bold: true,
+                    ..Default::default()
+                }
+            } else {
+                style_theme("status-fg", "status-bg")
+            };
             for x in 0..area.width {
                 surface.set_cell(area.x + x, area.y, ' ', Some(hl_style));
             }
-            surface.set_text(area.x, area.y, hl_text, Some(hl_style));
+            let label = if is_focused {
+                format!(" ▸ {hl_text}")
+            } else {
+                format!("   {hl_text}")
+            };
+            surface.set_text(area.x, area.y, &label, Some(hl_style));
         }
 
         let row_offset = area.y + header_rows;

@@ -142,6 +142,19 @@ pub(super) fn sync_commit(app: &AppWindow, ed: &mut Editor, last_message: &str) 
         String::new()
     };
     app.set_vc_error(banner.as_str().into());
+
+    if let Some(diff) = kernel::command::builtin::vc_diff::diff_bar_state(ed) {
+        app.set_diff_active(true);
+        app.set_diff_path(diff.path.as_str().into());
+        app.set_diff_added(diff.added as i32);
+        app.set_diff_removed(diff.removed as i32);
+        app.set_diff_hunk_count(diff.hunk_count as i32);
+        app.set_diff_current_hunk(diff.current_hunk.map(|i| (i + 1) as i32).unwrap_or(0));
+        app.set_diff_is_conflict(diff.is_conflict);
+    } else {
+        app.set_diff_active(false);
+        app.set_diff_is_conflict(false);
+    }
 }
 
 pub(super) fn branch_or(branch: &str) -> &str {

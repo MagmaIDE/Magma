@@ -40,7 +40,10 @@ pub fn collect_tabs(editor: &Editor) -> Vec<TabModel> {
                     window_id: pane.id,
                     modified: false,
                     closable: true,
-                    icon: None,
+                    icon: Some(IconKind::Glyph {
+                        glyph: '\u{F0EC}',
+                        color: Some(editor.theme_color("diff-add")),
+                    }),
                 });
             }
             let (label, modified) = editor

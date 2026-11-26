@@ -22,6 +22,7 @@ import { ProgressStrip, ProgressTask } from "components/progress-strip.slint";
 import { StatusBar, StatusSegment } from "components/status-bar.slint";
 import { NotificationStack, NotificationCard } from "components/notification-stack.slint";
 import { EditorView } from "components/editor-view.slint";
+import { DiffBar } from "components/diff-bar.slint";
 import { FindBar } from "components/find-bar.slint";
 import { BottomBar, BottomDock, FindRow, GitHistoryRow, OutputLine, ProblemRow } from "components/bottom-dock.slint";
 import { AgentDock } from "components/agent-dock.slint";
@@ -149,6 +150,13 @@ export component AppWindow inherits Window {
     in property <string> vc-error: "";
     in-out property <string> commit-message;
     in-out property <bool> commit-amend: false;
+    in property <bool> diff-active: false;
+    in property <string> diff-path: "";
+    in property <int> diff-added: 0;
+    in property <int> diff-removed: 0;
+    in property <int> diff-hunk-count: 0;
+    in property <int> diff-current-hunk: 0;
+    in property <bool> diff-is-conflict: false;
 
     // ── Debug tool window ────────────────────────────────────────────────
     in property <string> debug-phase: "none";
@@ -673,55 +681,78 @@ export component AppWindow inherits Window {
                 min-width: 120px;
                 max-width: 100000px;
 
-                editor-pane := EditorView {
+                VerticalLayout {
                     width: 100%;
                     height: 100%;
                     visible: !root.db-has-tab;
-                    enabled: !root.db-dialog-visible && !root.db-has-tab;
-                    pane: root.pane;
-                    pane-width: root.pane-width;
-                    pane-height: root.pane-height;
-                    pane-message: root.pane-message;
-                    minimap: root.minimap;
-                    minimap-visible: root.minimap-visible;
-                    gutter: root.gutter;
-                    gutter-visible: root.gutter-visible;
-                    gutter-width: root.gutter-width;
-                    cursor-x: root.cursor-x;
-                    cursor-y: root.cursor-y;
-                    cursor-height: root.cursor-height;
-                    caret-visible: root.caret-visible;
-                    caret-color: root.caret-color;
-                    scrollbar-visible: root.scrollbar-visible;
-                    scrollbar-size: root.scrollbar-size;
-                    scrollbar-pos: root.scrollbar-pos;
-                    scrollbar-dragged(f) => { root.scrollbar-dragged(f); }
-                    key(text, ctrl, shift, alt, meta) => {
-                        root.key(text, ctrl, shift, alt, meta);
+
+                    if root.diff-active : DiffBar {
+                        path: root.diff-path;
+                        added: root.diff-added;
+                        removed: root.diff-removed;
+                        hunk-count: root.diff-hunk-count;
+                        current-hunk: root.diff-current-hunk;
+                        has-staging: root.vc-has-staging;
+                        is-conflict: root.diff-is-conflict;
+                        prev-hunk => { root.command("vc-prev-hunk"); }
+                        next-hunk => { root.command("vc-next-hunk"); }
+                        stage-hunk => { root.command("vc-stage-hunk"); }
+                        discard-hunk => { root.command("vc-discard-hunk"); }
+                        accept-ours => { root.resolve-clicked(root.diff-path, true); }
+                        accept-theirs => { root.resolve-clicked(root.diff-path, false); }
+                        open-file => { root.command("vc-diff-open-file"); }
+                        close-diff => { root.command("vc-close-diff"); }
                     }
-                    mouse-pressed-left(x, y, ctrl, shift, alt, meta) => {
-                        root.mouse-pressed-left(x, y, ctrl, shift, alt, meta);
-                    }
-                     mouse-pressed-right(x, y, ctrl, shift, alt, meta) => {
-                        root.mouse-pressed-right(x, y, ctrl, shift, alt, meta);
-                    }
-                    mouse-pressed-middle(x, y) => {
-                        root.mouse-pressed-middle(x, y);
-                    }
-                    mouse-moved(x, y) => {
-                        root.mouse-moved(x, y);
-                    }
-                    mouse-hover(x, y) => {
-                        root.mouse-hover(x, y);
-                    }
-                    mouse-released() => {
-                        root.mouse-released();
-                    }
-                    mouse-scrolled(x, y, dx, dy, ctrl, shift, alt, meta) => {
-                        root.mouse-scrolled(x, y, dx, dy, ctrl, shift, alt, meta);
-                    }
-                    ime-committed(text) => {
-                        root.ime-committed(text);
+
+                    editor-pane := EditorView {
+                        vertical-stretch: 1;
+                        width: 100%;
+                        enabled: !root.db-dialog-visible && !root.db-has-tab;
+                        pane: root.pane;
+                        pane-width: root.pane-width;
+                        pane-height: root.pane-height;
+                        pane-message: root.pane-message;
+                        minimap: root.minimap;
+                        minimap-visible: root.minimap-visible;
+                        gutter: root.gutter;
+                        gutter-visible: root.gutter-visible;
+                        gutter-width: root.gutter-width;
+                        cursor-x: root.cursor-x;
+                        cursor-y: root.cursor-y;
+                        cursor-height: root.cursor-height;
+                        caret-visible: root.caret-visible;
+                        caret-color: root.caret-color;
+                        scrollbar-visible: root.scrollbar-visible;
+                        scrollbar-size: root.scrollbar-size;
+                        scrollbar-pos: root.scrollbar-pos;
+                        scrollbar-dragged(f) => { root.scrollbar-dragged(f); }
+                        key(text, ctrl, shift, alt, meta) => {
+                            root.key(text, ctrl, shift, alt, meta);
+                        }
+                        mouse-pressed-left(x, y, ctrl, shift, alt, meta) => {
+                            root.mouse-pressed-left(x, y, ctrl, shift, alt, meta);
+                        }
+                         mouse-pressed-right(x, y, ctrl, shift, alt, meta) => {
+                            root.mouse-pressed-right(x, y, ctrl, shift, alt, meta);
+                        }
+                        mouse-pressed-middle(x, y) => {
+                            root.mouse-pressed-middle(x, y);
+                        }
+                        mouse-moved(x, y) => {
+                            root.mouse-moved(x, y);
+                        }
+                        mouse-hover(x, y) => {
+                            root.mouse-hover(x, y);
+                        }
+                        mouse-released() => {
+                            root.mouse-released();
+                        }
+                        mouse-scrolled(x, y, dx, dy, ctrl, shift, alt, meta) => {
+                            root.mouse-scrolled(x, y, dx, dy, ctrl, shift, alt, meta);
+                        }
+                        ime-committed(text) => {
+                            root.ime-committed(text);
+                        }
                     }
                 }
 

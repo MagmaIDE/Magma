@@ -1,0 +1,256 @@
+import { Theme } from "../theme.slint";
+import { ToolbarIcon } from "button.slint";
+
+component DiffActionPill inherits Rectangle {
+    in property <string> glyph: "";
+    in property <string> label;
+    in property <color> tint: Theme.text-secondary;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked();
+    out property <bool> hovered: touch.has-hover;
+
+    height: 20px;
+    width: row.preferred-width + 12px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: !root.enabled ? transparent
+        : (touch.has-hover ? (root.danger ? Theme.danger.transparentize(0.4) : Theme.border) : Theme.border.transparentize(0.4));
+    background: !root.enabled ? transparent
+        : touch.has-hover ? (root.danger ? Theme.danger.transparentize(0.84) : Theme.fill)
+        : Theme.fill-muted;
+
+    row := HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 4px;
+        alignment: center;
+
+        if root.glyph != "" : Text {
+            text: root.glyph;
+            color: !root.enabled ? Theme.text-faint
+                : root.danger && touch.has-hover ? Theme.danger : root.tint;
+            font-family: "Symbols Nerd Font";
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.label;
+            color: !root.enabled ? Theme.text-faint
+                : root.danger && touch.has-hover ? Theme.danger : Theme.text-primary;
+            font-size: 10px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component DiffBar inherits Rectangle {
+    in property <string> path: "";
+    in property <int> added: 0;
+    in property <int> removed: 0;
+    in property <int> hunk-count: 0;
+    in property <int> current-hunk: 0;
+    in property <bool> has-staging: true;
+    in property <bool> is-conflict: false;
+
+    callback prev-hunk();
+    callback next-hunk();
+    callback stage-hunk();
+    callback discard-hunk();
+    callback accept-ours();
+    callback accept-theirs();
+    callback open-file();
+    callback close-diff();
+
+    height: 28px;
+    background: Theme.chrome;
+
+    property <bool> stage-hovered: false;
+    property <bool> discard-hovered: false;
+    property <bool> ours-hovered: false;
+    property <bool> theirs-hovered: false;
+    property <string> hint:
+        btn-prev.hovered ? "Previous Change (p)"
+        : btn-next.hovered ? "Next Change (n)"
+        : root.ours-hovered ? "Accept Ours (keep local)"
+        : root.theirs-hovered ? "Accept Theirs (keep incoming)"
+        : root.stage-hovered ? "Stage Hunk (s)"
+        : root.discard-hovered ? "Discard Hunk (x)"
+        : btn-open.hovered ? "Open File in Editor"
+        : btn-close.hovered ? "Close Diff (q)"
+        : "";
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 6px;
+        alignment: start;
+
+        Text {
+            text: "\u{F0EC}";
+            color: root.is-conflict ? Theme.danger : Theme.accent;
+            font-family: "Symbols Nerd Font";
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.path;
+            color: Theme.text-primary;
+            font-size: Theme.font-small;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.is-conflict : Rectangle {
+            y: (parent.height - 16px) / 2;
+            width: conf-txt.preferred-width + 10px;
+            height: 16px;
+            border-radius: Theme.radius-pill;
+            background: Theme.danger.transparentize(0.82);
+            conf-txt := Text {
+                text: "CONFLICT";
+                color: Theme.danger;
+                font-size: 9px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if !root.is-conflict && root.added > 0 : Rectangle {
+            y: (parent.height - 16px) / 2;
+            width: add-txt.preferred-width + 10px;
+            height: 16px;
+            border-radius: Theme.radius-pill;
+            background: Theme.success.transparentize(0.84);
+            add-txt := Text {
+                text: "+" + root.added;
+                color: Theme.success;
+                font-family: Theme.font-mono;
+                font-size: 10px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if !root.is-conflict && root.removed > 0 : Rectangle {
+            y: (parent.height - 16px) / 2;
+            width: del-txt.preferred-width + 10px;
+            height: 16px;
+            border-radius: Theme.radius-pill;
+            background: Theme.danger.transparentize(0.84);
+            del-txt := Text {
+                text: "-" + root.removed;
+                color: Theme.danger;
+                font-family: Theme.font-mono;
+                font-size: 10px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if !root.is-conflict : Text {
+            text: root.hunk-count == 0 ? "No hunks"
+                : root.current-hunk > 0 ? ("Hunk " + root.current-hunk + " / " + root.hunk-count)
+                : (root.hunk-count + (root.hunk-count == 1 ? " hunk" : " hunks"));
+            color: Theme.text-muted;
+            font-size: 10px;
+            vertical-alignment: center;
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        if root.hint != "" : Text {
+            text: root.hint;
+            color: Theme.text-faint;
+            font-size: 10px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        btn-prev := ToolbarIcon {
+            y: (parent.height - self.height) / 2;
+            glyph: "\u{F077}";
+            symbol: true;
+            enabled: root.hunk-count > 0;
+            clicked => { root.prev-hunk(); }
+        }
+        btn-next := ToolbarIcon {
+            y: (parent.height - self.height) / 2;
+            glyph: "\u{F078}";
+            symbol: true;
+            enabled: root.hunk-count > 0;
+            clicked => { root.next-hunk(); }
+        }
+
+        if root.is-conflict : DiffActionPill {
+            y: (parent.height - self.height) / 2;
+            glyph: "\u{F00C}";
+            label: "Accept Ours";
+            tint: Theme.success;
+            clicked => { root.accept-ours(); }
+            changed hovered => { root.ours-hovered = self.hovered; }
+        }
+
+        if root.is-conflict : DiffActionPill {
+            y: (parent.height - self.height) / 2;
+            glyph: "\u{F00C}";
+            label: "Accept Theirs";
+            tint: Theme.accent;
+            clicked => { root.accept-theirs(); }
+            changed hovered => { root.theirs-hovered = self.hovered; }
+        }
+
+        if !root.is-conflict && root.has-staging : DiffActionPill {
+            y: (parent.height - self.height) / 2;
+            glyph: "\u{F067}";
+            label: "Stage Hunk";
+            tint: Theme.success;
+            enabled: root.hunk-count > 0;
+            clicked => { root.stage-hunk(); }
+            changed hovered => { root.stage-hovered = self.hovered; }
+        }
+
+        if !root.is-conflict : DiffActionPill {
+            y: (parent.height - self.height) / 2;
+            glyph: "\u{F0E2}";
+            label: "Discard";
+            tint: Theme.danger;
+            danger: true;
+            enabled: root.hunk-count > 0;
+            clicked => { root.discard-hunk(); }
+            changed hovered => { root.discard-hovered = self.hovered; }
+        }
+
+        btn-open := DiffActionPill {
+            y: (parent.height - self.height) / 2;
+            glyph: "\u{F044}";
+            label: "Open File";
+            clicked => { root.open-file(); }
+        }
+
+        btn-close := ToolbarIcon {
+            y: (parent.height - self.height) / 2;
+            glyph: "\u{F00D}";
+            symbol: true;
+            clicked => { root.close-diff(); }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+}
