@@ -1,0 +1,8 @@
+[project]
+name = "{{project_name}}"
+version = "0.1.0"
+requires-python = ">={{python_version}}"
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

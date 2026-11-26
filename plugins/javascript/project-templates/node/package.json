@@ -1,0 +1,9 @@
+{
+  "name": "{{project_name}}",
+  "version": "0.1.0",
+  "type": "{{module_type}}",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  }
+}
