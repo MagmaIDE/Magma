@@ -1,8 +1,8 @@
 import { Theme } from "../theme.slint";
 import { ScrollView } from "std-widgets.slint";
 import { ToolWindowHeader, Field } from "controls.slint";
-import { ToolbarIcon } from "button.slint";
-import { SectionHeader, EmptyState, StateLine } from "tool-window.slint";
+import { Button } from "button.slint";
+import { SectionHeader } from "tool-window.slint";
 import { DebugFrameRow, DebugVarRow, DebugWatchRow, DebugBpRow, ConsoleRow } from "debug-rows.slint";
 import { ExecButton, FrameRow, VarRow, WatchRow, BreakpointRow } from "debug-rows.slint";
 
@@ -21,6 +21,8 @@ export component DebuggerPanel inherits Rectangle {
     in property <[DebugBpRow]> breakpoints;
     in property <[ConsoleRow]> console;
     in property <int> console-total: 0;
+    in-out property <bool> show-frames: true;
+    in-out property <bool> show-variables: true;
     in-out property <bool> show-watches: true;
     in-out property <bool> show-breakpoints: true;
     in-out property <bool> show-console: true;
@@ -37,117 +39,213 @@ export component DebuggerPanel inherits Rectangle {
 
     property <string> hint;
 
-    background: Theme.surface;
+    background: Theme.surface-panel;
 
     VerticalLayout {
         // ── Header ───────────────────────────────────────────────────────
         ToolWindowHeader {
             title: "Debugger";
             glyph: "\u{EAAF}";
-            status-text: root.status-text == "" ? (root.phase == "none" ? "no session" : "") : root.status-text;
+            status-text: root.phase == "none" ? "" : root.status-text;
             status-tint: root.phase == "paused" ? Theme.warning
                 : root.phase == "running" ? Theme.success
                 : root.phase == "starting" ? Theme.warning
                 : Theme.text-faint;
         }
 
-        // ── Execution toolbar + live state line ──────────────────────────
-        Rectangle {
-            height: 46px;
+        // ── Execution toolbar (active sessions) ──────────────────────────
+        if root.phase != "none" : Rectangle {
+            height: 34px;
             background: Theme.chrome;
 
             HorizontalLayout {
-                padding-left: 6px;
-                padding-right: 6px;
-                spacing: 2px;
+                padding-left: 8px;
+                padding-right: 10px;
+                spacing: 3px;
                 alignment: start;
 
-                ExecButton {
-                    glyph: "\u{F0709}";
-                    label: "Restart";
-                    shortcut: "\u{21BB}";
-                    enabled: root.can-restart;
-                    hint <=> root.hint;
-                    clicked => { root.command("dbg-restart"); }
+                if root.phase == "paused" : VerticalLayout {
+                    alignment: center;
+                    ExecButton {
+                        glyph: "\u{F040B}";
+                        label: "Resume";
+                        shortcut: "F9";
+                        primary: true;
+                        enabled: root.can-resume;
+                        hint <=> root.hint;
+                        clicked => { root.command("dbg-continue"); }
+                    }
                 }
-                ExecButton {
-                    glyph: "\u{F04DB}";
-                    label: "Stop";
-                    enabled: root.can-stop;
-                    hint <=> root.hint;
-                    clicked => { root.command("dbg-stop"); }
-                }
-
-                Rectangle { width: 8px; }
-
-                // The primary action mirrors the lifecycle: Resume while
-                // paused, Pause while running.
-                if root.phase == "paused" : ExecButton {
-                    glyph: "\u{F040B}";
-                    label: "Resume";
-                    shortcut: "F9";
-                    primary: true;
-                    enabled: root.can-resume;
-                    hint <=> root.hint;
-                    clicked => { root.command("dbg-continue"); }
-                }
-                if root.phase != "paused" : ExecButton {
-                    glyph: "\u{F03E4}";
-                    label: "Pause";
-                    enabled: root.can-pause;
-                    hint <=> root.hint;
-                    clicked => { root.command("dbg-pause"); }
+                if root.phase != "paused" : VerticalLayout {
+                    alignment: center;
+                    ExecButton {
+                        glyph: "\u{F03E4}";
+                        label: "Pause";
+                        enabled: root.can-pause;
+                        hint <=> root.hint;
+                        clicked => { root.command("dbg-pause"); }
+                    }
                 }
 
-                Rectangle { width: 8px; }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 1px; height: 14px; background: Theme.border; }
+                }
 
-                ExecButton {
-                    glyph: "\u{F01B7}";
-                    label: "Step Over";
-                    shortcut: "F8";
-                    enabled: root.can-step;
-                    hint <=> root.hint;
-                    clicked => { root.command("dbg-step-over"); }
+                VerticalLayout {
+                    alignment: center;
+                    ExecButton {
+                        glyph: "\u{F01B7}";
+                        label: "Step Over";
+                        shortcut: "F8";
+                        enabled: root.can-step;
+                        hint <=> root.hint;
+                        clicked => { root.command("dbg-step-over"); }
+                    }
                 }
-                ExecButton {
-                    glyph: "\u{F01B9}";
-                    label: "Step Into";
-                    shortcut: "F7";
-                    enabled: root.can-step;
-                    hint <=> root.hint;
-                    clicked => { root.command("dbg-step-in"); }
+                VerticalLayout {
+                    alignment: center;
+                    ExecButton {
+                        glyph: "\u{F01B9}";
+                        label: "Step Into";
+                        shortcut: "F7";
+                        enabled: root.can-step;
+                        hint <=> root.hint;
+                        clicked => { root.command("dbg-step-in"); }
+                    }
                 }
-                ExecButton {
-                    glyph: "\u{F01B8}";
-                    label: "Step Out";
-                    shortcut: "\u{21E7}F8";
-                    enabled: root.can-step;
-                    hint <=> root.hint;
-                    clicked => { root.command("dbg-step-out"); }
+                VerticalLayout {
+                    alignment: center;
+                    ExecButton {
+                        glyph: "\u{F01B8}";
+                        label: "Step Out";
+                        shortcut: "\u{21E7}F8";
+                        enabled: root.can-step;
+                        hint <=> root.hint;
+                        clicked => { root.command("dbg-step-out"); }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 1px; height: 14px; background: Theme.border; }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    ExecButton {
+                        glyph: "\u{F0709}";
+                        label: "Restart";
+                        enabled: root.can-restart;
+                        hint <=> root.hint;
+                        clicked => { root.command("dbg-restart"); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    ExecButton {
+                        glyph: "\u{F04DB}";
+                        label: "Stop";
+                        danger: true;
+                        enabled: root.can-stop;
+                        hint <=> root.hint;
+                        clicked => { root.command("dbg-stop"); }
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                if root.hint != "" : Text {
+                    text: root.hint;
+                    color: Theme.text-muted;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                    overflow: elide;
                 }
             }
 
-            StateLine {
-                y: 24px;
-                width: 100%;
-                phase-text: root.phase == "starting" ? "Starting — waiting for the adapter"
-                    : root.phase == "running" ? "Running"
-                    : root.phase == "paused" ? "Paused — inspecting " + root.adapter
-                    : "No debugging session";
-                hint: root.hint;
-                paused: root.phase == "paused";
-                running: root.phase == "running";
-                busy-starting: root.phase == "starting";
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
             }
         }
 
         // ── No session ───────────────────────────────────────────────────
-        if root.phase == "none" : EmptyState {
-            glyph: "\u{EAAF}";
-            title: "No debugging session";
-            detail: "Start one from the toolbar bug icon, or run a debug configuration.";
-            action-label: "Start Debug";
-            action => { root.command("debug-config"); }
+        if root.phase == "none" : Rectangle {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                padding: 24px;
+
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 44px;
+                        height: 44px;
+                        border-radius: 22px;
+                        background: Theme.fill-muted;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text {
+                            text: "\u{EAAF}";
+                            color: Theme.accent;
+                            font-family: "Symbols Nerd Font";
+                            font-size: 20px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                Text {
+                    text: "No active session";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-ui;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+                    Button {
+                        label: "Start Debug";
+                        primary: true;
+                        clicked => { root.command("debug-config"); }
+                    }
+                }
+            }
+        }
+
+        if root.phase == "none" && root.breakpoints.length > 0 : Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+
+        if root.phase == "none" && root.breakpoints.length > 0 : SectionHeader {
+            label: "BREAKPOINTS";
+            count: root.breakpoints.length;
+            expanded: root.show-breakpoints;
+            toggled => { root.show-breakpoints = !root.show-breakpoints; }
+        }
+
+        if root.phase == "none" && root.breakpoints.length > 0 && root.show-breakpoints : Rectangle {
+            height: min(root.breakpoints.length * 24px + 6px, 160px);
+            ScrollView {
+                width: 100%;
+                height: 100%;
+                VerticalLayout {
+                    spacing: 0px;
+                    for bp in root.breakpoints : BreakpointRow {
+                        bp: bp;
+                        toggled(f, l, on) => { root.bp-toggle(f, l, on); }
+                        removed(f, l) => { root.bp-remove(f, l); }
+                        opened(f, l) => { root.bp-open(f, l); }
+                    }
+                }
+            }
         }
 
         // ── Active session ───────────────────────────────────────────────
@@ -159,24 +257,17 @@ export component DebuggerPanel inherits Rectangle {
                 SectionHeader {
                     label: "CALL STACK";
                     count: root.frames.length;
-                    expanded: true;
-                    toggled => { }
+                    expanded: root.show-frames;
+                    toggled => { root.show-frames = !root.show-frames; }
                 }
-                Rectangle {
-                    height: root.frames.length == 0 ? 26px : min(root.frames.length * 24px, 168px);
-                    if root.frames.length == 0 : Text {
-                        x: 22px;
-                        text: root.phase == "paused" ? "No stack — the debuggee has not reported its threads."
-                            : root.phase == "starting" ? "Waiting for the adapter…"
-                            : "Running — pause to inspect the call stack.";
-                        color: Theme.text-faint;
-                        font-size: 10px;
-                        vertical-alignment: center;
-                    }
-                    if root.frames.length > 0 : ScrollView {
+                if root.show-frames && root.frames.length > 0 : Rectangle {
+                    height: min(root.frames.length * 26px + 4px, 160px);
+                    ScrollView {
                         width: 100%;
                         height: 100%;
                         VerticalLayout {
+                            padding-top: 2px;
+                            padding-bottom: 2px;
                             spacing: 0px;
                             for frame in root.frames : FrameRow {
                                 frame: frame;
@@ -191,25 +282,18 @@ export component DebuggerPanel inherits Rectangle {
                 // ── Variables ────────────────────────────────────────────
                 SectionHeader {
                     label: "VARIABLES";
-                    expanded: true;
-                    toggled => { }
+                    expanded: root.show-variables;
+                    toggled => { root.show-variables = !root.show-variables; }
                 }
-                Rectangle {
+                if root.show-variables : Rectangle {
                     vertical-stretch: 1;
-                    if root.variables.length == 0 : Text {
-                        x: 22px;
-                        width: parent.width - 32px;
-                        text: root.phase == "paused" ? "No variables reported for this frame."
-                            : root.phase == "starting" ? "Waiting for the first stop…"
-                            : "Pause execution to inspect variables.";
-                        color: Theme.text-faint;
-                        font-size: 10px;
-                        vertical-alignment: center;
-                    }
+                    min-height: 36px;
                     if root.variables.length > 0 : ScrollView {
                         width: 100%;
                         height: 100%;
                         VerticalLayout {
+                            padding-top: 2px;
+                            padding-bottom: 4px;
                             spacing: 0px;
                             for entry in root.variables : VarRow {
                                 entry: entry;
@@ -226,29 +310,22 @@ export component DebuggerPanel inherits Rectangle {
                     label: "WATCHES";
                     count: root.watches.length;
                     expanded: root.show-watches;
-                    actions: ["\u{F0415}"];
                     toggled => { root.show-watches = !root.show-watches; }
-                    action(i, g) => { root.watch-add(); }
                 }
                 if root.show-watches : Rectangle {
-                    height: 76px;
+                    height: (root.watches.length > 0 ? min(root.watches.length * 24px + 4px, 120px) : 0px) + 34px;
 
                     VerticalLayout {
                         spacing: 0px;
 
-                        Rectangle {
+                        if root.watches.length > 0 : Rectangle {
                             vertical-stretch: 1;
-                            if root.watches.length == 0 : Text {
-                                x: 22px;
-                                text: "No watches. Add an expression to track it at every stop.";
-                                color: Theme.text-faint;
-                                font-size: 10px;
-                                vertical-alignment: center;
-                            }
-                            if root.watches.length > 0 : ScrollView {
+                            ScrollView {
                                 width: 100%;
                                 height: 100%;
                                 VerticalLayout {
+                                    padding-top: 2px;
+                                    padding-bottom: 2px;
                                     spacing: 0px;
                                     for watch in root.watches : WatchRow {
                                         watch: watch;
@@ -258,25 +335,47 @@ export component DebuggerPanel inherits Rectangle {
                             }
                         }
 
-                        Rectangle {
-                            height: 30px;
+                        HorizontalLayout {
+                            height: 34px;
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            spacing: 4px;
+
+                            Field {
+                                horizontal-stretch: 1;
+                                placeholder: "Watch expression…";
+                                font-size: 10px;
+                                text <=> root.watch-draft;
+                                accepted => { root.watch-add(); }
+                            }
+
                             Rectangle {
-                                x: 4px;
-                                y: 2px;
-                                width: parent.width - 8px;
-                                Field {
-                                    width: parent.width;
-                                    placeholder: "Add watch expression";
-                                    font-size: 10px;
-                                    text <=> root.watch-draft;
-                                    accepted => { root.watch-add(); }
+                                width: 26px;
+                                height: Theme.control-height;
+                                border-radius: Theme.radius;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                background: add-touch.has-hover ? Theme.fill : Theme.surface;
+                                Text {
+                                    text: "\u{F0415}";
+                                    color: add-touch.has-hover ? Theme.text-primary : Theme.text-muted;
+                                    font-family: "Symbols Nerd Font";
+                                    font-size: 12px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                add-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.watch-add(); }
                                 }
                             }
                         }
                     }
                 }
 
-                if root.show-watches : Rectangle { height: 1px; background: Theme.border; }
+                Rectangle { height: 1px; background: Theme.border; }
 
                 // ── Breakpoints ──────────────────────────────────────────
                 SectionHeader {
@@ -285,19 +384,14 @@ export component DebuggerPanel inherits Rectangle {
                     expanded: root.show-breakpoints;
                     toggled => { root.show-breakpoints = !root.show-breakpoints; }
                 }
-                if root.show-breakpoints : Rectangle {
-                    height: root.breakpoints.length == 0 ? 26px : min(root.breakpoints.length * 22px + 6px, 140px);
-                    if root.breakpoints.length == 0 : Text {
-                        x: 22px;
-                        text: "No breakpoints. Click a gutter margin or press \u{2318}F8.";
-                        color: Theme.text-faint;
-                        font-size: 10px;
-                        vertical-alignment: center;
-                    }
-                    if root.breakpoints.length > 0 : ScrollView {
+                if root.show-breakpoints && root.breakpoints.length > 0 : Rectangle {
+                    height: min(root.breakpoints.length * 24px + 4px, 140px);
+                    ScrollView {
                         width: 100%;
                         height: 100%;
                         VerticalLayout {
+                            padding-top: 2px;
+                            padding-bottom: 2px;
                             spacing: 0px;
                             for bp in root.breakpoints : BreakpointRow {
                                 bp: bp;
@@ -309,7 +403,7 @@ export component DebuggerPanel inherits Rectangle {
                     }
                 }
 
-                if root.show-breakpoints : Rectangle { height: 1px; background: Theme.border; }
+                Rectangle { height: 1px; background: Theme.border; }
 
                 // ── Console ──────────────────────────────────────────────
                 SectionHeader {
@@ -319,78 +413,77 @@ export component DebuggerPanel inherits Rectangle {
                     toggled => { root.show-console = !root.show-console; }
                 }
                 if root.show-console : Rectangle {
-                    height: 170px;
-                    if root.console.length == 0 : Text {
-                        x: 22px;
-                        text: root.phase == "starting" ? "Waiting for adapter output…"
-                            : "No output yet.";
-                        color: Theme.text-faint;
-                        font-size: 10px;
-                        vertical-alignment: center;
-                    }
+                    height: 180px;
+                    background: Theme.surface;
+
                     if root.console.length > 0 : Rectangle {
-                        scroll := ScrollView {
                         width: 100%;
                         height: 100%;
-                        property <bool> follow: true;
 
-                        function reveal-tail() {
-                            self.content-y = self.content-height - log.preferred-height;
+                        scroll := ScrollView {
+                            width: 100%;
+                            height: 100%;
+                            property <bool> follow: true;
+
+                            function reveal-tail() {
+                                self.content-y = self.content-height - log.preferred-height;
+                            }
+
+                            log := VerticalLayout {
+                                width: scroll.visible-width;
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                padding-top: 6px;
+                                padding-bottom: 8px;
+                                spacing: 2px;
+
+                                if root.console-total > 200 : Text {
+                                    text: "Showing last 200 of " + root.console-total + " lines";
+                                    color: Theme.text-faint;
+                                    font-size: 9px;
+                                }
+
+                                for line in root.console : Text {
+                                    text: line.text;
+                                    color: line.kind == "error" ? Theme.danger
+                                        : line.kind == "result" ? Theme.success
+                                        : Theme.text-secondary;
+                                    font-family: Theme.font-mono;
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            changed content-y => {
+                                self.follow = self.content-y >= Math.min(0px, self.content-height - log.preferred-height) + 24px;
+                            }
+                            changed content-height => {
+                                if (self.follow) { self.reveal-tail(); }
+                            }
                         }
 
-                        log := VerticalLayout {
-                            padding-left: 10px;
-                            padding-right: 10px;
-                            padding-top: 4px;
-                            padding-bottom: 6px;
-                            spacing: 0px;
-                            for line in root.console : Text {
-                                text: line.text;
-                                color: line.kind == "error" ? Theme.danger
-                                    : line.kind == "result" ? Theme.success
-                                    : Theme.text-secondary;
-                                font-family: Theme.font-mono;
+                        if !scroll.follow : Rectangle {
+                            x: (parent.width - 74px) / 2;
+                            y: parent.height - 28px;
+                            width: 74px;
+                            height: 22px;
+                            border-radius: Theme.radius-pill;
+                            background: Theme.fill-strong;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            Text {
+                                text: "↓ Latest";
+                                color: Theme.text-primary;
                                 font-size: 10px;
-                                wrap: no-wrap;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
                             }
-                            if root.console-total > 200 : Text {
-                                text: "… earlier output trimmed (showing last 200 of " + root.console-total + " lines)";
-                                color: Theme.text-faint;
-                                font-size: 9px;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { scroll.follow = true; scroll.reveal-tail(); }
                             }
                         }
-
-                        // Follow the tail while the user sits near the bottom;
-                        // scrolling up pauses the chase, "↓ latest" resumes it.
-                        changed content-y => {
-                            self.follow = self.content-y >= Math.min(0px, self.content-height - log.preferred-height) + 24px;
-                        }
-                        changed content-height => {
-                            if (self.follow) { self.reveal-tail(); }
-                        }
-                    }
-
-                    if !scroll.follow : Rectangle {
-                        x: (parent.width - 74px) / 2;
-                        y: parent.height - 26px;
-                        width: 74px;
-                        height: 20px;
-                        border-radius: Theme.radius-pill;
-                        background: Theme.fill-strong;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        Text {
-                            text: "↓ latest";
-                            color: Theme.text-primary;
-                            font-size: 9px;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { scroll.follow = true; scroll.reveal-tail(); }
-                        }
-                    }
                     }
                 }
             }

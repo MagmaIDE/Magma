@@ -1,12 +1,5 @@
 import { Theme } from "../theme.slint";
-import { ScrollView } from "std-widgets.slint";
-import { Field } from "controls.slint";
-// Row components for the Debug tool window — the row data models and the
-// execution-control button, call-stack frames, variables-tree entries,
-// watches, and breakpoints that render them.
 
-// One call-stack frame.  `is-selected` follows the session's inspected
-// frame; `is-top` marks the actual execution point.
 export struct DebugFrameRow {
     name: string,
     location: string,
@@ -17,8 +10,6 @@ export struct DebugFrameRow {
     has-location: bool,
 }
 
-// One row of the flattened variables tree.  Depth 0 is the scope group;
-// `var-ref` is the DAP variablesReference used to expand children.
 export struct DebugVarRow {
     depth: int,
     name: string,
@@ -57,6 +48,7 @@ export component ExecButton inherits Rectangle {
     in property <string> shortcut: "";
     in property <bool> enabled: true;
     in property <bool> primary: false;
+    in property <bool> danger: false;
     in-out property <string> hint;
     callback clicked();
 
@@ -64,18 +56,20 @@ export component ExecButton inherits Rectangle {
     height: 24px;
     border-radius: Theme.radius;
     border-width: root.primary && root.enabled ? 1px : 0px;
-    border-color: Theme.success;
+    border-color: Theme.success.transparentize(0.4);
     background: !root.enabled ? transparent
-        : root.primary ? (touch.has-hover ? Theme.success.transparentize(0.75) : Theme.success.transparentize(0.85))
+        : root.primary ? (touch.has-hover ? Theme.success.transparentize(0.72) : Theme.success.transparentize(0.84))
+        : root.danger && touch.has-hover ? Theme.danger.transparentize(0.82)
         : touch.has-hover ? Theme.fill : transparent;
 
     Text {
         text: root.glyph;
         color: !root.enabled ? Theme.text-faint
             : root.primary ? Theme.success
+            : root.danger ? (touch.has-hover ? Theme.danger : Theme.text-secondary)
             : touch.has-hover ? Theme.text-primary : Theme.text-secondary;
         font-family: "Symbols Nerd Font";
-        font-size: 14px;
+        font-size: 13px;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -84,11 +78,9 @@ export component ExecButton inherits Rectangle {
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
-        // Hover describes the action where the eye already is — the state
-        // line under the toolbar shows "Step Over · F8".
         changed has-hover => {
             root.hint = self.has-hover
-                ? root.label + (root.shortcut == "" ? "" : "  \u{2009}\u{b7}\u{2009}  " + root.shortcut)
+                ? root.label + (root.shortcut == "" ? "" : " · " + root.shortcut)
                 : "";
         }
     }
@@ -98,7 +90,7 @@ export component FrameRow inherits Rectangle {
     in property <DebugFrameRow> frame;
     callback selected(int);
 
-    height: 24px;
+    height: 26px;
     background: frame.is-selected ? Theme.selection : (touch.has-hover ? Theme.fill-muted : transparent);
 
     Rectangle {
@@ -109,29 +101,30 @@ export component FrameRow inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
+        padding-left: 10px;
+        padding-right: 10px;
         spacing: 6px;
-        alignment: start;
+        alignment: stretch;
 
         Text {
             width: 12px;
-            text: frame.is-top ? "\u{25B8}" : "";
+            text: frame.is-top ? "\u{F061}" : "";
             color: Theme.warning;
-            font-size: 10px;
+            font-family: "Symbols Nerd Font";
+            font-size: 9px;
             vertical-alignment: center;
+            horizontal-alignment: center;
         }
 
         Text {
             text: frame.name;
             color: frame.is-selected ? Theme.text-primary : Theme.text-secondary;
             font-size: Theme.font-small;
+            font-weight: frame.is-selected ? 600 : 400;
             vertical-alignment: center;
             overflow: elide;
             horizontal-stretch: 2;
         }
-
-        Rectangle { horizontal-stretch: 1; }
 
         if frame.has-location : Text {
             text: frame.location + ":" + frame.line-no;
@@ -140,12 +133,6 @@ export component FrameRow inherits Rectangle {
             font-family: Theme.font-mono;
             vertical-alignment: center;
             overflow: elide;
-        }
-        if !frame.has-location : Text {
-            text: "no source";
-            color: Theme.text-faint;
-            font-size: 10px;
-            vertical-alignment: center;
         }
     }
 
@@ -159,22 +146,21 @@ export component VarRow inherits Rectangle {
     in property <DebugVarRow> entry;
     callback toggled(int);
 
-    height: 22px;
+    height: entry.is-scope ? 24px : 23px;
     background: touch.has-hover ? Theme.fill-muted : transparent;
 
     HorizontalLayout {
-        padding-left: entry.depth * 12px + 6px;
-        padding-right: 8px;
+        padding-left: entry.depth * 14px + 8px;
+        padding-right: 10px;
         spacing: 6px;
-        alignment: start;
+        alignment: stretch;
 
-        // Disclosure for anything with children; clicking it (or the whole
-        // row) expands.
         Text {
             width: 12px;
-            text: entry.has-children ? (entry.is-open ? "▾" : "▸") : "";
+            text: entry.has-children ? (entry.is-open ? "\u{F078}" : "\u{F054}") : "";
             color: Theme.text-faint;
-            font-size: 10px;
+            font-family: "Symbols Nerd Font";
+            font-size: 9px;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -183,38 +169,47 @@ export component VarRow inherits Rectangle {
             text: entry.name;
             color: entry.is-scope ? Theme.text-muted : Theme.text-primary;
             font-size: entry.is-scope ? 10px : Theme.font-small;
-            font-weight: entry.is-scope ? 700 : 400;
+            font-weight: entry.is-scope ? 600 : 400;
             vertical-alignment: center;
             overflow: elide;
-            horizontal-stretch: 2;
         }
 
-        if entry.is-scope && entry.count > 0 : Text {
-            text: "(" + entry.count + ")";
-            color: Theme.text-faint;
-            font-size: 10px;
-            vertical-alignment: center;
+        if entry.is-scope && entry.count > 0 : Rectangle {
+            y: (parent.height - 14px) / 2;
+            width: scope-cnt.preferred-width + 8px;
+            height: 14px;
+            border-radius: 7px;
+            background: Theme.fill-muted;
+            scope-cnt := Text {
+                text: entry.count;
+                color: Theme.text-faint;
+                font-size: 9px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
         }
 
-        Rectangle { horizontal-stretch: 1; }
+        if entry.is-scope : Rectangle { horizontal-stretch: 1; }
 
         if !entry.is-scope : Text {
-            text: entry.value == "" ? "…" : entry.value;
-            color: entry.value == "" ? Theme.text-faint : Theme.text-secondary;
+            text: entry.value == "" ? "—" : entry.value;
+            color: entry.value == "" ? Theme.text-faint : Theme.accent;
             font-family: Theme.font-mono;
             font-size: 10px;
             vertical-alignment: center;
             overflow: elide;
-            horizontal-stretch: 2;
+            horizontal-stretch: 1;
         }
 
         if !entry.is-scope && entry.type-name != "" : Text {
             text: entry.type-name;
             color: Theme.text-faint;
+            font-family: Theme.font-mono;
             font-size: 9px;
             vertical-alignment: center;
             overflow: elide;
-            width: 90px;
+            max-width: 84px;
         }
     }
 
@@ -230,14 +225,16 @@ export component WatchRow inherits Rectangle {
     in property <DebugWatchRow> watch;
     callback removed(string);
 
-    height: 22px;
+    height: 24px;
     background: touch.has-hover ? Theme.fill-muted : transparent;
 
+    touch := TouchArea { }
+
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 4px;
+        padding-left: 12px;
+        padding-right: 6px;
         spacing: 6px;
-        alignment: start;
+        alignment: stretch;
 
         Text {
             text: watch.expr;
@@ -246,12 +243,19 @@ export component WatchRow inherits Rectangle {
             font-size: 10px;
             vertical-alignment: center;
             overflow: elide;
-            horizontal-stretch: 2;
+        }
+
+        Text {
+            text: "=";
+            color: Theme.text-faint;
+            font-family: Theme.font-mono;
+            font-size: 10px;
+            vertical-alignment: center;
         }
 
         Text {
             horizontal-stretch: 1;
-            text: watch.state == "pending" ? "evaluating…" : watch.result;
+            text: watch.state == "pending" ? "…" : watch.result;
             color: watch.state == "error" ? Theme.danger
                 : watch.state == "pending" ? Theme.text-faint
                 : Theme.success;
@@ -262,14 +266,17 @@ export component WatchRow inherits Rectangle {
         }
 
         Rectangle {
+            y: (parent.height - 18px) / 2;
             width: 18px;
             height: 18px;
             border-radius: Theme.radius;
+            visible: touch.has-hover || remove-touch.has-hover;
             background: remove-touch.has-hover ? Theme.fill : transparent;
             Text {
-                text: "×";
+                text: "\u{F0156}";
                 color: remove-touch.has-hover ? Theme.danger : Theme.text-faint;
-                font-size: 10px;
+                font-family: "Symbols Nerd Font";
+                font-size: 11px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
@@ -279,8 +286,6 @@ export component WatchRow inherits Rectangle {
             }
         }
     }
-
-    touch := TouchArea { }
 }
 
 export component BreakpointRow inherits Rectangle {
@@ -289,77 +294,87 @@ export component BreakpointRow inherits Rectangle {
     callback removed(string, int);
     callback opened(string, int);
 
-    height: 22px;
+    height: 24px;
     background: touch.has-hover ? Theme.fill-muted : transparent;
-
-    // Enable checkbox — the exact switch the gutter respects.
-    Rectangle {
-        x: 8px;
-        y: (parent.height - 12px) / 2;
-        width: 12px;
-        height: 12px;
-        border-radius: 2px;
-        border-width: 1px;
-        border-color: bp.enabled ? Theme.danger : Theme.border;
-        background: bp.enabled ? Theme.danger : transparent;
-        Text {
-            text: bp.verified ? "" : "?";
-            color: white;
-            font-size: 9px;
-            font-weight: 700;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-        check-touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.toggled(bp.file, bp.line-no, !bp.enabled); }
-        }
-    }
-
-    Text {
-        x: 28px;
-        width: parent.width - 76px;
-        text: bp.file-label + ":" + bp.line-no;
-        color: bp.enabled ? Theme.text-secondary : Theme.text-faint;
-        font-family: Theme.font-mono;
-        font-size: 10px;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-
-    if bp.condition != "" : Text {
-        x: parent.width - 46px;
-        width: 38px;
-        text: bp.condition;
-        color: Theme.warning;
-        font-size: 9px;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-
-    Rectangle {
-        x: parent.width - 22px;
-        y: 2px;
-        width: 18px;
-        height: 18px;
-        border-radius: Theme.radius;
-        background: remove-touch.has-hover ? Theme.fill : transparent;
-        Text {
-            text: "\u{F0156}";
-            color: remove-touch.has-hover ? Theme.danger : Theme.text-faint;
-            font-family: "Symbols Nerd Font";
-            font-size: 11px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-        remove-touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.removed(bp.file, bp.line-no); }
-        }
-    }
 
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.opened(bp.file, bp.line-no); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 8px;
+        alignment: stretch;
+
+        Rectangle {
+            y: (parent.height - 14px) / 2;
+            width: 14px;
+            height: 14px;
+            Rectangle {
+                x: 2px;
+                y: 2px;
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                border-width: bp.enabled && bp.verified ? 0px : 1.5px;
+                border-color: bp.enabled ? Theme.danger : Theme.text-faint;
+                background: bp.enabled && bp.verified ? Theme.danger : transparent;
+            }
+            check-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.toggled(bp.file, bp.line-no, !bp.enabled); }
+            }
+        }
+
+        Text {
+            text: bp.file-label + ":" + bp.line-no;
+            color: bp.enabled ? Theme.text-primary : Theme.text-faint;
+            font-family: Theme.font-mono;
+            font-size: 10px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+
+        if bp.condition != "" : Rectangle {
+            y: (parent.height - 16px) / 2;
+            width: min(cond-text.preferred-width + 10px, 72px);
+            height: 16px;
+            border-radius: Theme.radius;
+            background: Theme.warning.transparentize(0.86);
+            cond-text := Text {
+                width: parent.width - 8px;
+                x: 4px;
+                text: bp.condition;
+                color: Theme.warning;
+                font-family: Theme.font-mono;
+                font-size: 9px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        Rectangle {
+            y: (parent.height - 18px) / 2;
+            width: 18px;
+            height: 18px;
+            border-radius: Theme.radius;
+            visible: touch.has-hover || remove-touch.has-hover;
+            background: remove-touch.has-hover ? Theme.fill : transparent;
+            Text {
+                text: "\u{F0156}";
+                color: remove-touch.has-hover ? Theme.danger : Theme.text-faint;
+                font-family: "Symbols Nerd Font";
+                font-size: 11px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            remove-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.removed(bp.file, bp.line-no); }
+            }
+        }
     }
 }
