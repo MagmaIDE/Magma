@@ -12,5 +12,6 @@
                :detect ["build.gradle" "build.gradle.kts"]
                :actions {"build" {:program "gradle" :args ["build"]}
                          "test"  {:program "gradle" :args ["test"]}
-                         "run"   {:program "gradle" :args ["run"]}}}
+                         "run"   {:program "gradle" :args ["run"]}
+                         "clean" {:program "gradle" :args ["clean"]}}}
    :capabilities [:process-execution :editor-access]})

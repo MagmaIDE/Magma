@@ -14,6 +14,7 @@
                :language "rust"
                :detect ["Cargo.toml"]
                :debug {:adapter "codelldb"}
+               :lifecycle ["clean" "check" "build" "test" "run" "run-release" "lint" "format"]
                :actions {"build"       {:program "cargo" :args ["build" "--all-targets"]}
                          "check"       {:program "cargo" :args ["check" "--all-targets"]}
                          "test"        {:program "cargo" :args ["test"]}

@@ -9,4 +9,10 @@
    :languages ["nix"]
    :extensions {"nix" ["nix"]}
    :lsp {"nix" {:markers ["flake.nix" "shell.nix" "default.nix"]}}
+   :toolchain {:id "nix.flake"
+               :language "nix"
+               :detect ["flake.nix"]
+               :actions {"build" {:program "nix" :args ["build"]}
+                         "test"  {:program "nix" :args ["flake" "check"]}
+                         "run"   {:program "nix" :args ["run"]}}}
    :capabilities [:process-execution :editor-access]})

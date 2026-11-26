@@ -95,10 +95,12 @@ unsafe extern "C-unwind" fn c_toolchain_register(argc: i32, argv: *mut Janet) ->
                     args: jtable::get_str_array(action_value, "args").unwrap_or_default(),
                     cwd: jtable::get_str(action_value, "cwd"),
                     env,
+                    build_before_run: jtable::get_str(action_value, "build-before"),
                     debuggable: jtable::get_bool(action_value, "debuggable").unwrap_or(false),
                 },
             );
         }
+        let lifecycle = jtable::get_str_array(spec, "lifecycle").unwrap_or_default();
         let debug_adapter =
             jtable::get_spec(spec, "debug").and_then(|d| jtable::get_str(d, "adapter"));
         let install = jtable::get_spec(spec, "install").and_then(|i| {
@@ -114,6 +116,7 @@ unsafe extern "C-unwind" fn c_toolchain_register(argc: i32, argv: *mut Janet) ->
             language,
             detect_markers: detect,
             actions,
+            lifecycle,
             debug_adapter,
             install,
             owner: jtable::get_str(spec, "plugin").unwrap_or_default(),
@@ -184,9 +187,27 @@ unsafe extern "C-unwind" fn c_toolchain_registered(_argc: i32, _argv: *mut Janet
                     conv::keyword("debuggable"),
                     conv::boolean(action.debuggable),
                 );
+                janet_table_put(
+                    a_tbl,
+                    conv::keyword("build-before"),
+                    action
+                        .build_before_run
+                        .as_deref()
+                        .map(conv::string)
+                        .unwrap_or_else(conv::nil),
+                );
                 janet_array_push(actions, at);
             }
             janet_table_put(t_tbl, conv::keyword("actions"), janet_wrap_array(actions));
+            let lifecycle = janet_array(t.lifecycle.len().max(1) as i32);
+            for phase in &t.lifecycle {
+                janet_array_push(lifecycle, conv::string(phase));
+            }
+            janet_table_put(
+                t_tbl,
+                conv::keyword("lifecycle"),
+                janet_wrap_array(lifecycle),
+            );
             janet_table_put(t_tbl, conv::keyword("plugin"), conv::string(&t.owner));
             match &t.install {
                 Some(i) => {

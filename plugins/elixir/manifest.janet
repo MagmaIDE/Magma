@@ -12,7 +12,9 @@
    :toolchain {:id "elixir.mix"
                :language "elixir"
                :detect ["mix.exs"]
-               :actions {"build" {:program "mix" :args ["compile"]}
-                         "test"  {:program "mix" :args ["test"]}
-                         "run"   {:program "mix" :args ["run"]}}}
+               :actions {"build"  {:program "mix" :args ["compile"]}
+                         "test"   {:program "mix" :args ["test"]}
+                         "run"    {:program "mix" :args ["run"]}
+                         "clean"  {:program "mix" :args ["clean"]}
+                         "format" {:program "mix" :args ["format"]}}}
    :capabilities [:process-execution :editor-access]})

@@ -1607,24 +1607,29 @@ Register a build toolchain from a spec table (or struct):
   {:id "rust.cargo"
    :language "rust"
    :detect ["Cargo.toml"]
+   :debug {:adapter "codelldb"}
    :actions {"build"  {:program "cargo" :args ["build"]}
              "test"   {:program "cargo" :args ["test"]}
              "run"    {:program "cargo" :args ["run"] :debuggable true}}})
 ```
 
-The marker files recognize the toolchain's project type; when a project is
-detected, every action becomes a run configuration (saved configurations
-keep priority — toolchain actions fill the gaps).  Actions are structured
-program/argument lists, never shell strings.  Re-registering the same id
-from the same plugin replaces the entry; another plugin claiming the id is
-an error.  An optional `:install` pin (`{:url :sha256 :format :bin}`) lets
-the editor fetch the toolchain when its program is missing; landed
-binaries are found through the task PATH.
+The marker files (including `"*.ext"` suffix globs) recognize the toolchain's
+project type; when a project is detected, every action becomes a run
+configuration (saved configurations keep priority — toolchain actions fill
+the gaps) and an active config is selected automatically.  Actions are
+structured program/argument lists, never shell strings, and may declare
+`:cwd`, `:env`, `:debuggable`, and `:build-before` (naming another action to
+complete first).  Re-registering the same id from the same plugin replaces
+the entry; another plugin claiming the id is an error.  An optional
+`:install` pin (`{:url :sha256 :format :bin}`) lets the editor fetch the
+toolchain when its program is missing; landed binaries are found through the
+task PATH.
 
-### `(toolchain/registered)` → `[{:id :language :detect :actions :debug-adapter :install :plugin} …]`
+### `(toolchain/registered)` → `[{:id :language :detect :actions :lifecycle :debug-adapter :install :plugin} …]`
 
 All registered toolchains with their detection markers, declared actions,
-debug adapter declaration, and install pin (nil when absent).
+ordered lifecycle phase names, debug adapter declaration, and install pin
+(nil when absent).
 
 Return an array of line numbers (integers) for all breakpoints set in `file`.
 

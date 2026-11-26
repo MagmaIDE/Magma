@@ -19,6 +19,8 @@ pub struct ToolchainAction {
     /// Project-relative working directory; None means the project root.
     pub cwd: Option<String>,
     pub env: HashMap<String, String>,
+    /// Name of another action to complete first before launching this one.
+    pub build_before_run: Option<String>,
     /// Whether a debug session can launch from this action.
     pub debuggable: bool,
 }
@@ -46,6 +48,9 @@ pub struct ToolchainInfo {
     /// keeps iteration deterministic; the names are conventional:
     /// build, test, run, clean, format, lint, …).
     pub actions: BTreeMap<String, ToolchainAction>,
+    /// Ordered lifecycle phase names referencing keys in `actions`.  When
+    /// empty, `ordered_actions` falls back to the canonical lifecycle order.
+    pub lifecycle: Vec<String>,
     /// Debug adapter id this project type debugs with, consulted by the
     /// `debug-config` command when the built-in candidates do not apply.
     pub debug_adapter: Option<String>,
@@ -56,9 +61,72 @@ pub struct ToolchainInfo {
 }
 
 impl ToolchainInfo {
-    /// True when at least one marker file exists at `root`.
+    /// True when at least one marker file exists at `root`.  A leading `*`
+    /// matches any root entry with that suffix (e.g. `"*.nimble"`, `"*.tf"`).
     pub fn matches_root(&self, root: &Path) -> bool {
-        !self.detect_markers.is_empty() && self.detect_markers.iter().any(|m| root.join(m).exists())
+        !self.detect_markers.is_empty()
+            && self.detect_markers.iter().any(|m| marker_matches(root, m))
+    }
+
+    /// Actions in lifecycle order: explicit `lifecycle` entries first (or
+    /// canonical build-lifecycle order when empty), followed by any remaining
+    /// actions in deterministic alphabetical order.
+    pub fn ordered_actions(&self) -> Vec<(&str, &ToolchainAction)> {
+        const DEFAULT_ORDER: &[&str] = &[
+            "clean",
+            "init",
+            "configure",
+            "check",
+            "build",
+            "test",
+            "run",
+            "run-release",
+            "lint",
+            "format",
+            "plan",
+        ];
+        let mut out = Vec::with_capacity(self.actions.len());
+        let mut seen = std::collections::HashSet::new();
+        if !self.lifecycle.is_empty() {
+            for name in &self.lifecycle {
+                if let Some((k, v)) = self.actions.get_key_value(name)
+                    && seen.insert(k.as_str())
+                {
+                    out.push((k.as_str(), v));
+                }
+            }
+        } else {
+            for &name in DEFAULT_ORDER {
+                if let Some((k, v)) = self.actions.get_key_value(name)
+                    && seen.insert(k.as_str())
+                {
+                    out.push((k.as_str(), v));
+                }
+            }
+        }
+        for (k, v) in &self.actions {
+            if seen.insert(k.as_str()) {
+                out.push((k.as_str(), v));
+            }
+        }
+        out
+    }
+}
+
+fn marker_matches(root: &Path, marker: &str) -> bool {
+    if let Some(suffix) = marker.strip_prefix('*') {
+        std::fs::read_dir(root)
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|e| {
+                e.file_name()
+                    .to_str()
+                    .is_some_and(|name| name.ends_with(suffix))
+            })
+    } else {
+        root.join(marker).exists()
     }
 }
 
@@ -135,6 +203,15 @@ impl ToolchainRegistry {
         self.toolchains.iter().find(|t| t.matches_root(root))
     }
 
+    /// Every registered toolchain whose markers exist at `root`, in
+    /// registration order (monorepo-friendly: e.g. Cargo + npm + Make).
+    pub fn detect_all(&self, root: &Path) -> Vec<&ToolchainInfo> {
+        self.toolchains
+            .iter()
+            .filter(|t| t.matches_root(root))
+            .collect()
+    }
+
     /// Remove every toolchain registered by `owner`; returns how many.
     pub fn remove_owner(&mut self, owner: &str) -> usize {
         let before = self.toolchains.len();
@@ -171,6 +248,13 @@ pub fn detect_and_seed(
     }
     if let Some(tc) = toolchain {
         merge_run_configs(&mut configs.configs, tc, configs.loaded_from_disk);
+    }
+    if configs.active.is_none() && !configs.configs.is_empty() {
+        configs.active = ["run", "build"]
+            .into_iter()
+            .find(|name| configs.named(name).is_some())
+            .map(str::to_string)
+            .or_else(|| configs.configs.first().map(|c| c.name.clone()));
     }
     language
 }
@@ -248,8 +332,13 @@ pub fn merge_run_configs(
 ) {
     for (name, action) in &toolchain.actions {
         if let Some(existing) = configs.iter_mut().find(|c| &c.name == name) {
-            if !saved_from_disk && action.debuggable {
-                existing.debuggable = true;
+            if !saved_from_disk {
+                if action.debuggable {
+                    existing.debuggable = true;
+                }
+                if existing.build_before_run.is_none() && action.build_before_run.is_some() {
+                    existing.build_before_run = action.build_before_run.clone();
+                }
             }
             continue;
         }
@@ -259,7 +348,7 @@ pub fn merge_run_configs(
             args: action.args.clone(),
             cwd: action.cwd.clone(),
             env: action.env.clone(),
-            build_before_run: None,
+            build_before_run: action.build_before_run.clone(),
             debuggable: action.debuggable,
         });
     }

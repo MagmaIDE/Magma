@@ -9,6 +9,14 @@
    :languages ["terraform"]
    :extensions {"terraform" ["tf" "tfvars"]}
    :lsp {"terraform" {:markers ["*.tf" ".terraform"]}}
+   :toolchain {:id "terraform.cli"
+               :language "terraform"
+               :detect ["*.tf"]
+               :lifecycle ["init" "check" "plan" "format"]
+               :actions {"init"   {:program "terraform" :args ["init"]}
+                         "check"  {:program "terraform" :args ["validate"]}
+                         "plan"   {:program "terraform" :args ["plan"]}
+                         "format" {:program "terraform" :args ["fmt"]}}}
    # The shipped grammar is the HCL one; its C entry point keeps the
    # upstream name (see grammars.toml).
    :grammar-symbols {"terraform" "tree_sitter_hcl"}

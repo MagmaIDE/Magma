@@ -12,6 +12,8 @@
    :toolchain {:id "zig.toolchain"
                :language "zig"
                :detect ["build.zig"]
+               :debug {:adapter "codelldb"}
                :actions {"build" {:program "zig" :args ["build"]}
-                         "test"  {:program "zig" :args ["build" "test"]}}}
+                         "test"  {:program "zig" :args ["build" "test"]}
+                         "run"   {:program "zig" :args ["build" "run"] :debuggable true}}}
    :capabilities [:process-execution :editor-access]})

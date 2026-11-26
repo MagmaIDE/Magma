@@ -44,9 +44,15 @@ pub(crate) fn resolve_adapter(
             .map(|path| path.to_string_lossy().into_owned()),
     };
     resolved.ok_or_else(|| {
+        let mut tried: Vec<&str> = detect::adapter_candidates(language).to_vec();
+        if let Some(tc) = toolchain_adapter.as_deref()
+            && !tried.contains(&tc)
+        {
+            tried.push(tc);
+        }
         format!(
             "no debug adapter for {language}: tried {} — install one or run :dbg-start <adapter>",
-            detect::adapter_candidates(language).join(", ")
+            tried.join(", ")
         )
     })
 }

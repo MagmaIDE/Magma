@@ -408,6 +408,7 @@ fn toolchain(id: &str, language: &str, markers: &[&str]) -> ToolchainInfo {
             args: vec!["build".to_string()],
             cwd: None,
             env: HashMap::new(),
+            build_before_run: None,
             debuggable: false,
         },
     );
@@ -418,6 +419,7 @@ fn toolchain(id: &str, language: &str, markers: &[&str]) -> ToolchainInfo {
             args: vec!["run".to_string()],
             cwd: None,
             env: HashMap::new(),
+            build_before_run: None,
             debuggable: true,
         },
     );
@@ -426,6 +428,7 @@ fn toolchain(id: &str, language: &str, markers: &[&str]) -> ToolchainInfo {
         language: language.to_string(),
         detect_markers: markers.iter().map(|m| m.to_string()).collect(),
         actions,
+        lifecycle: Vec::new(),
         debug_adapter: None,
         install: None,
         owner: "test".to_string(),
@@ -486,6 +489,116 @@ fn merge_run_configs_never_clobbers() {
     // Merging twice is idempotent.
     toolchains::merge_run_configs(&mut configs, &tc, false);
     assert_eq!(configs.len(), 2);
+}
+
+#[test]
+fn detect_and_seed_sets_active_and_build_before_for_plugin_toolchain() {
+    let dir = scratch("tc_seed_active");
+    std::fs::write(dir.join("app.nimble"), "version = \"0.1.0\"\n").unwrap();
+
+    let mut actions = std::collections::BTreeMap::new();
+    actions.insert(
+        "configure".to_string(),
+        ToolchainAction {
+            program: "tool".to_string(),
+            args: vec!["configure".to_string()],
+            cwd: None,
+            env: HashMap::new(),
+            build_before_run: None,
+            debuggable: false,
+        },
+    );
+    actions.insert(
+        "build".to_string(),
+        ToolchainAction {
+            program: "tool".to_string(),
+            args: vec!["build".to_string()],
+            cwd: None,
+            env: HashMap::new(),
+            build_before_run: Some("configure".to_string()),
+            debuggable: false,
+        },
+    );
+    actions.insert(
+        "run".to_string(),
+        ToolchainAction {
+            program: "tool".to_string(),
+            args: vec!["run".to_string()],
+            cwd: None,
+            env: HashMap::new(),
+            build_before_run: Some("build".to_string()),
+            debuggable: true,
+        },
+    );
+    let tc = ToolchainInfo {
+        id: "test.glob".to_string(),
+        language: "customlang".to_string(),
+        detect_markers: vec!["*.nimble".to_string()],
+        actions,
+        lifecycle: Vec::new(),
+        debug_adapter: Some("codelldb".to_string()),
+        install: None,
+        owner: "test".to_string(),
+    };
+
+    let mut mgr = crate::kernel::run_config::RunConfigManager::default();
+    let detected = toolchains::detect_and_seed(&dir, &[tc], &mut mgr);
+    assert_eq!(detected.as_deref(), Some("customlang"));
+    assert_eq!(
+        mgr.active.as_deref(),
+        Some("run"),
+        "plugin-only toolchain must select an active run config"
+    );
+    assert_eq!(
+        mgr.named("build").unwrap().build_before_run.as_deref(),
+        Some("configure")
+    );
+    assert_eq!(
+        mgr.named("run").unwrap().build_before_run.as_deref(),
+        Some("build")
+    );
+    assert!(mgr.named("run").unwrap().debuggable);
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn detect_all_and_ordered_actions_support_multi_tool_lifecycles() {
+    let dir = scratch("tc_multi_tool");
+    std::fs::write(dir.join("Cargo.toml"), "").unwrap();
+    std::fs::write(dir.join("package.json"), "{}").unwrap();
+
+    let mut reg = ToolchainRegistry::default();
+    let mut rust_tc = toolchain("rust.cargo", "rust", &["Cargo.toml"]);
+    rust_tc.lifecycle = vec!["run".to_string(), "build".to_string()];
+    reg.register(rust_tc).unwrap();
+    reg.register(toolchain("js.node", "javascript", &["package.json"]))
+        .unwrap();
+
+    let detected = reg.detect_all(&dir);
+    assert_eq!(detected.len(), 2, "monorepo must detect all matching build tools");
+    let rust_order: Vec<&str> = detected[0]
+        .ordered_actions()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(
+        rust_order,
+        vec!["run", "build"],
+        "explicit :lifecycle overrides canonical ordering"
+    );
+    let js_order: Vec<&str> = detected[1]
+        .ordered_actions()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(
+        js_order,
+        vec!["build", "run"],
+        "default ordering puts build before run"
+    );
+
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 // ── The `new-project` command ────────────────────────────────────────────────

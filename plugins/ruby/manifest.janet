@@ -12,7 +12,8 @@
    :toolchain {:id "ruby.bundler"
                :language "ruby"
                :detect ["Gemfile"]
+               :debug {:adapter "rdbg"}
                :actions {"test" {:program "rake" :args ["test"]}
-                         "run"  {:program "rake" :args ["run"]}
+                         "run"  {:program "rake" :args ["run"] :debuggable true}
                          "lint" {:program "rubocop" :args []}}}
    :capabilities [:process-execution :editor-access]})

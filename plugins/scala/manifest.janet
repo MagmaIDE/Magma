@@ -11,11 +11,13 @@
                  :detect ["build.sbt"]
                  :actions {"build" {:program "sbt" :args ["compile"]}
                            "test"  {:program "sbt" :args ["test"]}
-                           "run"   {:program "sbt" :args ["run"]}}}
+                           "run"   {:program "sbt" :args ["run"]}
+                           "clean" {:program "sbt" :args ["clean"]}}}
                 {:id "scala.scala-cli"
                  :language "scala"
                  :detect ["project.scala"]
                  :actions {"build" {:program "scala-cli" :args ["compile" "."]}
                            "test"  {:program "scala-cli" :args ["test" "."]}
-                           "run"   {:program "scala-cli" :args ["run" "."]}}}]
+                           "run"   {:program "scala-cli" :args ["run" "."]}
+                           "clean" {:program "scala-cli" :args ["clean" "."]}}}]
    :capabilities [:process-execution :editor-access]})

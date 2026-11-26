@@ -11,5 +11,6 @@
                :detect ["dune-project"]
                :actions {"build" {:program "dune" :args ["build"]}
                          "test"  {:program "dune" :args ["runtest"]}
-                         "run"   {:program "dune" :args ["exec" "bin/main"]}}}
+                         "run"   {:program "dune" :args ["exec" "bin/main"]}
+                         "clean" {:program "dune" :args ["clean"]}}}
    :capabilities [:process-execution :editor-access]})

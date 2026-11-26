@@ -17,6 +17,8 @@
                 {:id "clojure.leiningen"
                  :language "clojure"
                  :detect ["project.clj"]
-                 :actions {"test" {:program "lein" :args ["test"]}
-                           "run"  {:program "lein" :args ["run"]}}}]
+                 :actions {"build" {:program "lein" :args ["compile"]}
+                           "test"  {:program "lein" :args ["test"]}
+                           "run"   {:program "lein" :args ["run"]}
+                           "clean" {:program "lein" :args ["clean"]}}}]
    :capabilities [:process-execution :editor-access]})

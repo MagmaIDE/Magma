@@ -14,5 +14,6 @@
                :detect ["rebar.config"]
                :actions {"build" {:program "rebar3" :args ["compile"]}
                          "test"  {:program "rebar3" :args ["eunit"]}
-                         "run"   {:program "rebar3" :args ["shell"]}}}
+                         "run"   {:program "rebar3" :args ["shell"]}
+                         "clean" {:program "rebar3" :args ["clean"]}}}
    :capabilities [:process-execution :editor-access]})

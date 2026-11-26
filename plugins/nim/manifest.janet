@@ -9,4 +9,11 @@
    :languages ["nim"]
    :extensions {"nim" ["nim"]}
    :lsp {"nim" {:markers ["*.nimble" "nim.cfg"]}}
+   :toolchain {:id "nim.nimble"
+               :language "nim"
+               :detect ["*.nimble" "nim.cfg"]
+               :debug {:adapter "codelldb"}
+               :actions {"build" {:program "nimble" :args ["build"]}
+                         "test"  {:program "nimble" :args ["test"]}
+                         "run"   {:program "nimble" :args ["run"] :debuggable true}}}
    :capabilities [:process-execution :editor-access]})

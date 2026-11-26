@@ -15,10 +15,14 @@
                  :debug {:adapter "kotlin-debug-adapter"}
                  :actions {"build" {:program "gradle" :args ["build"]}
                            "test"  {:program "gradle" :args ["test"]}
-                           "run"   {:program "gradle" :args ["run"] :debuggable true}}}
+                           "run"   {:program "gradle" :args ["run"] :debuggable true}
+                           "clean" {:program "gradle" :args ["clean"]}}}
                 {:id "kotlin.maven"
                  :language "kotlin"
                  :detect ["pom.xml"]
+                 :debug {:adapter "kotlin-debug-adapter"}
                  :actions {"build" {:program "mvn" :args ["compile"]}
-                           "test"  {:program "mvn" :args ["test"]}}}]
+                           "test"  {:program "mvn" :args ["test"]}
+                           "run"   {:program "mvn" :args ["exec:java"] :debuggable true}
+                           "clean" {:program "mvn" :args ["clean"]}}}]
    :capabilities [:process-execution :editor-access]})

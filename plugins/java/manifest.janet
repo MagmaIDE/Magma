@@ -12,13 +12,17 @@
    :toolchains [{:id "java.maven"
                  :language "java"
                  :detect ["pom.xml"]
+                 :debug {:adapter "java-debug-adapter"}
                  :actions {"build" {:program "mvn" :args ["compile"]}
                            "test"  {:program "mvn" :args ["test"]}
-                           "run"   {:program "mvn" :args ["exec:java"] :debuggable true}}}
+                           "run"   {:program "mvn" :args ["exec:java"] :debuggable true}
+                           "clean" {:program "mvn" :args ["clean"]}}}
                 {:id "java.gradle"
                  :language "java"
                  :detect ["build.gradle" "build.gradle.kts" "settings.gradle" "settings.gradle.kts"]
+                 :debug {:adapter "java-debug-adapter"}
                  :actions {"build" {:program "gradle" :args ["build"]}
                            "test"  {:program "gradle" :args ["test"]}
-                           "run"   {:program "gradle" :args ["run"] :debuggable true}}}]
+                           "run"   {:program "gradle" :args ["run"] :debuggable true}
+                           "clean" {:program "gradle" :args ["clean"]}}}]
    :capabilities [:process-execution :editor-access]})

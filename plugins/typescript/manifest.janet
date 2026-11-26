@@ -11,9 +11,10 @@
    :lsp {"typescript" {:markers ["tsconfig.json" "jsconfig.json" "package.json"] :server-key "tsserver"}}
    :toolchain {:id "typescript.node"
                :language "typescript"
-               :detect ["package.json"]
+               :detect ["tsconfig.json" "package.json"]
                :debug {:adapter "js-debug-adapter"}
                :actions {"build" {:program "npm" :args ["run" "build"]}
+                         "check" {:program "npx" :args ["tsc" "--noEmit"]}
                          "test"  {:program "npm" :args ["test"]}
                          "run"   {:program "npm" :args ["start"] :debuggable true}}}
    :capabilities [:process-execution :editor-access]})

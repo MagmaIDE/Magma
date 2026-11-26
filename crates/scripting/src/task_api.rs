@@ -269,21 +269,14 @@ unsafe extern "C-unwind" fn c_task_detect_project(argc: i32, argv: *mut Janet) -
             // No background runtime (tests, headless): detect inline
             // with the same precedence as the async path.
             let path = std::path::Path::new(&root);
-            let static_language = kernel::project::detect::detect_language(path);
-            let toolchain = ed.toolchains.detect(path).cloned();
-            let language = static_language
-                .map(str::to_string)
-                .or_else(|| toolchain.as_ref().map(|t| t.language.clone()));
+            let toolchains = ed.toolchains.list().to_vec();
+            let language = kernel::toolchains::detect_and_seed(
+                path,
+                &toolchains,
+                &mut ed.project_manager.run_configs,
+            );
             if let Some(lang) = &language {
                 ed.project_manager.project.language = lang.clone();
-                ed.project_manager.run_configs.load_or_defaults(path, lang);
-            }
-            if let Some(tc) = &toolchain {
-                kernel::toolchains::merge_run_configs(
-                    &mut ed.project_manager.run_configs.configs,
-                    tc,
-                    ed.project_manager.run_configs.loaded_from_disk,
-                );
             }
             ed.project_manager.sync_active_to_registry();
             if language.is_none() {

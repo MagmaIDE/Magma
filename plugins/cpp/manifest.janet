@@ -12,12 +12,19 @@
    :toolchains [{:id "cpp.cmake"
                  :language "cpp"
                  :detect ["CMakeLists.txt"]
-                 :actions {"build" {:program "cmake" :args ["--build" "build"]}
-                           "run"   {:program "cmake" :args ["--build" "build" "--target" "run"]}}}
+                 :debug {:adapter "codelldb"}
+                 :lifecycle ["clean" "configure" "build" "test" "run"]
+                 :actions {"configure" {:program "cmake" :args ["-S" "." "-B" "build"]}
+                           "build"     {:program "cmake" :args ["--build" "build"] :build-before "configure"}
+                           "test"      {:program "ctest" :args ["--test-dir" "build"] :build-before "build"}
+                           "run"       {:program "cmake" :args ["--build" "build" "--target" "run"] :debuggable true}
+                           "clean"     {:program "cmake" :args ["--build" "build" "--target" "clean"]}}}
                 {:id "cpp.makefile"
                  :language "cpp"
                  :detect ["Makefile"]
+                 :debug {:adapter "codelldb"}
                  :actions {"build" {:program "make" :args []}
-                           "run"   {:program "make" :args ["run"]}
+                           "test"  {:program "make" :args ["test"]}
+                           "run"   {:program "make" :args ["run"] :debuggable true}
                            "clean" {:program "make" :args ["clean"]}}}]
    :capabilities [:process-execution :editor-access]})

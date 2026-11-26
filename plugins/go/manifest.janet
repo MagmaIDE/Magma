@@ -13,8 +13,10 @@
                :language "go"
                :detect ["go.mod"]
                :debug {:adapter "dlv-dap"}
-               :actions {"build" {:program "go" :args ["build" "./..."]}
-                         "test"  {:program "go" :args ["test" "./..."]}
-                         "run"   {:program "go" :args ["run" "."] :debuggable true}
-                         "clean" {:program "go" :args ["clean"]}}}
+               :actions {"build"  {:program "go" :args ["build" "./..."]}
+                         "test"   {:program "go" :args ["test" "./..."]}
+                         "run"    {:program "go" :args ["run" "."] :debuggable true}
+                         "clean"  {:program "go" :args ["clean"]}
+                         "lint"   {:program "go" :args ["vet" "./..."]}
+                         "format" {:program "gofmt" :args ["-w" "."]}}}
    :capabilities [:process-execution :editor-access]})

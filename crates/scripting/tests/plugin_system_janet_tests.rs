@@ -1274,5 +1274,62 @@ fn mainstream_plugins_declare_toolchains_with_actions() {
             "toolchain run action carries debuggable"
         );
         std::fs::remove_dir_all(&root).ok();
+
+        // Every bundled toolchain with a debuggable action must declare a
+        // debug adapter so debug-config can resolve or report it.
+        for tc in ed.toolchains.list() {
+            let has_debuggable = tc.actions.values().any(|a| a.debuggable);
+            if has_debuggable {
+                assert!(
+                    tc.debug_adapter.is_some(),
+                    "toolchain {} marks an action debuggable without :debug :adapter",
+                    tc.id
+                );
+            }
+        }
+
+        // C/C++ CMake toolchains declare build-before chaining in manifest.
+        let cpp_cmake = ed
+            .toolchains
+            .get("cpp.cmake")
+            .expect("cpp.cmake registered");
+        assert_eq!(
+            cpp_cmake.actions["build"].build_before_run.as_deref(),
+            Some("configure")
+        );
+        assert_eq!(
+            cpp_cmake.actions["test"].build_before_run.as_deref(),
+            Some("build")
+        );
+
+        // Plugin-only toolchains (including glob markers) seed active configs.
+        for (id, file, expected_active) in [
+            ("zig.toolchain", "build.zig", "run"),
+            ("nim.nimble", "demo.nimble", "run"),
+            ("nix.flake", "flake.nix", "run"),
+            ("terraform.cli", "main.tf", "check"),
+        ] {
+            assert!(
+                ed.toolchains.get(id).is_some(),
+                "{id} must be registered"
+            );
+            let dir = std::env::temp_dir().join(format!(
+                "magma_tc_seed_{}_{}",
+                id.replace('.', "_"),
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(file), "").unwrap();
+            let mut mgr = kernel::run_config::RunConfigManager::default();
+            let detected = kernel::toolchains::detect_and_seed(&dir, ed.toolchains.list(), &mut mgr);
+            assert!(detected.is_some(), "{id} should detect {file}");
+            assert_eq!(
+                mgr.active.as_deref(),
+                Some(expected_active),
+                "{id} should select an active run config"
+            );
+            std::fs::remove_dir_all(&dir).ok();
+        }
     });
 }

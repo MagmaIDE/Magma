@@ -14,5 +14,6 @@
                :detect ["project.janet"]
                :actions {"build" {:program "jpm" :args ["build"]}
                          "test"  {:program "janet" :args ["test.janet"]}
-                         "run"   {:program "janet" :args ["main.janet"]}}}
+                         "run"   {:program "janet" :args ["main.janet"]}
+                         "clean" {:program "jpm" :args ["clean"]}}}
    :capabilities [:process-execution :editor-access]})
