@@ -57,6 +57,34 @@ pub(crate) fn resolve_adapter(
     })
 }
 
+/// Choose the config to debug when no explicit name was given: use the active
+/// config if it is debuggable; otherwise fall back to a debuggable `"run"`
+/// config or the first debuggable config in the project.
+fn select_debuggable_config(
+    mgr: &crate::run_config::RunConfigManager,
+) -> Result<crate::run_config::RunConfig, String> {
+    if let Some(active) = mgr.active.as_deref()
+        && let Some(cfg) = mgr.named(active)
+        && cfg.debuggable
+    {
+        return Ok(cfg.clone());
+    }
+    if let Some(run) = mgr.named("run")
+        && run.debuggable
+    {
+        return Ok(run.clone());
+    }
+    if let Some(cfg) = mgr.configs.iter().find(|c| c.debuggable) {
+        return Ok(cfg.clone());
+    }
+    match mgr.active.as_deref() {
+        Some(active) => Err(format!(
+            "run configuration '{active}' is not marked debuggable (and no debuggable configuration exists)"
+        )),
+        None => Err("no debuggable run configuration available".to_string()),
+    }
+}
+
 /// Launch the detection-seeded `build`/`test` config for the project,
 /// with an error that names the detected language when there is none.
 fn launch_preset(editor: &mut Editor, name: &str) -> Result<(), String> {
@@ -124,26 +152,56 @@ pub(super) fn register(editor: &mut Editor) {
 
     cmds.register_fn(
         "stop-config",
-        "Stop the running task of a run configuration (default: the active one)",
+        "Stop the running task of a run configuration (default: active task or debug session)",
         vec![crate::command::args::ArgSpec::optional(
             "name",
             crate::command::args::ArgType::String,
             crate::command::args::ArgValue::String(String::new()),
         )],
         |editor, args| {
-            let name = match args.get("name").and_then(|a| a.as_string()) {
-                Some(n) if !n.is_empty() => n.to_string(),
-                _ => editor
+            let explicit = args
+                .get("name")
+                .and_then(|a| a.as_string())
+                .filter(|n| !n.is_empty());
+            if let Some(name) = explicit {
+                return editor
                     .project_manager
                     .run_configs
-                    .active
-                    .clone()
-                    .ok_or_else(|| "no run configuration selected".to_string())?,
-            };
-            editor
-                .project_manager
-                .run_configs
-                .stop(&name, &mut editor.task_scheduler)
+                    .stop(name, &mut editor.task_scheduler);
+            }
+
+            let mut stopped = false;
+            if let Some(sid) = editor.debug.active_session {
+                editor.debug.disconnect(sid);
+                crate::debug::inline_values::clear(editor);
+                stopped = true;
+            }
+            if let Some(active) = editor.project_manager.run_configs.active.clone()
+                && editor
+                    .project_manager
+                    .run_configs
+                    .stop(&active, &mut editor.task_scheduler)
+                    .is_ok()
+            {
+                stopped = true;
+            } else {
+                let running: Vec<u64> = editor
+                    .task_scheduler
+                    .tasks
+                    .values()
+                    .filter(|t| t.status == crate::task::TaskStatus::Running)
+                    .map(|t| t.id)
+                    .collect();
+                for id in running {
+                    editor.project_manager.run_configs.pending = None;
+                    editor.task_scheduler.cancel(id);
+                    stopped = true;
+                }
+            }
+            if !stopped {
+                editor.show_message(crate::state::MessageKind::Info, "Nothing running");
+            }
+            Ok(())
         },
     );
 
@@ -183,17 +241,25 @@ pub(super) fn register(editor: &mut Editor) {
             ),
         ],
         |editor, args| {
-            let name = match args.get("name").and_then(|a| a.as_string()) {
-                Some(n) if !n.is_empty() => n.to_string(),
-                _ => editor.project_manager.run_configs.active.clone()
-                    .ok_or_else(|| "no run configuration selected".to_string())?,
+            let explicit = args
+                .get("name")
+                .and_then(|a| a.as_string())
+                .filter(|n| !n.is_empty());
+            let cfg = if let Some(name) = explicit {
+                let cfg = editor
+                    .project_manager
+                    .run_configs
+                    .named(name)
+                    .ok_or_else(|| format!("no run configuration named '{name}'"))?
+                    .clone();
+                if !cfg.debuggable {
+                    return Err(format!("run configuration '{name}' is not marked debuggable"));
+                }
+                cfg
+            } else {
+                select_debuggable_config(&editor.project_manager.run_configs)?
             };
-            let cfg = editor.project_manager.run_configs.named(&name)
-                .ok_or_else(|| format!("no run configuration named '{name}'"))?
-                .clone();
-            if !cfg.debuggable {
-                return Err(format!("run configuration '{name}' is not marked debuggable"));
-            }
+            let name = cfg.name.clone();
             let override_adapter = args.get("adapter").and_then(|a| a.as_string())
                 .filter(|a| !a.is_empty());
             let language = editor.project_manager.project.language.clone();
@@ -265,5 +331,31 @@ mod tests {
         let ed = editor_with_project("cobol");
         let adapter = resolve_adapter(&ed, "cobol", Some("some-custom-adapter")).unwrap();
         assert_eq!(adapter, "some-custom-adapter");
+    }
+
+    #[test]
+    fn debug_config_falls_back_from_non_debuggable_active_to_run() {
+        let mut mgr = crate::run_config::RunConfigManager::default();
+        mgr.configs = crate::run_config::defaults_for("rust");
+        mgr.active = Some("build".to_string());
+        let picked = select_debuggable_config(&mgr).unwrap();
+        assert_eq!(picked.name, "run");
+        assert!(picked.debuggable);
+    }
+
+    #[test]
+    fn stop_config_stops_active_debug_session_and_ignores_idle_build() {
+        let mut ed = editor_with_project("rust");
+        ed.project_manager.run_configs.configs = crate::run_config::defaults_for("rust");
+        ed.project_manager.run_configs.active = Some("build".to_string());
+        let sid = ed.debug.new_session("lldb-dap".into());
+        assert_eq!(ed.debug.active_session, Some(sid));
+
+        crate::command::execute_command(&mut ed, "stop-config", &std::collections::HashMap::new())
+            .expect("stop-config with active debug session must succeed");
+        assert_eq!(ed.debug.active_session, None);
+
+        crate::command::execute_command(&mut ed, "stop-config", &std::collections::HashMap::new())
+            .expect("stop-config when nothing is running must not error");
     }
 }
