@@ -71,6 +71,7 @@ fn handle_dap_event(ed: &mut Editor, event: crate::debug::Event) {
             thread_id,
         } => {
             let watch_count = ed.debug.watches.len();
+            crate::debug::inline_values::clear(ed);
             if let Some(session) = ed.debug.sessions.get_mut(&session_id) {
                 session.note_stopped(watch_count);
                 session.stopped_thread = Some(thread_id);
@@ -116,6 +117,7 @@ fn handle_dap_event(ed: &mut Editor, event: crate::debug::Event) {
             if ed.debug.active_session == Some(session_id) {
                 ed.debug.active_session = None;
             }
+            crate::debug::inline_values::clear(ed);
             ed.events.emit_typed(
                 keys::events::DEBUG_SESSION_ENDED,
                 crate::event::payload::DebugSessionEndedPayload {

@@ -180,6 +180,7 @@ pub fn apply_dap_command_result(
             if let Some(session) = ed.debug.sessions.get_mut(&session_id) {
                 session.set_variables(r, vars);
             }
+            crate::debug::inline_values::sync(ed, session_id);
         }
         ("setBreakpoints", true) => {
             // The adapter echoes the breakpoints with verified flags and
@@ -255,17 +256,24 @@ fn f_line(frame: &Option<crate::debug::types::StackFrame>) -> usize {
 /// DAP `evaluate` response handling: correlated watch results land in the
 /// session model, everything else appends to the console.
 pub(crate) fn apply_dap_response(ed: &mut Editor, session_id: u64, data: &str) {
-    let Some(session) = ed.debug.sessions.get_mut(&session_id) else {
-        return;
-    };
-    if let Some(i) = session.pending_watch_evals.pop_front() {
-        if i < session.watch_results.len() {
-            session.watch_results[i] = Some(data.to_string());
+    let mut updated_watch = false;
+    {
+        let Some(session) = ed.debug.sessions.get_mut(&session_id) else {
+            return;
+        };
+        if let Some(i) = session.pending_watch_evals.pop_front() {
+            if i < session.watch_results.len() {
+                session.watch_results[i] = Some(data.to_string());
+                updated_watch = true;
+            }
+            session.push_console(&format!("= {data}"));
+        } else {
+            session.push_console(&format!("= {data}"));
         }
-        session.push_console(&format!("= {data}"));
-        return;
     }
-    session.push_console(&format!("= {data}"));
+    if updated_watch {
+        crate::debug::inline_values::sync(ed, session_id);
+    }
 }
 
 /// A failed request surfaces in the console, not just the void.  A failed

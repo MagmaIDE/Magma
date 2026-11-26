@@ -75,6 +75,7 @@ unsafe extern "C-unwind" fn c_debug_disconnect(argc: i32, argv: *mut Janet) -> J
             .or(ed.debug.active_session);
         if let Some(sid) = sid {
             ed.debug.disconnect(sid);
+            kernel::debug::inline_values::clear(ed);
         }
         conv::nil()
     })
@@ -100,6 +101,7 @@ unsafe extern "C-unwind" fn c_debug_continue(argc: i32, argv: *mut Janet) -> Jan
         if let Some(s) = ed.debug.active_session_mut() {
             s.stopped = false;
         }
+        kernel::debug::inline_values::clear(ed);
         conv::nil()
     })
 }
@@ -116,6 +118,7 @@ unsafe extern "C-unwind" fn c_debug_step_in(argc: i32, argv: *mut Janet) -> Jane
             .or_else(|| ed.debug.active_session().and_then(|s| s.stopped_thread))
             .unwrap_or(1);
         send_dap_command(ed, sid, "stepIn", &format!(r#"{{"threadId":{thread_id}}}"#));
+        kernel::debug::inline_values::clear(ed);
         conv::nil()
     })
 }
@@ -132,6 +135,7 @@ unsafe extern "C-unwind" fn c_debug_step_over(argc: i32, argv: *mut Janet) -> Ja
             .or_else(|| ed.debug.active_session().and_then(|s| s.stopped_thread))
             .unwrap_or(1);
         send_dap_command(ed, sid, "next", &format!(r#"{{"threadId":{thread_id}}}"#));
+        kernel::debug::inline_values::clear(ed);
         conv::nil()
     })
 }
@@ -153,6 +157,7 @@ unsafe extern "C-unwind" fn c_debug_step_out(argc: i32, argv: *mut Janet) -> Jan
             "stepOut",
             &format!(r#"{{"threadId":{thread_id}}}"#),
         );
+        kernel::debug::inline_values::clear(ed);
         conv::nil()
     })
 }

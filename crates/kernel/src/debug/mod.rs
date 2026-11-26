@@ -6,6 +6,7 @@
 
 pub mod dap_client;
 mod event;
+pub mod inline_values;
 mod launch;
 
 pub use event::{Event, EventSink};

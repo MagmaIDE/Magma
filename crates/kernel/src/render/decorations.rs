@@ -169,7 +169,13 @@ pub fn render_decorations(
                     if sx >= surface.width {
                         continue;
                     }
-                    let style = editor.resolve_face_style(face);
+                    let cell_bg = surface.cell(sx, surf_row).map(|c| c.style.bg);
+                    let style = editor.resolve_face_style(face).map(|s| {
+                        crate::render::surface::Style {
+                            bg: cell_bg.unwrap_or(s.bg),
+                            ..s
+                        }
+                    });
                     let max_cols = (surface.width - sx) as usize;
                     let drawn: String = text.chars().take(max_cols).collect();
                     surface.set_text(sx, surf_row, &drawn, style);
