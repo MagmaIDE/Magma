@@ -55,6 +55,8 @@ registered automatically.
 | `grammars/tree-sitter-<lang>.dylib` | Grammar, loaded and ABI-validated at registration |
 | `:toolchain` | Build/test/run/debug actions with project detection |
 | `project-templates/` | New Project wizard entries |
+| `theme/define` calls in `main.janet` | Color themes for the Settings picker (`:core` plugins, one per family — see docs/plugins-templates.md) |
+| `:core` | Load right after discovery instead of waiting for a project or offer |
 | `:capabilities` | What the plugin's handlers may do at invocation time |
 
 A manifest that starts a language server must declare
