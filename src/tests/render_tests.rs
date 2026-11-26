@@ -377,7 +377,8 @@ fn selection_paints_tab_expanded_cell_columns() {
         rows.iter().map(|(_, _, t)| std::sync::Arc::new(
             crate::kernel::render::row_layout::RowLayout::build(t, 0, 4, &ed.font_config.glyph_widths)))
         .collect();
-    apply_highlights(&ed, Some(&view), &mut surface, &rows, &layouts, 0, 1, 0, 0, 2, 0);
+    let max_x = surface.width;
+    apply_highlights(&ed, Some(&view), &mut surface, &rows, &layouts, 0, 1, 0, max_x, 0, 2, 0, true);
 
     // 'x' is painted at cell 4 (tab stop), so the selection must reach
     // cells 0..5 — before the fix the selection style stopped at cell 1
@@ -413,7 +414,8 @@ fn highlight_layer_covers_wide_glyph_trailing_cell() {
         rows.iter().map(|(_, _, t)| std::sync::Arc::new(
             crate::kernel::render::row_layout::RowLayout::build(t, 0, 4, &ed.font_config.glyph_widths)))
         .collect();
-    apply_highlights(&ed, Some(&view), &mut surface, &rows, &layouts, 0, 1, 0, 0, 0, 0);
+    let max_x = surface.width;
+    apply_highlights(&ed, Some(&view), &mut surface, &rows, &layouts, 0, 1, 0, max_x, 0, 0, 0, true);
 
     let default_style = crate::kernel::render::surface::Style::default();
     let lead = surface.cell(0, 0).unwrap();
@@ -501,6 +503,7 @@ fn keyword_highlight_covers_the_last_character() {
     let layout = std::sync::Arc::new(RowLayout::build(line, 0, 4, &Default::default()));
     let rows = vec![(0usize, line.len(), line)];
     let mut surface = Surface::new(40, 2);
+    let max_x = surface.width;
     apply_highlights(
         &ed,
         ed.view_of_buffer(key),
@@ -510,9 +513,11 @@ fn keyword_highlight_covers_the_last_character() {
         0,
         2,
         0,
+        max_x,
         0,
         0,
         0,
+        true,
     );
 
     for x in 4..7u16 {

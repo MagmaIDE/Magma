@@ -19,6 +19,7 @@ use crate::text_engine::BufferView;
 fn paint_cells(
     surface: &mut Surface,
     content_x: u16,
+    max_x: u16,
     surf_row: u16,
     col: usize,
     w: usize,
@@ -26,13 +27,14 @@ fn paint_cells(
     style: Style,
     scroll_left: usize,
 ) {
+    let limit = max_x.min(surface.width);
     for k in 0..w {
         let cell_col = col + k;
         if cell_col < scroll_left {
             continue;
         }
         let sx = content_x + (cell_col - scroll_left) as u16;
-        if sx < surface.width {
+        if sx < limit {
             let ch = if k == 0 { lead } else { ' ' };
             surface.set_cell(sx, surf_row, ch, Some(style));
         }
@@ -64,9 +66,11 @@ pub fn apply_highlights(
     _scroll_top: usize,
     _max_visible: usize,
     content_x: u16,
+    max_x: u16,
     row_offset: u16,
     cursor_offset: usize,
     scroll_left: usize,
+    is_focused: bool,
 ) {
     let layer_order: [&str; 5] = ["base", "syntax", "semantic", "search", "selection"];
     let empty_vec = Vec::new();
@@ -136,6 +140,7 @@ pub fn apply_highlights(
                     paint_cells(
                         surface,
                         content_x,
+                        max_x,
                         surf_row,
                         layout.cols[i] as usize,
                         layout.widths[i] as usize,
@@ -148,9 +153,13 @@ pub fn apply_highlights(
         }
     }
 
-    // Visual-selection highlight — row text already includes its newline,
-    // so the byte cursor advances exactly once per row terminator.
-    let sel = editor.selection_range(cursor_offset);
+    // Visual-selection highlight — scoped to the focused pane so split views
+    // (such as side-by-side diffs) never mirror a selection into the other pane.
+    let sel = if is_focused {
+        editor.selection_range(cursor_offset)
+    } else {
+        None
+    };
     if let Some((sel_start, sel_end)) = sel {
         let sel_fg = editor.theme_color("selection-fg");
         let sel_bg = editor.theme_color("selection-bg");
@@ -173,6 +182,7 @@ pub fn apply_highlights(
                     paint_cells(
                         surface,
                         content_x,
+                        max_x,
                         surf_row,
                         layout.cols[i] as usize,
                         layout.widths[i] as usize,

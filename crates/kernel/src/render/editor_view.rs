@@ -365,9 +365,11 @@ impl View for EditorView {
             scroll_top,
             max_visible,
             content_x,
+            area.x + area.width,
             row_offset,
             cursor_offset,
             scroll_left,
+            is_focused,
         );
 
         // ── Bracket match + indent guides ────────────────────────────────

@@ -148,3 +148,47 @@ fn vc_next_and_prev_hunk_move_cursor_and_survive_viewport_sync() {
     assert_eq!(ed.view_tree.pane(view.left).unwrap().scroll_link, None);
     assert_eq!(ed.view_tree.pane(view.right).unwrap().scroll_link, None);
 }
+
+#[test]
+fn diff_selection_paints_only_in_focused_pane() {
+    use crate::kernel::command::builtin::vc_diff::open_diff;
+    use crate::kernel::render::CursorPaint;
+    use crate::kernel::render::frame::render_frame_with;
+    use crate::kernel::render::surface::Surface;
+    use crate::kernel::state::Editor;
+    use crate::kernel::state::mode::Selection;
+    use crate::kernel::vc::DiffData;
+
+    let mut ed = Editor::new(Box::new(crate::kernel::storage::DiskFileSystem::new()));
+    ed.view_tree.resize(80, 10);
+    open_diff(
+        &mut ed,
+        "sel.txt",
+        DiffData {
+            head: "alpha beta\n".to_string(),
+            work: "alpha gamma\n".to_string(),
+            patch: "@@ -1,1 +1,1 @@\n-alpha beta\n+alpha gamma\n".to_string(),
+        },
+    );
+    let view = ed.vc.diff_view.clone().unwrap();
+    ed.view_tree.focus(view.right);
+    ed.selection = Some(Selection::char(0));
+    ed.view_of_buffer_mut(view.right_buf).unwrap().set_cursor(4);
+    ed.view_of_buffer_mut(view.left_buf).unwrap().set_cursor(4);
+
+    let mut surface = Surface::new(80, 10);
+    render_frame_with(&ed, &mut surface, CursorPaint::Skip);
+
+    let sel_bg = ed.theme_color("selection-bg");
+    let left_pane = ed.view_tree.pane(view.left).unwrap();
+    let right_pane = ed.view_tree.pane(view.right).unwrap();
+    let left_has_sel = (left_pane.x..left_pane.x + left_pane.width)
+        .any(|x| surface.cell(x, 1).is_some_and(|c| c.style.bg == sel_bg));
+    let right_has_sel = (right_pane.x..right_pane.x + right_pane.width)
+        .any(|x| surface.cell(x, 1).is_some_and(|c| c.style.bg == sel_bg));
+    assert!(right_has_sel, "focused right pane must show selection");
+    assert!(
+        !left_has_sel,
+        "unfocused left pane must not mirror the selection"
+    );
+}
