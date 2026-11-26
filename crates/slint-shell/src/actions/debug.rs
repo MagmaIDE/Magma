@@ -27,11 +27,13 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
-        app.on_debug_toggle_expand(move |var_ref| {
+        app.on_debug_toggle_expand(move |slot| {
             let mut s = state.borrow_mut();
+            let Some(var_ref) = s.debug_ref_slots.get(slot.max(0) as usize).copied() else {
+                return;
+            };
             // Collapsing is pure UI state; expanding asks the adapter for
             // the children it has not fetched yet.
-            let var_ref = var_ref as i64;
             if !s.debug_expanded.remove(&var_ref) {
                 s.debug_expanded.insert(var_ref);
                 exec(
