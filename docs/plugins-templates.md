@@ -152,6 +152,14 @@ Variable types: `text`, `project-name` (letters, digits, `-`, `_`),
 `project_name` is always provided to substitution — declaring it only
 controls requiredness in the wizard.
 
+A placeholder may carry a **case transform** — `{{project_name:snake}}` —
+so one project name can feed every context a scaffold needs (`demo-app`
+renders `DemoApp` for a Ruby module, `demo_app` for a Python package,
+`demo-app` for a Cabal file).  The modifiers are `snake`, `kebab`,
+`camel`, `pascal`, `lower`, and `upper`; values tokenize on `-`, `_`,
+whitespace, and lower→upper case boundaries.  Unknown modifiers are
+errors, like unknown variables.
+
 ### Generation
 
 The wizard runs the `new-project` command

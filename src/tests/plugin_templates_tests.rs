@@ -348,6 +348,55 @@ fn generate_validates_inputs_against_declaration() {
     std::fs::remove_dir_all(&src).ok();
 }
 
+// ── Case-transform modifiers ─────────────────────────────────────────────────
+
+#[test]
+fn render_applies_case_modifiers() {
+    let src = scratch("render_mod_src");
+    let t = template_at("test.render", &src);
+    let v = vars(&[("project_name", "demo-app")]);
+
+    let render = |text: &str| templates::generate::render_string(&t, text, &v).unwrap();
+    assert_eq!(render("mod {{project_name:pascal}}"), "mod DemoApp");
+    assert_eq!(render("pkg {{project_name:snake}}"), "pkg demo_app");
+    assert_eq!(render("cabal {{project_name:kebab}}"), "cabal demo-app");
+    assert_eq!(render("var {{project_name:camel}}"), "var demoApp");
+    assert_eq!(render("{{project_name:lower}}"), "demo-app");
+    assert_eq!(render("{{project_name:upper}}"), "DEMO-APP");
+    // A modifier on an undeclared key is still an unknown variable.
+    let err = templates::generate::render_string(&t, "{{nope:snake}}", &v).unwrap_err();
+    assert!(err.contains("unknown variable"), "got: {err}");
+    // An unknown modifier is an error naming the known set.
+    let err = templates::generate::render_string(&t, "{{project_name:pascall}}", &v).unwrap_err();
+    assert!(err.contains("unknown modifier"), "got: {err}");
+    assert!(err.contains("variable project_name"), "got: {err}");
+    std::fs::remove_dir_all(&src).ok();
+}
+
+#[test]
+fn generate_supports_modifiers_in_path_segments() {
+    let src = scratch("gen_mod_src");
+    let out = scratch("gen_mod_out");
+    std::fs::create_dir_all(src.join("src/{{project_name:snake}}")).unwrap();
+    std::fs::write(
+        src.join("src/{{project_name:snake}}/__init__.py"),
+        "from .core import {{project_name:pascal}}",
+    )
+    .unwrap();
+    let t = template_at("test.mod", &src);
+    let cancel = no_cancel();
+
+    let summary =
+        templates::generate::generate(&t, &out.join("demo-app"), "demo-app", &vars(&[]), &cancel)
+            .unwrap();
+    assert_eq!(summary.files, vec!["src/demo_app/__init__.py".to_string()]);
+    let content =
+        std::fs::read_to_string(out.join("demo-app/src/demo_app/__init__.py")).unwrap();
+    assert_eq!(content, "from .core import DemoApp");
+    std::fs::remove_dir_all(&out).ok();
+    std::fs::remove_dir_all(&src).ok();
+}
+
 // ── Toolchains ───────────────────────────────────────────────────────────────
 
 fn toolchain(id: &str, language: &str, markers: &[&str]) -> ToolchainInfo {

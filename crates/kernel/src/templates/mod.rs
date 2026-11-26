@@ -7,7 +7,9 @@
 //! read it without a scripting runtime.  The rendering engine lives in
 //! `generate.rs`.
 
+mod destination;
 pub mod generate;
+mod transform;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
