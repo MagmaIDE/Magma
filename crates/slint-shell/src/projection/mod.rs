@@ -37,7 +37,7 @@ use kernel::state::{Editor, MessageKind};
 
 use kernel::render::tabs;
 
-use crate::{FindRow, OutputLine, ProblemRow, ProgressTask, TreeItem};
+use crate::{FindRow, ProgressTask, TreeItem};
 
 pub fn focused_key(ed: &Editor) -> Option<usize> {
     ed.view_tree
@@ -292,50 +292,8 @@ pub fn find_rows(ed: &Editor) -> Vec<FindRow> {
         .collect()
 }
 
-/// Task output as per-line rows; lines carrying a `file:line:col` location
-/// become clickable jumps into the code.
-pub fn output_lines(ed: &Editor) -> Vec<OutputLine> {
-    let Some((_, text)) = &ed.last_task else {
-        return Vec::new();
-    };
-    text.lines()
-        .map(|line| match kernel::task::diag_parse::find_location_prefix(line) {
-            Some((path, line_no)) => OutputLine {
-                text: line.into(),
-                path: path.into(),
-                line: line_no,
-            },
-            None => OutputLine {
-                text: line.into(),
-                path: "".into(),
-                line: 0,
-            },
-        })
-        .collect()
-}
-
-/// The Output pane's title: the finished task's name.  The text itself is
-/// projected only into `output_lines` (cached by generation) — cloning the
-/// whole log per refresh is what this exists to avoid.
-pub fn output_title(ed: &Editor) -> String {
-    match &ed.last_task {
-        Some((name, _)) => name.clone(),
-        None => String::new(),
-    }
-}
-
-pub fn problem_rows(ed: &Editor) -> Vec<ProblemRow> {
-    ed.quickfix_list
-        .iter()
-        .map(|entry| ProblemRow {
-            severity: entry.severity.as_str().into(),
-            message: entry.message.trim_end().to_string().into(),
-            location: format!("{}:{}:{}", entry.filename, entry.line, entry.col).into(),
-            path: entry.filename.clone().into(),
-            line: entry.line as i32,
-        })
-        .collect()
-}
+pub mod dock;
+pub use dock::{output_lines, output_title, problem_rows};
 
 pub fn running_session(ed: &Editor) -> Option<u64> {
     ed.agent

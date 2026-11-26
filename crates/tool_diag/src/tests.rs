@@ -105,3 +105,18 @@ fn strip_ansi_removes_sequences_and_keeps_plain_text() {
     );
     assert_eq!(strip_ansi("plain --> src/main.rs:1:1"), "plain --> src/main.rs:1:1");
 }
+
+#[test]
+fn bracketed_warning_and_generic_warning_keep_warning_severity() {
+    let text = concat!(
+        "warning[dead_code]: function `foo` is never used\n",
+        " --> src/lib.rs:5:4\n",
+        "src/other.c:12:3: warning: unused parameter\n",
+    );
+    let d = parse_tool_output("cargo check", text, cwd());
+    assert_eq!(d.len(), 2);
+    assert_eq!(d[0].diag.severity, DiagnosticSeverity::Warning);
+    assert_eq!(d[0].diag.message, "function `foo` is never used");
+    assert_eq!(d[1].diag.severity, DiagnosticSeverity::Warning);
+    assert_eq!(d[1].diag.line, 11);
+}

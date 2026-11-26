@@ -118,9 +118,15 @@ pub fn parse_tool_output(_command: &str, text: &str, cwd: &Path) -> Vec<ToolDiag
                 continue;
             }
         }
-        if let Some(msg) = trimmed.strip_prefix("warning: ") {
-            pending = Some((DiagnosticSeverity::Warning, msg.trim().to_string()));
-            continue;
+        if let Some(msg) = trimmed.strip_prefix("warning") {
+            let msg = msg
+                .strip_prefix('[')
+                .and_then(|r| r.find(']').map(|i| &r[i + 1..]))
+                .unwrap_or(msg);
+            if let Some(msg) = msg.strip_prefix(": ") {
+                pending = Some((DiagnosticSeverity::Warning, msg.trim().to_string()));
+                continue;
+            }
         }
         if let Some(span) = trimmed.strip_prefix("--> ") {
             if let Some((severity, message)) = pending.take()
@@ -210,11 +216,19 @@ fn generic_line_finding(line: &str, cwd: &Path) -> Option<ToolDiag> {
     if message.is_empty() {
         return None;
     }
+    let lower = message.to_ascii_lowercase();
+    let severity = if lower.starts_with("warning:") || lower.starts_with("warning[") {
+        DiagnosticSeverity::Warning
+    } else if lower.starts_with("note:") || lower.starts_with("info:") {
+        DiagnosticSeverity::Info
+    } else {
+        DiagnosticSeverity::Error
+    };
     Some(ToolDiag {
         path: resolve(&path, cwd),
         diag: Diagnostic {
             message: message.to_string(),
-            severity: DiagnosticSeverity::Error,
+            severity,
             line: line_no.saturating_sub(1),
             column: col.unwrap_or(1).saturating_sub(1),
             end_line: line_no.saturating_sub(1),

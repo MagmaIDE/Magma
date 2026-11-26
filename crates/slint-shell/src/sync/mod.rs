@@ -227,7 +227,6 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     app.set_pane_message(projection::pane_message(ed).as_str().into());
 
     app.set_bottom_tool(state.bottom);
-    app.set_bottom_problems_count(ed.quickfix_list.len() as i32);
     app.set_bottom_terminal_count(ed.io.terminals.sessions.len() as i32);
     app.set_terminal_text(projection::terminal_text(ed).into());
     let search_gen = ed.search.generation;
@@ -253,6 +252,12 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
         state.problems_cache = Some((qf_epoch, rows.clone()));
         state.m_problems.set(rows, |m| app.set_problems(m));
     }
+    let problems_count = state
+        .problems_cache
+        .as_ref()
+        .map(|(_, rows)| rows.len())
+        .unwrap_or(0);
+    app.set_bottom_problems_count(problems_count as i32);
     app.set_dock_height(state.bottom_height);
     app.set_output_follow(state.output_follow);
     state.m_git_history.set(state.git_history.clone(), |m| {

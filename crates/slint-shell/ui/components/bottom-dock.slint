@@ -25,10 +25,13 @@ export struct GitHistoryRow {
     message: string,
 }
 
-// One rendered line of task output; `path`/`line` are set when the line
-// carries a `file:line:col` location, making it a clickable jump.
+// One formatted row of task output; `path`/`line` are set when the row
+// carries a source location, making it a clickable jump into the editor.
 export struct OutputLine {
+    kind: string,       // command | section | error | warning | note | success | test-pass | test-fail | code | plain
+    badge: string,      // ERR | WARN | PASS | FAIL | DONE | STEP | NOTE | HELP | CMD | LOC
     text: string,
+    detail: string,     // short location chip ("src/main.rs:12")
     path: string,
     line: int,
 }
@@ -425,9 +428,11 @@ export component ProblemsView inherits Rectangle {
                 width: 14px;
                 text: row.severity == "warning" ? "▲"
                     : row.severity == "info" ? "ⓘ"
+                    : row.severity == "hint" ? "•"
                     : "✕";
                 color: row.severity == "warning" ? Theme.warning
                     : row.severity == "info" ? Theme.accent
+                    : row.severity == "hint" ? Theme.text-muted
                     : Theme.danger;
                 font-size: 11px;
                 vertical-alignment: center;
@@ -463,6 +468,33 @@ export component ProblemsView inherits Rectangle {
     }
 }
 
+component OutputFilterPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <color> tint: Theme.accent;
+    callback clicked();
+
+    height: 18px;
+    width: pill-text.preferred-width + 12px;
+    border-radius: Theme.radius-pill;
+    background: active ? tint.transparentize(0.78)
+        : (touch.has-hover ? Theme.fill-muted : transparent);
+
+    pill-text := Text {
+        text: root.label;
+        color: active ? tint : Theme.text-muted;
+        font-size: 10px;
+        font-weight: active ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 export component OutputView inherits Rectangle {
     in property <string> title;
     in property <[OutputLine]> lines;
@@ -473,6 +505,7 @@ export component OutputView inherits Rectangle {
 
     background: Theme.surface;
     property <length> header-h: title == "" ? 0px : 28px;
+    property <string> filter: "all";
 
     if title == "" && lines.length == 0 : EmptyState {
         glyph: "\u{F0279}";
@@ -480,7 +513,7 @@ export component OutputView inherits Rectangle {
         detail: "Run, build, or test to fill this panel.";
     }
 
-    // ── Task header: name, clear, follow ─────────────────────────────────
+    // ── Task header: name, filter pills, follow, clear ───────────────────
     if title != "" : Rectangle {
         y: 0;
         height: 28px;
@@ -495,7 +528,7 @@ export component OutputView inherits Rectangle {
         HorizontalLayout {
             padding-left: 10px;
             padding-right: 6px;
-            spacing: 6px;
+            spacing: 4px;
             alignment: start;
 
             Text {
@@ -506,6 +539,28 @@ export component OutputView inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
                 horizontal-stretch: 1;
+            }
+
+            OutputFilterPill {
+                y: (parent.height - self.height) / 2;
+                label: "All";
+                active: root.filter == "all";
+                tint: Theme.accent;
+                clicked => { root.filter = "all"; }
+            }
+            OutputFilterPill {
+                y: (parent.height - self.height) / 2;
+                label: "Errors";
+                active: root.filter == "errors";
+                tint: Theme.danger;
+                clicked => { root.filter = "errors"; }
+            }
+            OutputFilterPill {
+                y: (parent.height - self.height) / 2;
+                label: "Warnings";
+                active: root.filter == "warnings";
+                tint: Theme.warning;
+                clicked => { root.filter = "warnings"; }
             }
 
             ToolbarIcon {
@@ -523,36 +578,195 @@ export component OutputView inherits Rectangle {
         }
     }
 
-    ListView {
+    // ── IntelliJ-style split: Build Steps (left) | Warnings, Errors & Log (right) ──
+    if title != "" || lines.length > 0 : Rectangle {
         y: root.header-h;
         height: root.height - root.header-h;
         width: 100%;
 
-        changed content-height => {
-            if root.follow && self.content-height > self.height {
-                self.content-y = self.content-height - self.height;
+        property <length> steps-w: Math.min(240px, root.width * 0.32);
+
+        // Left pane: Build Steps (CMD, Compiling, Checking, Finished)
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: steps-w;
+            height: parent.height;
+            background: Theme.chrome;
+
+            Rectangle {
+                y: 0;
+                height: 22px;
+                background: Theme.surface-panel;
+
+                Text {
+                    x: 10px;
+                    text: "BUILD STEPS";
+                    color: Theme.text-faint;
+                    font-size: 9px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: Theme.border;
+                }
+            }
+
+            ListView {
+                y: 22px;
+                height: parent.height - 22px;
+                width: parent.width;
+
+                for line in root.lines : Rectangle {
+                    property <bool> is-step: line.kind == "command" || line.kind == "section" || line.kind == "success";
+                    height: is-step ? 22px : 0px;
+                    clip: true;
+
+                    if is-step : Text {
+                        x: 8px;
+                        width: 14px;
+                        text: line.kind == "success" ? "✓"
+                            : line.kind == "command" ? "$"
+                            : "▸";
+                        color: line.kind == "success" ? Theme.success
+                            : line.kind == "command" ? Theme.text-faint
+                            : Theme.accent;
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    if is-step : Text {
+                        x: 26px;
+                        width: parent.width - 34px;
+                        text: line.text;
+                        color: line.kind == "success" ? Theme.success
+                            : line.kind == "command" ? Theme.text-muted
+                            : Theme.text-secondary;
+                        font-size: 10.5px;
+                        font-family: line.kind == "command" ? Theme.font-mono : "";
+                        wrap: no-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle {
+                x: parent.width - 1px;
+                y: 0;
+                width: 1px;
+                height: parent.height;
+                background: Theme.border;
             }
         }
 
-        for line in root.lines : Rectangle {
-            height: 16px;
-            background: line.path != "" && row-touch.has-hover ? Theme.fill-muted : transparent;
+        // Right pane: Warnings, Errors, Tests & clickable details
+        ListView {
+            x: steps-w;
+            y: 0;
+            width: parent.width - steps-w;
+            height: parent.height;
 
-            Text {
-                x: 8px;
-                width: parent.width - 16px;
-                text: line.text;
-                color: Theme.text-secondary;
-                font-size: 11px;
-                font-family: Theme.font-mono;
-                wrap: no-wrap;
-                vertical-alignment: center;
+            changed content-height => {
+                if root.follow && self.content-height > self.height {
+                    self.content-y = self.content-height - self.height;
+                }
             }
 
-            row-touch := TouchArea {
-                enabled: line.path != "";
-                mouse-cursor: line.path != "" ? pointer : default;
-                clicked => { root.open(line.path, line.line); }
+            for line in root.lines : Rectangle {
+                property <bool> is-step: line.kind == "command" || line.kind == "section" || line.kind == "success";
+                property <bool> visible-row: !is-step && (root.filter == "all"
+                    || (root.filter == "errors" && (line.kind == "error" || line.kind == "test-fail"))
+                    || (root.filter == "warnings" && line.kind == "warning"));
+                property <bool> has-link: line.path != "";
+                property <color> kind-color: line.kind == "error" || line.kind == "test-fail" ? Theme.danger
+                    : line.kind == "warning" ? Theme.warning
+                    : line.kind == "test-pass" ? Theme.success
+                    : Theme.text-muted;
+
+                height: visible-row ? (line.kind == "code" ? 18px : 24px) : 0px;
+                clip: true;
+                background: has-link && row-touch.has-hover ? Theme.fill-muted
+                    : line.kind == "error" || line.kind == "test-fail" ? Theme.danger.transparentize(0.92)
+                    : line.kind == "warning" ? Theme.warning.transparentize(0.92)
+                    : line.kind == "code" ? Theme.chrome.transparentize(0.45)
+                    : transparent;
+
+                if visible-row && line.badge != "" : Rectangle {
+                    x: 0;
+                    y: 2px;
+                    width: 2px;
+                    height: parent.height - 4px;
+                    background: kind-color;
+                }
+
+                if visible-row && line.badge != "" : Rectangle {
+                    x: 8px;
+                    y: (parent.height - 15px) / 2;
+                    width: 40px;
+                    height: 15px;
+                    border-radius: 3px;
+                    background: kind-color.transparentize(0.82);
+
+                    Text {
+                        text: line.badge;
+                        color: kind-color;
+                        font-size: 9px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if visible-row : Text {
+                    x: line.badge != "" ? 56px : (line.kind == "code" ? 24px : 10px);
+                    width: Math.max(
+                        60px,
+                        parent.width
+                            - (line.badge != "" ? 64px : (line.kind == "code" ? 32px : 18px))
+                            - (line.detail != "" ? Math.min(260px, loc-chip.preferred-width + 16px) : 0px)
+                    );
+                    text: line.text;
+                    color: line.kind == "error" || line.kind == "warning" || line.kind == "test-fail" ? Theme.text-primary
+                        : line.kind == "note" ? Theme.text-muted
+                        : Theme.text-secondary;
+                    font-size: line.kind == "code" ? 10.5px : Theme.font-small;
+                    font-family: line.kind == "code" ? Theme.font-mono : "";
+                    wrap: no-wrap;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+
+                loc-chip := Rectangle {
+                    visible: visible-row && line.detail != "";
+                    x: parent.width - self.width - 10px;
+                    y: (parent.height - 16px) / 2;
+                    width: Math.min(240px, loc-text.preferred-width + 12px);
+                    height: 16px;
+                    border-radius: Theme.radius-pill;
+                    background: row-touch.has-hover ? Theme.accent.transparentize(0.75) : Theme.fill-muted;
+
+                    loc-text := Text {
+                        x: 6px;
+                        width: parent.width - 12px;
+                        text: line.detail;
+                        color: Theme.accent;
+                        font-family: Theme.font-mono;
+                        font-size: 10px;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                }
+
+                row-touch := TouchArea {
+                    enabled: visible-row && has-link;
+                    mouse-cursor: has-link ? pointer : default;
+                    clicked => { root.open(line.path, line.line); }
+                }
             }
         }
     }
