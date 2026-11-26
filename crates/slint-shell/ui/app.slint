@@ -31,7 +31,7 @@ import { SettingsView, SettingsRow, PluginRow } from "views/settings-view.slint"
 import { PickerView, PickerRow } from "views/picker-view.slint";
 import { QuitView } from "views/quit-view.slint";
 import { OfferView } from "views/offer-view.slint";
-import { NewProjectView, TemplateItem, TemplateVar } from "views/new-project-view.slint";
+import { LanguageItem, NewProjectView, TemplateItem, TemplateVar } from "views/new-project-view.slint";
 import { HoverCard, CompletionPopup, QuickfixMenu, CompletionEntry, HoverLine } from "views/overlays.slint";
 import { WindowControls, WindowResizeEdges } from "components/window-chrome.slint";
 import { ComboBox, SpinBox } from "std-widgets.slint";
@@ -284,8 +284,7 @@ export component AppWindow inherits Window {
     in property <bool> new-project-solo: false;
     in property <[TemplateItem]> new-project-templates;
     in property <TemplateItem> new-project-detail;
-    in property <[string]> new-project-languages;
-    in property <string> new-project-language: "";
+    in property <[LanguageItem]> new-project-languages;
     in property <[TemplateVar]> new-project-vars;
     in-out property <string> new-project-search: "";
     in-out property <string> new-project-name: "";
@@ -1056,7 +1055,6 @@ export component AppWindow inherits Window {
         templates: root.new-project-templates;
         detail: root.new-project-detail;
         languages: root.new-project-languages;
-        language: root.new-project-language;
         vars: root.new-project-vars;
         search <=> root.new-project-search;
         project-name <=> root.new-project-name;

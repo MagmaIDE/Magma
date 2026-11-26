@@ -13,7 +13,7 @@ use kernel::workspace::WorkspaceRuntime;
 
 use crate::actions::picker;
 use crate::sync;
-use crate::{CompletionEntry, DbCell, DbGridColumn, DbTreeRow, FindRow, GitHistoryRow, HoverLine, MenuItem, OutputLine, ProblemRow, ProgressTask, TabItem, TemplateItem, TemplateVar, TreeItem, WelcomeWindow};
+use crate::{CompletionEntry, DbCell, DbGridColumn, DbTreeRow, FindRow, GitHistoryRow, HoverLine, LanguageItem, MenuItem, OutputLine, ProblemRow, ProgressTask, TabItem, TemplateItem, TreeItem, WelcomeWindow};
 use crate::context;
 
 use crate::new_project;
@@ -200,8 +200,7 @@ pub(crate) struct AppState {
     pub(crate) m_git_history: sync::ModelGate<GitHistoryRow>,
     pub(crate) m_menu: sync::ModelGate<MenuItem>,
     pub(crate) m_new_project_templates: sync::ModelGate<TemplateItem>,
-    pub(crate) m_new_project_vars: sync::ModelGate<TemplateVar>,
-    pub(crate) m_new_project_languages: sync::ModelGate<slint::SharedString>,
+    pub(crate) m_new_project_languages: sync::ModelGate<LanguageItem>,
     pub(crate) m_hover_lines: sync::ModelGate<HoverLine>,
     pub(crate) m_completion_entries: sync::ModelGate<CompletionEntry>,
     pub(crate) m_quickfix_items: sync::ModelGate<slint::SharedString>,

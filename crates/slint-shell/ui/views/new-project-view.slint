@@ -4,6 +4,14 @@ import { Field, Picker, Check, SectionLabel } from "../components/controls.slint
 import { Button, ToolbarIcon } from "../components/button.slint";
 import { EmptyState } from "../components/tool-window.slint";
 
+// One language filter entry in the left rail.
+export struct LanguageItem {
+    id: string,
+    label: string,
+    count: int,
+    selected: bool,
+}
+
 // One template in the browser list; the selected one is also pushed as
 // `detail` for the right-hand pane.
 export struct TemplateItem {
@@ -32,20 +40,35 @@ export struct TemplateVar {
     required: bool,
 }
 
+component MetaBadge inherits Rectangle {
+    in property <string> label;
+    height: 20px;
+    width: txt.preferred-width + 14px;
+    border-radius: 10px;
+    background: Theme.fill;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    txt := Text {
+        text: root.label;
+        color: Theme.text-muted;
+        font-size: 10px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
 export component NewProjectView inherits Rectangle {
     // Solo: no project is open, so the wizard is the window's whole content
     // instead of a card floating over the editor chrome.
     in property <bool> solo: false;
     in property <[TemplateItem]> templates;
     in property <TemplateItem> detail;
-    // Language sections: display names ("Rust"); `language` is the selected
-    // one.  Search spans every language while it is non-empty.
-    in property <[string]> languages;
-    in property <string> language: "";
+    in property <[LanguageItem]> languages;
+    in property <[TemplateVar]> vars;
     in-out property <string> search: "";
     in-out property <string> project-name: "";
     in-out property <string> dest-dir: "";
-    in property <[TemplateVar]> vars;
     in property <string> note: "";
     in property <string> create-reason: "";
     in property <bool> name-invalid: false;
@@ -65,18 +88,22 @@ export component NewProjectView inherits Rectangle {
     callback dest-changed();
 
     property <string> create-hint: root.project-name == "" || root.dest-dir == "" ? "" : root.dest-dir + "/" + root.project-name;
-    property <length> card-w: 880px;
-    property <length> card-h: 600px;
 
     // Codepoints mirror the Nerd Font pack in builtins/icons.janet.
-    // Matched lowercased so raw ids and display names both resolve.
     function lang-glyph(name: string) -> string {
+        if name == "" || name.to-lowercase() == "all" { return "\u{f009}"; }
         if name.to-lowercase() == "rust" { return "\u{e7a8}"; }
         if name.to-lowercase() == "python" { return "\u{e606}"; }
         if name.to-lowercase() == "go" { return "\u{e627}"; }
-        if name.to-lowercase() == "c" || name.to-lowercase() == "cpp" { return "\u{e649}"; }
+        if name.to-lowercase() == "c" { return "\u{e61e}"; }
+        if name.to-lowercase() == "cpp" || name.to-lowercase() == "c++" { return "\u{e61d}"; }
         if name.to-lowercase() == "javascript" || name.to-lowercase() == "js" { return "\u{e60c}"; }
         if name.to-lowercase() == "typescript" || name.to-lowercase() == "ts" { return "\u{e628}"; }
+        if name.to-lowercase() == "zig" { return "\u{e6a9}"; }
+        if name.to-lowercase() == "java" { return "\u{e738}"; }
+        if name.to-lowercase() == "kotlin" { return "\u{e634}"; }
+        if name.to-lowercase() == "swift" { return "\u{e755}"; }
+        if name.to-lowercase() == "dart" { return "\u{e798}"; }
         if name.to-lowercase() == "janet" { return "\u{f121}"; }
         return "\u{f15c}";
     }
@@ -99,17 +126,18 @@ export component NewProjectView inherits Rectangle {
     }
 
     Rectangle {
+        width: root.solo ? parent.width : min(960px, max(640px, parent.width - 48px));
+        height: root.solo ? parent.height : min(640px, max(440px, parent.height - 48px));
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        width: root.solo ? parent.width : card-w;
-        height: root.solo ? parent.height : card-h;
-        background: root.solo ? Theme.surface : Theme.surface-panel;
+        background: Theme.surface-panel;
         border-radius: root.solo ? 0px : 8px;
         border-width: root.solo ? 0px : 1px;
         border-color: Theme.border;
         drop-shadow-blur: root.solo ? 0px : 24px;
         drop-shadow-color: #00000077;
         drop-shadow-offset-y: root.solo ? 0px : 6px;
+        clip: true;
 
         TouchArea { }
 
@@ -120,7 +148,7 @@ export component NewProjectView inherits Rectangle {
                 if event.text == Key.Escape && !root.generating {
                     root.close();
                     accept
-                } else if event.text == Key.Return && root.can-create {
+                } else if event.text == Key.Return && root.can-create && !root.generating {
                     root.create();
                     accept
                 } else if event.text == Key.UpArrow {
@@ -135,60 +163,187 @@ export component NewProjectView inherits Rectangle {
             }
         }
 
-
         VerticalLayout {
-            header := Rectangle {
-                height: Theme.menu-height;
+            width: 100%;
+            height: 100%;
+            spacing: 0px;
+
+            // ── Header ───────────────────────────────────────────────────
+            Rectangle {
+                height: 40px;
                 background: Theme.chrome;
 
                 WindowMoveArea {
+                    width: 100%;
+                    height: 100%;
                     enabled: root.solo;
 
                     HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 6px;
-                        spacing: 8px;
-                        alignment: start;
+                        padding-left: 14px;
+                        padding-right: 10px;
+                        spacing: 10px;
 
-                        Text {
-                            text: "\u{f135}";
-                            color: Theme.accent;
-                            font-family: "Symbols Nerd Font";
-                            font-size: 13px;
-                            vertical-alignment: center;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 22px;
+                                height: 22px;
+                                border-radius: 5px;
+                                background: Theme.accent.with-alpha(0.18);
+                                Text {
+                                    text: "\u{f135}";
+                                    color: Theme.accent;
+                                    font-family: "Symbols Nerd Font";
+                                    font-size: 12px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
                         }
+
                         Text {
                             text: "New Project";
                             color: Theme.text-primary;
-                            font-size: 12px;
+                            font-size: 13px;
                             font-weight: 700;
                             vertical-alignment: center;
                         }
+
                         Rectangle { horizontal-stretch: 1; }
-                        ToolbarIcon {
-                            glyph: "✕";
-                            enabled: !root.generating;
-                            clicked => { root.close(); }
+
+                        VerticalLayout {
+                            alignment: center;
+                            ToolbarIcon {
+                                glyph: "✕";
+                                enabled: !root.generating;
+                                clicked => { root.close(); }
+                            }
                         }
                     }
                 }
 
                 Rectangle {
                     y: parent.height - 1px;
+                    width: 100%;
                     height: 1px;
                     background: Theme.border;
                 }
             }
 
+            // ── Body: Languages | Templates | Configuration ──────────────
             HorizontalLayout {
+                vertical-stretch: 1;
                 spacing: 0px;
 
-                // ── Browser: search, language chips, template cards ──────
+                // ── Pane 1: Language Rail ────────────────────────────────
                 Rectangle {
-                    width: 290px;
+                    width: 176px;
+                    background: Theme.chrome;
+
+                    VerticalLayout {
+                        width: 100%;
+                        height: 100%;
+                        padding: 10px;
+                        spacing: 8px;
+
+                        SectionLabel {
+                            text: root.search != "" ? "LANGUAGES  ·  ALL" : "LANGUAGES";
+                        }
+
+                        lang-scroll := ScrollView {
+                            vertical-stretch: 1;
+                            content-width: self.visible-width;
+
+                            VerticalLayout {
+                                width: lang-scroll.visible-width;
+                                spacing: 2px;
+                                alignment: start;
+
+                                for lang[idx] in root.languages : Rectangle {
+                                    property <bool> active: lang.selected && root.search == "";
+                                    height: 30px;
+                                    border-radius: 5px;
+                                    background: active
+                                        ? Theme.selection
+                                        : (lang-touch.has-hover ? Theme.fill-muted : transparent);
+
+                                    if active : Rectangle {
+                                        x: 0px;
+                                        y: (parent.height - 16px) / 2;
+                                        width: 3px;
+                                        height: 16px;
+                                        border-radius: 2px;
+                                        background: Theme.accent;
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 8px;
+                                        spacing: 8px;
+
+                                        Text {
+                                            width: 16px;
+                                            text: root.lang-glyph(lang.id);
+                                            color: active ? Theme.accent : Theme.text-muted;
+                                            font-family: "Symbols Nerd Font";
+                                            font-size: 13px;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: lang.label;
+                                            color: active ? Theme.text-primary : Theme.text-secondary;
+                                            font-size: Theme.font-ui;
+                                            font-weight: active ? 600 : 400;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Rectangle {
+                                                width: count-txt.preferred-width + 10px;
+                                                height: 18px;
+                                                border-radius: 9px;
+                                                background: active ? Theme.accent.with-alpha(0.2) : Theme.fill;
+                                                count-txt := Text {
+                                                    text: lang.count;
+                                                    color: active ? Theme.accent : Theme.text-faint;
+                                                    font-size: 10px;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    lang-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.language-select(idx); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: parent.width - 1px;
+                        width: 1px;
+                        height: 100%;
+                        background: Theme.border;
+                    }
+                }
+
+                // ── Pane 2: Template Browser ─────────────────────────────
+                Rectangle {
+                    width: 264px;
                     background: Theme.surface;
 
                     VerticalLayout {
+                        width: 100%;
+                        height: 100%;
                         padding: 12px;
                         spacing: 10px;
 
@@ -198,54 +353,9 @@ export component NewProjectView inherits Rectangle {
                             edited => { root.search-changed(); }
                         }
 
-                        if root.languages.length > 0 : VerticalLayout {
-                            spacing: 5px;
-                            SectionLabel { text: root.search != "" ? "LANGUAGE  ·  SEARCHING ALL" : "LANGUAGE"; }
-
-                            Rectangle {
-                                height: 30px;
-                                ScrollView {
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        alignment: start;
-                                        for lang[idx] in root.languages : Rectangle {
-                                            height: 26px;
-                                            width: chip-row.preferred-width;
-                                            border-radius: 13px;
-                                            border-width: 1px;
-                                            border-color: lang == root.language && root.search == "" ? Theme.accent : Theme.border;
-                                            background: lang == root.language && root.search == ""
-                                                ? Theme.selection
-                                                : (lang-touch.has-hover ? Theme.fill : transparent);
-                                            chip-row := HorizontalLayout {
-                                                padding-left: 10px;
-                                                padding-right: 10px;
-                                                spacing: 5px;
-                                                Text {
-                                                    text: root.lang-glyph(lang);
-                                                    color: lang == root.language ? Theme.accent : Theme.text-faint;
-                                                    font-family: "Symbols Nerd Font";
-                                                    font-size: 12px;
-                                                    vertical-alignment: center;
-                                                }
-                                                Text {
-                                                    text: lang;
-                                                    color: lang == root.language ? Theme.text-primary : Theme.text-secondary;
-                                                    font-size: Theme.font-small;
-                                                    vertical-alignment: center;
-                                                }
-                                            }
-                                            lang-touch := TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => { root.language-select(idx); }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                        SectionLabel {
+                            text: (root.search != "" ? "MATCHES  ·  " : "TEMPLATES  ·  ") + root.templates.length;
                         }
-
-                        SectionLabel { text: "TEMPLATES  ·  " + root.templates.length; }
 
                         Rectangle {
                             vertical-stretch: 1;
@@ -255,60 +365,72 @@ export component NewProjectView inherits Rectangle {
                                 height: 100%;
                                 glyph: "\u{f002}";
                                 title: "No templates match";
-                                detail: "Try a different search or language.";
+                                detail: "Try another search or language.";
                             }
 
-                            ScrollView {
+                            if root.templates.length > 0 : tpl-scroll := ScrollView {
+                                width: 100%;
+                                height: 100%;
+                                content-width: self.visible-width;
+
                                 VerticalLayout {
+                                    width: tpl-scroll.visible-width;
                                     spacing: 4px;
+                                    alignment: start;
+
                                     for t[idx] in root.templates : Rectangle {
-                                        height: 52px;
+                                        height: 54px;
                                         border-radius: 6px;
                                         border-width: 1px;
                                         border-color: t.selected ? Theme.accent : transparent;
                                         background: t.selected
                                             ? Theme.selection
-                                            : (row-touch.has-hover ? Theme.fill : transparent);
+                                            : (row-touch.has-hover ? Theme.fill-muted : transparent);
 
                                         HorizontalLayout {
-                                            padding-left: 8px;
-                                            padding-right: 8px;
+                                            padding-left: 10px;
+                                            padding-right: 10px;
                                             spacing: 10px;
 
-                                            Rectangle {
-                                                y: (parent.height - self.height) / 2;
-                                                width: 32px;
-                                                height: 32px;
-                                                border-radius: 6px;
-                                                background: t.selected ? Theme.accent.with-alpha(0.18) : Theme.fill;
-                                                Text {
-                                                    text: root.lang-glyph(t.language);
-                                                    color: t.selected ? Theme.accent : Theme.text-muted;
-                                                    font-family: "Symbols Nerd Font";
-                                                    font-size: 16px;
-                                                    horizontal-alignment: center;
-                                                    vertical-alignment: center;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Rectangle {
+                                                    width: 32px;
+                                                    height: 32px;
+                                                    border-radius: 6px;
+                                                    background: t.selected ? Theme.accent.with-alpha(0.18) : Theme.fill;
+                                                    Text {
+                                                        text: root.lang-glyph(t.language);
+                                                        color: t.selected ? Theme.accent : Theme.text-muted;
+                                                        font-family: "Symbols Nerd Font";
+                                                        font-size: 16px;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
                                                 }
                                             }
+
                                             VerticalLayout {
                                                 horizontal-stretch: 1;
                                                 alignment: center;
                                                 spacing: 2px;
+
                                                 Text {
                                                     text: t.name;
                                                     color: Theme.text-primary;
                                                     font-size: Theme.font-ui;
-                                                    font-weight: t.selected ? 700 : 400;
+                                                    font-weight: t.selected ? 700 : 500;
                                                     overflow: elide;
                                                 }
                                                 Text {
-                                                    text: t.category;
+                                                    text: t.language == "" ? t.category : t.language + "  ·  " + t.category;
                                                     color: Theme.text-faint;
                                                     font-size: 10px;
                                                     overflow: elide;
                                                 }
                                             }
                                         }
+
                                         row-touch := TouchArea {
                                             mouse-cursor: pointer;
                                             clicked => { root.select(idx); }
@@ -322,44 +444,65 @@ export component NewProjectView inherits Rectangle {
                     Rectangle {
                         x: parent.width - 1px;
                         width: 1px;
+                        height: 100%;
                         background: Theme.border;
                     }
                 }
 
-                // ── Detail + form ────────────────────────────────────────
-                VerticalLayout {
+                // ── Pane 3: Detail + Configuration Form ──────────────────
+                Rectangle {
                     horizontal-stretch: 1;
-                    padding: 20px;
-                    spacing: 10px;
+                    background: Theme.surface-panel;
 
-                    if root.detail.id != "" : ScrollView {
-                        vertical-stretch: 1;
+                    if root.detail.id == "" : EmptyState {
+                        width: 100%;
+                        height: 100%;
+                        glyph: "\u{f15c}";
+                        title: "Select a template";
+                        detail: "Choose a language and template on the left to configure your project.";
+                    }
+
+                    if root.detail.id != "" : detail-scroll := ScrollView {
+                        width: 100%;
+                        height: 100%;
+                        content-width: self.visible-width;
 
                         VerticalLayout {
-                            spacing: 14px;
+                            width: detail-scroll.visible-width;
+                            padding: 20px;
+                            spacing: 16px;
                             alignment: start;
-                            padding-right: 12px;
 
+                            // Template Hero
                             HorizontalLayout {
-                                spacing: 12px;
-                                Rectangle {
-                                    width: 44px;
-                                    height: 44px;
-                                    border-radius: 10px;
-                                    background: Theme.accent.with-alpha(0.18);
-                                    Text {
-                                        text: root.lang-glyph(root.detail.language);
-                                        color: Theme.accent;
-                                        font-family: "Symbols Nerd Font";
-                                        font-size: 22px;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
+                                spacing: 14px;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 46px;
+                                        height: 46px;
+                                        border-radius: 10px;
+                                        background: Theme.accent.with-alpha(0.16);
+                                        border-width: 1px;
+                                        border-color: Theme.accent.with-alpha(0.35);
+
+                                        Text {
+                                            text: root.lang-glyph(root.detail.language);
+                                            color: Theme.accent;
+                                            font-family: "Symbols Nerd Font";
+                                            font-size: 22px;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
                                     }
                                 }
+
                                 VerticalLayout {
                                     horizontal-stretch: 1;
                                     alignment: center;
-                                    spacing: 3px;
+                                    spacing: 6px;
+
                                     Text {
                                         text: root.detail.name;
                                         color: Theme.text-primary;
@@ -367,34 +510,40 @@ export component NewProjectView inherits Rectangle {
                                         font-weight: 700;
                                         overflow: elide;
                                     }
-                                    Text {
-                                        text: root.detail.plugin + "  ·  " + root.detail.file-count + " files"
-                                            + (root.detail.toolchain == "" ? "" : "  ·  " + root.detail.toolchain);
-                                        color: Theme.text-faint;
-                                        font-size: Theme.font-small;
-                                        overflow: elide;
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        alignment: start;
+
+                                        if root.detail.category != "" : MetaBadge { label: root.detail.category; }
+                                        MetaBadge { label: root.detail.file-count + (root.detail.file-count == 1 ? " file" : " files"); }
+                                        if root.detail.toolchain != "" : MetaBadge { label: root.detail.toolchain; }
                                     }
                                 }
                             }
-                            Text {
+
+                            if root.detail.description != "" : Text {
                                 text: root.detail.description;
                                 color: Theme.text-secondary;
                                 font-size: Theme.font-ui;
                                 wrap: word-wrap;
                             }
+
                             if root.detail.toolchain-status != "" : Rectangle {
-                                border-radius: Theme.radius;
+                                border-radius: 5px;
                                 background: Theme.warning.with-alpha(0.12);
                                 border-width: 1px;
-                                border-color: Theme.warning.with-alpha(0.5);
+                                border-color: Theme.warning.with-alpha(0.45);
+
                                 HorizontalLayout {
-                                    padding: 8px;
+                                    padding: 10px;
                                     spacing: 8px;
+
                                     Text {
                                         text: "\u{f071}";
                                         color: Theme.warning;
                                         font-family: "Symbols Nerd Font";
-                                        font-size: Theme.font-small;
+                                        font-size: Theme.font-ui;
                                         vertical-alignment: top;
                                     }
                                     Text {
@@ -407,111 +556,173 @@ export component NewProjectView inherits Rectangle {
                                 }
                             }
 
-                            SectionLabel { text: "PROJECT"; }
-                            VerticalLayout {
-                                spacing: 4px;
-                                Text {
-                                    text: "Name";
-                                    color: Theme.text-secondary;
-                                    font-size: Theme.font-small;
-                                }
-                                Field {
-                                    placeholder: "my-project";
-                                    text <=> root.project-name;
-                                    invalid: root.name-invalid;
-                                    enabled: !root.generating;
-                                    edited => { root.name-changed(); }
-                                }
+                            Rectangle {
+                                height: 1px;
+                                background: Theme.border;
                             }
+
+                            // Project basics
                             VerticalLayout {
-                                spacing: 4px;
-                                Text {
-                                    text: "Location";
-                                    color: Theme.text-secondary;
-                                    font-size: Theme.font-small;
-                                }
-                                HorizontalLayout {
-                                    spacing: 8px;
+                                spacing: 12px;
+
+                                SectionLabel { text: "PROJECT"; }
+
+                                VerticalLayout {
+                                    spacing: 5px;
+
+                                    Text {
+                                        text: "Project Name";
+                                        color: Theme.text-secondary;
+                                        font-size: Theme.font-small;
+                                        font-weight: 500;
+                                    }
                                     Field {
-                                        horizontal-stretch: 1;
-                                        placeholder: "/path/to/parent/folder";
-                                        text <=> root.dest-dir;
-                                        invalid: root.dest-invalid;
+                                        placeholder: "my-project";
+                                        text <=> root.project-name;
+                                        invalid: root.name-invalid;
                                         enabled: !root.generating;
-                                        edited => { root.dest-changed(); }
+                                        edited => { root.name-changed(); }
+                                        accepted => {
+                                            if root.can-create && !root.generating {
+                                                root.create();
+                                            }
+                                        }
                                     }
-                                    Button {
-                                        label: "Browse…";
-                                        enabled: !root.generating;
-                                        clicked => { root.browse(); }
+                                    if root.name-invalid : Text {
+                                        text: "Use letters, digits, '-' or '_'";
+                                        color: Theme.danger;
+                                        font-size: 10px;
                                     }
                                 }
-                                if root.create-hint != "" : Text {
-                                    text: "Will be created at " + root.create-hint;
-                                    color: Theme.text-faint;
-                                    font-size: Theme.font-small;
-                                    overflow: elide;
+
+                                VerticalLayout {
+                                    spacing: 5px;
+
+                                    Text {
+                                        text: "Location";
+                                        color: Theme.text-secondary;
+                                        font-size: Theme.font-small;
+                                        font-weight: 500;
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+
+                                        Field {
+                                            horizontal-stretch: 1;
+                                            placeholder: "/path/to/parent/folder";
+                                            text <=> root.dest-dir;
+                                            invalid: root.dest-invalid;
+                                            enabled: !root.generating;
+                                            edited => { root.dest-changed(); }
+                                            accepted => {
+                                                if root.can-create && !root.generating {
+                                                    root.create();
+                                                }
+                                            }
+                                        }
+                                        Button {
+                                            label: "Browse…";
+                                            enabled: !root.generating;
+                                            clicked => { root.browse(); }
+                                        }
+                                    }
+                                    if root.dest-invalid : Text {
+                                        text: "Destination must be an absolute path";
+                                        color: Theme.danger;
+                                        font-size: 10px;
+                                    }
+                                    if !root.dest-invalid && root.create-hint != "" : Text {
+                                        text: "→ " + root.create-hint;
+                                        color: Theme.text-faint;
+                                        font-family: Theme.font-mono;
+                                        font-size: 10px;
+                                        overflow: elide;
+                                    }
                                 }
                             }
 
-                            if root.vars.length > 0 : SectionLabel { text: "OPTIONS"; }
-                            for v in root.vars : VerticalLayout {
-                                spacing: 4px;
-                                if v.kind != "boolean" : Text {
-                                    text: v.label + (v.required ? " *" : "");
-                                    color: Theme.text-secondary;
-                                    font-size: Theme.font-small;
-                                }
-                                if v.kind == "choice" : Picker {
-                                    choices: v.choices;
-                                    current-value: v.value;
-                                    changed(value) => { root.var-changed(v.key, value); }
-                                }
-                                if v.kind == "boolean" : Check {
-                                    label: v.label;
-                                    description: v.description;
-                                    checked: v.value == "true";
-                                    toggled => { root.var-changed(v.key, self.checked ? "true" : "false"); }
-                                }
-                                if v.kind != "choice" && v.kind != "boolean" : Field {
-                                    placeholder: v.required ? "required" : "optional";
-                                    text: v.value;
-                                    enabled: !root.generating;
-                                    edited => { root.var-changed(v.key, self.text); }
-                                }
-                                if v.description != "" && v.kind != "boolean" : Text {
-                                    text: v.description;
-                                    color: Theme.text-faint;
-                                    font-size: 10px;
-                                    wrap: word-wrap;
+                            // Template-specific options (project_name is handled above)
+                            if root.vars.length > 0 : Rectangle {
+                                height: 1px;
+                                background: Theme.border;
+                            }
+
+                            if root.vars.length > 0 : VerticalLayout {
+                                spacing: 12px;
+
+                                SectionLabel { text: "TEMPLATE OPTIONS"; }
+
+                                for v in root.vars : VerticalLayout {
+                                    spacing: 5px;
+
+                                    if v.kind != "boolean" : Text {
+                                        text: v.label + (v.required ? " *" : "");
+                                        color: Theme.text-secondary;
+                                        font-size: Theme.font-small;
+                                        font-weight: 500;
+                                    }
+
+                                    if v.kind == "choice" : Picker {
+                                        min-w: 180px;
+                                        choices: v.choices;
+                                        current-value: v.value;
+                                        enabled: !root.generating;
+                                        changed(value) => { root.var-changed(v.key, value); }
+                                    }
+
+                                    if v.kind == "boolean" : Check {
+                                        label: v.label;
+                                        description: v.description;
+                                        checked: v.value == "true";
+                                        toggled => { root.var-changed(v.key, self.checked ? "true" : "false"); }
+                                    }
+
+                                    if v.kind != "choice" && v.kind != "boolean" : Field {
+                                        placeholder: v.required ? "Required" : "Optional";
+                                        text: v.value;
+                                        enabled: !root.generating;
+                                        edited => { root.var-changed(v.key, self.text); }
+                                        accepted => {
+                                            if root.can-create && !root.generating {
+                                                root.create();
+                                            }
+                                        }
+                                    }
+
+                                    if v.description != "" && v.kind != "boolean" : Text {
+                                        text: v.description;
+                                        color: Theme.text-faint;
+                                        font-size: 10px;
+                                        wrap: word-wrap;
+                                    }
                                 }
                             }
                         }
-                    }
-
-                    if root.detail.id == "" : EmptyState {
-                        vertical-stretch: 1;
-                        glyph: "\u{f15c}";
-                        title: "Select a template";
-                        detail: "Pick a starting point on the left — the form fills in from it.";
                     }
                 }
             }
 
             // ── Footer ───────────────────────────────────────────────────
             Rectangle {
-                height: 46px;
+                height: 48px;
                 background: Theme.chrome;
 
+                Rectangle {
+                    y: 0px;
+                    width: 100%;
+                    height: 1px;
+                    background: Theme.border;
+                }
+
                 HorizontalLayout {
+                    width: 100%;
+                    height: 100%;
                     padding-left: 16px;
                     padding-right: 16px;
-                    padding-top: 7px;
-                    padding-bottom: 7px;
-                    spacing: 8px;
-                    alignment: start;
+                    spacing: 10px;
 
                     Text {
+                        horizontal-stretch: 1;
                         vertical-alignment: center;
                         text: root.generating
                             ? "Creating project…"
@@ -523,25 +734,26 @@ export component NewProjectView inherits Rectangle {
                             : root.create-reason != "" ? Theme.text-faint : Theme.text-muted;
                         font-size: Theme.font-small;
                         overflow: elide;
-                        horizontal-stretch: 1;
                     }
-                    Button {
-                        label: "Cancel";
-                        enabled: !root.generating;
-                        clicked => { root.close(); }
-                    }
-                    Button {
-                        label: root.generating ? "Creating…" : "Create Project";
-                        primary: true;
-                        enabled: root.can-create && !root.generating;
-                        clicked => { root.create(); }
-                    }
-                }
 
-                Rectangle {
-                    y: 0;
-                    height: 1px;
-                    background: Theme.border;
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            label: "Cancel";
+                            enabled: !root.generating;
+                            clicked => { root.close(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            label: root.generating ? "Creating…" : "Create Project";
+                            primary: true;
+                            enabled: root.can-create && !root.generating;
+                            clicked => { root.create(); }
+                        }
+                    }
                 }
             }
         }

@@ -222,7 +222,6 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         m_git_history: sync::ModelGate::new(),
         m_menu: sync::ModelGate::new(),
         m_new_project_templates: sync::ModelGate::new(),
-        m_new_project_vars: sync::ModelGate::new(),
         m_new_project_languages: sync::ModelGate::new(),
         m_hover_lines: sync::ModelGate::new(),
         m_completion_entries: sync::ModelGate::new(),

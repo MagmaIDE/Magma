@@ -6,13 +6,17 @@ use std::collections::HashMap;
 
 use kernel::command::args::ArgValue;
 use kernel::command::execute_command;
-use kernel::templates::InputKind;
 
 mod lifecycle;
+mod projection;
 mod validation;
+use projection::{
+    build_template_vars, build_var_values, empty_item, language_items, language_sections,
+    template_item, toolchain_status,
+};
 use validation::{VarValue, field_errors, validate};
 
-use crate::{AppState, AppWindow, TemplateItem, TemplateVar, sync};
+use crate::{AppState, AppWindow, TemplateItem, sync};
 
 #[derive(Default)]
 pub struct NewProjectState {
@@ -22,13 +26,17 @@ pub struct NewProjectState {
     pub can_create: bool,
     /// Index into the filtered template list.
     selected: usize,
-    /// Selected language section: raw template language id, "" when the
-    /// template declares none ("General").  The search spans all sections.
-    language: String,
+    /// Selected language section: `None` shows all templates; `Some(lang)`
+    /// filters to that raw language id (`""` = General).
+    language: Option<String>,
     /// Template ids in display order (filtered by language and search text).
     filtered: Vec<String>,
-    /// The selected template's inputs with user values.
+    /// The selected template's editable options (excluding `project_name`).
     vars: Vec<VarValue>,
+    /// Template id whose `TemplateVar` model is currently mounted in Slint.
+    /// Re-projecting the model only when this changes preserves focus in
+    /// text inputs and open dropdowns while the user edits options.
+    vars_template_id: Option<String>,
     /// toolchain id → availability message; "" means available.  PATH
     /// lookups are cached per id so refreshes never rescan.
     availability: HashMap<String, String>,
@@ -41,7 +49,6 @@ pub fn open(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
         return;
     }
     lifecycle::reset_for_open(&mut s.new_project, &mut s.editor.template_jobs);
-    // Destination default: beside the open project, else the home folder.
     let dest = s
         .editor
         .project_manager
@@ -81,7 +88,7 @@ pub fn command(weak: &slint::Weak<AppWindow>, s: &mut AppState, cmd: &str) {
                 s.new_project.selected = index.parse().unwrap_or(0);
             } else if let Some(index) = rest.strip_prefix("language:") {
                 let sections = language_sections(&s.editor);
-                if let Some(lang) = sections.get(index.parse().unwrap_or(0)) {
+                if let Some((lang, _)) = sections.get(index.parse().unwrap_or(0)) {
                     s.new_project.language = lang.clone();
                 }
                 s.new_project.selected = 0;
@@ -143,8 +150,6 @@ fn create(app: &AppWindow, s: &mut AppState) {
 pub fn sync(app: &AppWindow, s: &mut AppState) {
     let visible = s.new_project.visible;
     app.set_new_project_visible(visible);
-    // Solo when no project is open: the wizard replaces the editor chrome
-    // instead of floating a card over it.
     app.set_new_project_solo(visible && s.editor.project_manager.project.root.is_none());
     if !visible {
         return;
@@ -156,21 +161,13 @@ pub fn sync(app: &AppWindow, s: &mut AppState) {
 
     let editor = &mut s.editor;
     let sections = language_sections(editor);
-    // Fall back to the first section when the stored selection no longer
-    // exists (fresh wizard, template set changed).
-    if !sections.iter().any(|l| *l == s.new_project.language) {
-        s.new_project.language = sections.first().cloned().unwrap_or_default();
+    if !sections.iter().any(|(l, _)| *l == s.new_project.language) {
+        s.new_project.language = None;
     }
-    let language_rows: Vec<slint::SharedString> = sections
-        .iter()
-        .map(|l| language_display(l).into())
-        .collect();
+    let lang_rows = language_items(&sections, &s.new_project.language);
     s.m_new_project_languages
-        .set(language_rows, |m| app.set_new_project_languages(m));
-    app.set_new_project_language(language_display(&s.new_project.language).into());
+        .set(lang_rows, |m| app.set_new_project_languages(m));
 
-    // Cloned: the wizard holds templates across the mutable availability
-    // lookup below, and the structs are tiny.
     let search_active = !needle.is_empty();
     let language = s.new_project.language.clone();
     let filtered: Vec<kernel::templates::ProjectTemplate> = editor
@@ -178,15 +175,17 @@ pub fn sync(app: &AppWindow, s: &mut AppState) {
         .list()
         .into_iter()
         .filter(|t| {
-            // A search spans every language section; otherwise only the
-            // selected language's templates are listed.
             let text_hit = !search_active
                 || t.id.contains(&needle)
                 || t.name.to_lowercase().contains(&needle)
                 || t.category.to_lowercase().contains(&needle)
                 || t.description.to_lowercase().contains(&needle)
                 || t.language.to_lowercase().contains(&needle);
-            let lang_hit = search_active || t.language == language;
+            let lang_hit = search_active
+                || match &language {
+                    None => true,
+                    Some(lang) => t.language == *lang,
+                };
             text_hit && lang_hit
         })
         .cloned()
@@ -203,32 +202,18 @@ pub fn sync(app: &AppWindow, s: &mut AppState) {
     s.new_project.selected = selected;
 
     let selected_template = filtered.get(selected);
+    let selected_id = selected_template.map(|t| t.id.clone());
 
-    // Rebuild the variable form when the selection changes, carrying over
-    // values the user already typed for shared keys.
-    if let Some(t) = selected_template {
-        let current_keys: Vec<String> = s.new_project.vars.iter().map(|v| v.key.clone()).collect();
-        let form_matches = t.variables.iter().map(|i| &i.key).eq(current_keys.iter());
-        if !form_matches {
-            s.new_project.vars = t
-                .variables
-                .iter()
-                .map(|input| VarValue {
-                    key: input.key.clone(),
-                    kind: match input.kind {
-                        InputKind::Text => "text".to_string(),
-                        InputKind::ProjectName => "project-name".to_string(),
-                        InputKind::Choice(_) => "choice".to_string(),
-                        InputKind::Boolean => "boolean".to_string(),
-                    },
-                    value: input.default.clone().unwrap_or_default(),
-                    description: input.description.clone(),
-                    required: input.required,
-                })
-                .collect();
-        }
-    } else {
-        s.new_project.vars.clear();
+    // Only rebuild the Slint variable model when the selected template
+    // changes; replacing the model on every sync tick or keystroke would
+    // recreate the child widgets and drop keyboard focus / open popups.
+    if s.new_project.vars_template_id != selected_id {
+        s.new_project.vars_template_id = selected_id;
+        s.new_project.vars = selected_template
+            .map(build_var_values)
+            .unwrap_or_default();
+        let vars = build_template_vars(selected_template, &s.new_project.vars);
+        app.set_new_project_vars(slint::ModelRc::new(slint::VecModel::from(vars)));
     }
 
     let (can_create, reason) = match selected_template {
@@ -250,8 +235,6 @@ pub fn sync(app: &AppWindow, s: &mut AppState) {
     let mut detail = selected_template
         .map(|t| template_item(t, true))
         .unwrap_or_else(empty_item);
-    // Only the detail pane surfaces toolchain availability, and only the
-    // selected template needs the check — PATH lookups are cached per id.
     if let Some(t) = selected_template
         && let Some(id) = t.toolchain.as_deref()
     {
@@ -259,37 +242,6 @@ pub fn sync(app: &AppWindow, s: &mut AppState) {
             toolchain_status(editor, &mut s.new_project.availability, id).into();
     }
     app.set_new_project_detail(detail);
-
-    let vars: Vec<TemplateVar> = s
-        .new_project
-        .vars
-        .iter()
-        .map(|v| TemplateVar {
-            key: v.key.clone().into(),
-            label: v.key.replace('_', " ").into(),
-            description: v.description.clone().into(),
-            kind: v.kind.clone().into(),
-            value: v.value.clone().into(),
-            choices: match selected_template
-                .and_then(|t| t.variables.iter().find(|i| i.key == v.key))
-            {
-                Some(input) => match &input.kind {
-                    InputKind::Choice(c) => {
-                        slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(
-                            c.iter()
-                                .map(|x| slint::SharedString::from(x.as_str()))
-                                .collect::<Vec<_>>(),
-                        )))
-                    }
-                    _ => slint::ModelRc::default(),
-                },
-                None => slint::ModelRc::default(),
-            },
-            required: v.required,
-        })
-        .collect();
-    s.m_new_project_vars
-        .set(vars, |m| app.set_new_project_vars(m));
 
     let can_create = can_create && !generating;
     s.new_project.can_create = can_create;
@@ -301,94 +253,5 @@ pub fn sync(app: &AppWindow, s: &mut AppState) {
     app.set_new_project_note(s.new_project.note.clone().into());
     app.set_new_project_generating(generating);
 
-    // A finished generation resolves the wizard: success closes it (the
-    // editor window takes over), failure keeps it open with the error.
     lifecycle::resolve_generation(&mut s.new_project, &mut editor.template_jobs);
-}
-
-/// Raw language ids in section order, "" grouping templates that declare no
-/// language.  Named languages sort alphabetically; the "" group goes last.
-fn language_sections(editor: &kernel::state::Editor) -> Vec<String> {
-    let mut langs: Vec<String> = Vec::new();
-    for t in editor.templates.list() {
-        if !langs.contains(&t.language) {
-            langs.push(t.language.clone());
-        }
-    }
-    langs.sort_by_key(|l| (l.is_empty(), l.clone()));
-    langs
-}
-
-/// Display name for a language section: capitalized id, "General" for the
-/// no-language group.
-fn language_display(raw: &str) -> String {
-    if raw.is_empty() {
-        return "General".into();
-    }
-    let mut chars = raw.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-        None => String::new(),
-    }
-}
-
-fn template_item(t: &kernel::templates::ProjectTemplate, selected: bool) -> TemplateItem {
-    TemplateItem {
-        id: t.id.clone().into(),
-        name: t.name.clone().into(),
-        description: t.description.clone().into(),
-        category: t.category.clone().into(),
-        language: t.language.clone().into(),
-        plugin: t.owner.clone().into(),
-        toolchain: t.toolchain.clone().unwrap_or_default().into(),
-        toolchain_status: "".into(),
-        file_count: t.file_count as i32,
-        selected,
-    }
-}
-
-fn empty_item() -> TemplateItem {
-    TemplateItem {
-        id: "".into(),
-        name: "".into(),
-        description: "".into(),
-        category: "".into(),
-        language: "".into(),
-        plugin: "".into(),
-        toolchain: "".into(),
-        toolchain_status: "".into(),
-        file_count: 0,
-        selected: false,
-    }
-}
-
-/// Missing-toolchain message for a declared toolchain id, cached per id.
-/// Detection is deliberately separate from execution: a template stays
-/// creatable, the warning explains what the user is missing.
-fn toolchain_status(
-    editor: &mut kernel::state::Editor,
-    cache: &mut HashMap<String, String>,
-    id: &str,
-) -> String {
-    if let Some(cached) = cache.get(id) {
-        return cached.clone();
-    }
-    let message = match editor.toolchains.get(id).cloned() {
-        None => format!("toolchain {id} is not registered"),
-        Some(tc) => match tc.actions.iter().next() {
-            None => String::new(),
-            Some((_, action)) => {
-                if kernel::project::toolchain::find(&action.program).is_some() {
-                    String::new()
-                } else {
-                    format!(
-                        "{} is not installed — the project can still be created, but build, test, and run will not work until it is",
-                        action.program
-                    )
-                }
-            }
-        },
-    };
-    cache.insert(id.to_string(), message.clone());
-    message
 }
