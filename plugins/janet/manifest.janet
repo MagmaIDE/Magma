@@ -4,9 +4,15 @@
 # major mode.
 (plugin/define
   {:name "janet"
-   :version "0.1.0"
+   :version "0.2.0"
    :entry "main.janet"
    :languages ["janet"]
    :extensions {"janet" ["janet" "jdn"]}
    :grammar-symbols {"janet" "tree_sitter_janet_simple"}
-   :capabilities [:editor-access]})
+   :toolchain {:id "janet.jpm"
+               :language "janet"
+               :detect ["project.janet"]
+               :actions {"build" {:program "jpm" :args ["build"]}
+                         "test"  {:program "janet" :args ["test.janet"]}
+                         "run"   {:program "janet" :args ["main.janet"]}}}
+   :capabilities [:process-execution :editor-access]})

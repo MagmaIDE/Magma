@@ -4,9 +4,15 @@
 # major mode.
 (plugin/define
   {:name "erlang"
-   :version "0.1.0"
+   :version "0.2.0"
    :entry "main.janet"
    :languages ["erlang"]
    :extensions {"erlang" ["erl" "hrl"]}
    :lsp {"erlang" {:markers ["rebar.config"]}}
+   :toolchain {:id "erlang.rebar3"
+               :language "erlang"
+               :detect ["rebar.config"]
+               :actions {"build" {:program "rebar3" :args ["compile"]}
+                         "test"  {:program "rebar3" :args ["eunit"]}
+                         "run"   {:program "rebar3" :args ["shell"]}}}
    :capabilities [:process-execution :editor-access]})

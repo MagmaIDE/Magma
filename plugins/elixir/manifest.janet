@@ -4,9 +4,15 @@
 # major mode and formatting.
 (plugin/define
   {:name "elixir"
-   :version "0.1.0"
+   :version "0.2.0"
    :entry "main.janet"
    :languages ["elixir"]
    :extensions {"elixir" ["ex" "exs"]}
    :lsp {"elixir" {:markers ["mix.exs"]}}
+   :toolchain {:id "elixir.mix"
+               :language "elixir"
+               :detect ["mix.exs"]
+               :actions {"build" {:program "mix" :args ["compile"]}
+                         "test"  {:program "mix" :args ["test"]}
+                         "run"   {:program "mix" :args ["run"]}}}
    :capabilities [:process-execution :editor-access]})
