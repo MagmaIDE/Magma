@@ -1,10 +1,10 @@
-//! Pre-launch target resolution for DAP sessions.
+//! Multi-backend DAP adapter command & pre-launch target resolution.
 //!
-//! Run configurations for compiled toolchains often invoke a build driver
-//! (e.g. `cargo run`) rather than the final executable.  Handing the driver
-//! directly to LLDB/CodeLLDB debugs the driver (or its rustup proxy, stopping
-//! at `_dyld_start`) instead of the user's binary.  This module resolves such
-//! configs to the compiled executable before starting the adapter.
+//! Different DAP backends have different stdio flags (`gdb -i dap`, `dlv dap`)
+//! and different expectations for launch arguments (compiled drivers like
+//! `cargo run` or `go run`, Python `-m module`, and adapter-specific pretty
+//! printers).  All backend differences stay isolated here so the rest of the
+//! debug subsystem speaks pure DAP.
 
 use std::path::Path;
 use std::process::Command;
@@ -14,32 +14,103 @@ use serde_json::Value;
 use super::{Event, SessionId};
 use crate::runtime::{BackgroundEvent, BackgroundHandle};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AdapterKind {
+    LldbDap,
+    CodeLldb,
+    Gdb,
+    Delve,
+    DebugPy,
+    Other,
+}
+
+pub(super) fn classify_adapter(adapter: &str) -> AdapterKind {
+    let bin = Path::new(adapter)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(adapter)
+        .to_ascii_lowercase();
+    let bin = bin.strip_suffix(".exe").unwrap_or(&bin);
+    match bin {
+        "lldb-dap" | "lldb-vscode" => AdapterKind::LldbDap,
+        "codelldb" => AdapterKind::CodeLldb,
+        "gdb" | "rust-gdb" => AdapterKind::Gdb,
+        "dlv" | "dlv-dap" => AdapterKind::Delve,
+        "debugpy" | "debugpy-adapter" => AdapterKind::DebugPy,
+        _ => AdapterKind::Other,
+    }
+}
+
+/// Build the `Command` that starts `adapter` speaking DAP over stdio.
+pub(super) fn adapter_command(adapter: &str) -> Command {
+    let mut parts = adapter.split_whitespace();
+    let program = parts.next().unwrap_or(adapter);
+    let explicit_args: Vec<&str> = parts.collect();
+    let resolved = crate::util::exec::resolve_command(program);
+    let mut cmd = Command::new(resolved);
+    if !explicit_args.is_empty() {
+        cmd.args(explicit_args);
+        return cmd;
+    }
+    let bin = Path::new(program)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(program)
+        .to_ascii_lowercase();
+    let bin = bin.strip_suffix(".exe").unwrap_or(&bin);
+    match bin {
+        "gdb" | "rust-gdb" => {
+            cmd.args(["-i", "dap"]);
+        }
+        "dlv" => {
+            cmd.arg("dap");
+        }
+        _ => {}
+    }
+    cmd
+}
+
 pub(super) fn resolve_launch_config(
+    adapter: &str,
     config: Value,
     session_id: SessionId,
     bg: &BackgroundHandle,
 ) -> Result<Value, String> {
-    let Some(program) = config.get("program").and_then(Value::as_str) else {
+    let kind = classify_adapter(adapter);
+    let Some(program) = config
+        .get("program")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+    else {
         return Ok(config);
     };
-    let is_cargo = Path::new(program)
+    let bin = Path::new(&program)
         .file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|n| n == "cargo" || n == "cargo.exe");
-    if !is_cargo {
-        return Ok(config);
-    }
+        .unwrap_or(&program)
+        .to_string();
+    let raw_args = extract_args(&config);
 
-    let raw_args: Vec<String> = config
-        .get("args")
-        .and_then(Value::as_array)
-        .map(|arr| {
-            arr.iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
+    if matches!(bin.as_str(), "cargo" | "cargo.exe") {
+        return resolve_cargo_launch(kind, &program, &raw_args, config, session_id, bg);
+    }
+    if kind == AdapterKind::Delve && matches!(bin.as_str(), "go" | "go.exe") {
+        return Ok(resolve_go_launch(&raw_args, config));
+    }
+    if kind == AdapterKind::DebugPy && matches!(bin.as_str(), "python" | "python3" | "python.exe") {
+        return Ok(resolve_python_launch(&raw_args, config));
+    }
+    Ok(config)
+}
+
+fn resolve_cargo_launch(
+    kind: AdapterKind,
+    program: &str,
+    raw_args: &[String],
+    config: Value,
+    session_id: SessionId,
+    bg: &BackgroundHandle,
+) -> Result<Value, String> {
     let Some(subcmd) = raw_args.first().map(String::as_str) else {
         return Ok(config);
     };
@@ -98,8 +169,106 @@ pub(super) fn resolve_launch_config(
             "args".into(),
             Value::Array(prog_args.into_iter().map(Value::String).collect()),
         );
+        // Only plain lldb-dap needs Rust's LLDB pretty-printers injected;
+        // CodeLLDB ships its own and GDB rejects LLDB commands.
+        if kind == AdapterKind::LldbDap && !obj.contains_key("initCommands") {
+            let init = rust_lldb_init_commands();
+            if !init.is_empty() {
+                obj.insert(
+                    "initCommands".into(),
+                    Value::Array(init.into_iter().map(Value::String).collect()),
+                );
+            }
+        }
     }
     Ok(resolved)
+}
+
+fn resolve_go_launch(raw_args: &[String], mut config: Value) -> Value {
+    if raw_args.first().map(String::as_str) != Some("run") {
+        return config;
+    }
+    let target = raw_args.get(1).cloned().unwrap_or_else(|| ".".to_string());
+    let prog_args: Vec<Value> = raw_args
+        .get(2..)
+        .unwrap_or_default()
+        .iter()
+        .cloned()
+        .map(Value::String)
+        .collect();
+    if let Some(obj) = config.as_object_mut() {
+        obj.insert("mode".into(), Value::String("debug".into()));
+        obj.insert("program".into(), Value::String(target));
+        obj.insert("args".into(), Value::Array(prog_args));
+    }
+    config
+}
+
+fn resolve_python_launch(raw_args: &[String], mut config: Value) -> Value {
+    let Some(obj) = config.as_object_mut() else {
+        return config;
+    };
+    if raw_args.first().map(String::as_str) == Some("-m")
+        && let Some(module) = raw_args.get(1)
+    {
+        obj.remove("program");
+        obj.insert("module".into(), Value::String(module.clone()));
+        let rest: Vec<Value> = raw_args
+            .get(2..)
+            .unwrap_or_default()
+            .iter()
+            .cloned()
+            .map(Value::String)
+            .collect();
+        obj.insert("args".into(), Value::Array(rest));
+    } else if let Some(script) = raw_args.first() {
+        obj.insert("program".into(), Value::String(script.clone()));
+        let rest: Vec<Value> = raw_args
+            .get(1..)
+            .unwrap_or_default()
+            .iter()
+            .cloned()
+            .map(Value::String)
+            .collect();
+        obj.insert("args".into(), Value::Array(rest));
+    }
+    config
+}
+
+fn extract_args(config: &Value) -> Vec<String> {
+    config
+        .get("args")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn rust_lldb_init_commands() -> Vec<String> {
+    let Ok(out) = Command::new("rustc").args(["--print", "sysroot"]).output() else {
+        return Vec::new();
+    };
+    if !out.status.success() {
+        return Vec::new();
+    }
+    let sysroot = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if sysroot.is_empty() {
+        return Vec::new();
+    }
+    let etc = Path::new(&sysroot).join("lib/rustlib/etc");
+    let lookup = etc.join("lldb_lookup.py");
+    let commands = etc.join("lldb_commands");
+    if !lookup.is_file() || !commands.is_file() {
+        return Vec::new();
+    }
+    vec![
+        format!("command script import \"{}\"", lookup.display()),
+        format!("command source -s 0 \"{}\"", commands.display()),
+    ]
 }
 
 fn split_cargo_args(args: &[String]) -> (Vec<String>, Vec<String>) {
@@ -154,6 +323,54 @@ fn parse_cargo_executable(stdout: &str, preferred_bin: Option<&str>) -> Option<S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn classify_adapter_distinguishes_backends() {
+        assert_eq!(classify_adapter("/usr/bin/lldb-dap"), AdapterKind::LldbDap);
+        assert_eq!(classify_adapter("codelldb"), AdapterKind::CodeLldb);
+        assert_eq!(classify_adapter("gdb"), AdapterKind::Gdb);
+        assert_eq!(classify_adapter("dlv"), AdapterKind::Delve);
+        assert_eq!(classify_adapter("debugpy"), AdapterKind::DebugPy);
+        assert_eq!(classify_adapter("js-debug-adapter"), AdapterKind::Other);
+    }
+
+    #[test]
+    fn adapter_command_supplies_stdio_flags_for_gdb_and_dlv() {
+        let gdb_args: Vec<_> = adapter_command("gdb")
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(gdb_args, vec!["-i", "dap"]);
+
+        let dlv_args: Vec<_> = adapter_command("dlv")
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(dlv_args, vec!["dap"]);
+
+        let lldb = adapter_command("lldb-dap");
+        assert_eq!(lldb.get_args().count(), 0);
+    }
+
+    #[test]
+    fn go_and_python_launch_configs_translate_driver_invocations() {
+        let go_cfg = resolve_go_launch(
+            &["run".into(), "./cmd/srv".into(), "--port".into()],
+            json!({"request": "launch", "program": "go", "args": ["run", "./cmd/srv", "--port"]}),
+        );
+        assert_eq!(go_cfg["mode"], "debug");
+        assert_eq!(go_cfg["program"], "./cmd/srv");
+        assert_eq!(go_cfg["args"], json!(["--port"]));
+
+        let py_cfg = resolve_python_launch(
+            &["-m".into(), "app".into(), "--debug".into()],
+            json!({"request": "launch", "program": "python", "args": ["-m", "app", "--debug"]}),
+        );
+        assert!(py_cfg.get("program").is_none());
+        assert_eq!(py_cfg["module"], "app");
+        assert_eq!(py_cfg["args"], json!(["--debug"]));
+    }
 
     #[test]
     fn split_cargo_args_separates_driver_flags_and_program_args() {

@@ -353,7 +353,9 @@ pub fn spawn_session(
         .name(format!("dap-init-{session_id}"))
         .spawn(move || {
             let resolved = match launch_config {
-                Some(cfg) => launch::resolve_launch_config(cfg, session_id, &bg).map(Some),
+                Some(cfg) => {
+                    launch::resolve_launch_config(&adapter, cfg, session_id, &bg).map(Some)
+                }
                 None => Ok(None),
             };
             let result = resolved

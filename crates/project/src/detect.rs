@@ -28,11 +28,11 @@ pub fn detect_language(root: &Path) -> Option<&'static str> {
 /// the first one installed wins.
 pub fn adapter_candidates(language: &str) -> &'static [&'static str] {
     match language {
-        "rust" => &["codelldb", "lldb-dap", "lldb-vscode"],
+        "rust" => &["codelldb", "lldb-dap", "lldb-vscode", "gdb"],
         "go" => &["dlv-dap", "dlv"],
         "python" => &["debugpy"],
         "node" => &["js-debug-adapter", "node"],
-        "cmake" => &["codelldb", "lldb-dap"],
+        "cmake" => &["codelldb", "lldb-dap", "gdb"],
         _ => &[],
     }
 }
@@ -72,7 +72,7 @@ mod tests {
     fn rust_candidates_prefer_codelldb_then_lldb_dap() {
         assert_eq!(
             adapter_candidates("rust"),
-            &["codelldb", "lldb-dap", "lldb-vscode"]
+            &["codelldb", "lldb-dap", "lldb-vscode", "gdb"]
         );
     }
 
