@@ -81,13 +81,16 @@ fn vc_open_diff_opens_two_linked_read_only_panes() {
         "the right pane shows the working tree"
     );
 
-    // The two halves scroll together.
-    let link = ed.view_tree.pane(view.left).unwrap().scroll_link;
-    assert!(link.is_some());
+    // Each half scrolls independently so either pane can be inspected on its own.
+    assert_eq!(
+        ed.view_tree.pane(view.left).unwrap().scroll_link,
+        None,
+        "left diff pane scrolls independently"
+    );
     assert_eq!(
         ed.view_tree.pane(view.right).unwrap().scroll_link,
-        link,
-        "both halves share one scroll link"
+        None,
+        "right diff pane scrolls independently"
     );
 
     // Hunk actions are buffer-local to the worktree pane — no global layer.

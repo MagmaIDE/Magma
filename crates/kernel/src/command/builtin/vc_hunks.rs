@@ -87,3 +87,42 @@ pub(crate) fn line_spans(text: &str) -> Vec<(usize, usize)> {
     }
     spans
 }
+
+/// Total `(added, removed)` line counts across all hunks.
+pub fn diff_stats(hunks: &[HunkRange]) -> (usize, usize) {
+    hunks.iter().fold((0, 0), |(add, del), h| {
+        (add + h.new_len, del + h.old_len)
+    })
+}
+
+/// 0-based anchor line on the worktree (right) side for a hunk.
+pub fn hunk_start_line(hunk: &HunkRange) -> usize {
+    hunk.new_start.saturating_sub(1)
+}
+
+/// 0-based index of the hunk covering `cursor_line`, if any.
+pub fn current_hunk_index(hunks: &[HunkRange], cursor_line: usize) -> Option<usize> {
+    hunks.iter().position(|h| hunk_covers(h, cursor_line))
+}
+
+/// 0-based index of the next hunk strictly after `cursor_line`, wrapping to 0.
+pub fn next_hunk_index(hunks: &[HunkRange], cursor_line: usize) -> Option<usize> {
+    if hunks.is_empty() {
+        return None;
+    }
+    hunks
+        .iter()
+        .position(|h| hunk_start_line(h) > cursor_line)
+        .or(Some(0))
+}
+
+/// 0-based index of the previous hunk strictly before `cursor_line`, wrapping to the last.
+pub fn prev_hunk_index(hunks: &[HunkRange], cursor_line: usize) -> Option<usize> {
+    if hunks.is_empty() {
+        return None;
+    }
+    hunks
+        .iter()
+        .rposition(|h| hunk_start_line(h) < cursor_line)
+        .or_else(|| Some(hunks.len() - 1))
+}

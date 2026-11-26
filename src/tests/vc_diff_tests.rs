@@ -6,7 +6,10 @@
 //! The fixture is a real zero-context patch, so each header's lengths match
 //! the lines in its body.
 
-use crate::kernel::command::builtin::vc_hunks::{changed_lines, hunk_covers, parse_hunks};
+use crate::kernel::command::builtin::vc_hunks::{
+    changed_lines, current_hunk_index, diff_stats, hunk_covers, next_hunk_index, parse_hunks,
+    prev_hunk_index,
+};
 
 /// Two hunks: a replace-with-addition and a pure deletion (no new-side lines).
 const PATCH: &str = "\
@@ -65,4 +68,24 @@ fn hunk_covers_resolves_the_cursor_line() {
         "0-based line 10 is new-side line 11"
     );
     assert!(!hunk_covers(&hunks[1], 11));
+}
+
+#[test]
+fn diff_stats_and_hunk_navigation_wrap() {
+    let hunks = parse_hunks(PATCH);
+    assert_eq!(diff_stats(&hunks), (2, 4));
+    assert_eq!(current_hunk_index(&hunks, 1), Some(0));
+    assert_eq!(current_hunk_index(&hunks, 5), None);
+    assert_eq!(current_hunk_index(&hunks, 10), Some(1));
+
+    // Forward navigation wraps from the last hunk back to 0.
+    assert_eq!(next_hunk_index(&hunks, 0), Some(0));
+    assert_eq!(next_hunk_index(&hunks, 1), Some(1));
+    assert_eq!(next_hunk_index(&hunks, 10), Some(0));
+
+    // Backward navigation wraps from before the first hunk to the last.
+    assert_eq!(prev_hunk_index(&hunks, 0), Some(1));
+    assert_eq!(prev_hunk_index(&hunks, 1), Some(1));
+    assert_eq!(prev_hunk_index(&hunks, 10), Some(0));
+    assert_eq!(prev_hunk_index(&hunks, 20), Some(1));
 }

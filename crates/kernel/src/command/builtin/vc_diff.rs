@@ -21,8 +21,44 @@ use crate::state::id::WindowId;
 use crate::state::{Editor, MessageKind};
 use crate::vc::{DiffData, DiffView, HiddenPane, VcRemoteOp, backends::split_hunks};
 
-use super::vc_hunks::{Bar, HunkRange, changed_lines, hunk_covers, line_spans, parse_hunks};
+use super::vc_hunks::{
+    Bar, HunkRange, changed_lines, current_hunk_index, diff_stats, hunk_covers, hunk_start_line,
+    line_spans, next_hunk_index, parse_hunks, prev_hunk_index,
+};
 use super::vcs::vc_spawn_op;
+
+/// Live metadata for the diff action bar above the side-by-side editor view.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiffBarState {
+    pub path: String,
+    pub added: usize,
+    pub removed: usize,
+    pub hunk_count: usize,
+    pub current_hunk: Option<usize>,
+    pub is_conflict: bool,
+}
+
+/// Snapshot of the active diff view for chrome projection.
+pub fn diff_bar_state(editor: &Editor) -> Option<DiffBarState> {
+    let view = editor.vc.diff_view.as_ref()?;
+    let hunks = parse_hunks(&view.patch);
+    let (added, removed) = diff_stats(&hunks);
+    let cursor_line = cursor_line_of(editor, view.right_buf);
+    let current_hunk = current_hunk_index(&hunks, cursor_line);
+    let is_conflict = editor
+        .vc
+        .last_status
+        .as_ref()
+        .is_some_and(|s| s.conflicts.iter().any(|c| c == &view.path));
+    Some(DiffBarState {
+        path: view.path.clone(),
+        added,
+        removed,
+        hunk_count: hunks.len(),
+        current_hunk,
+        is_conflict,
+    })
+}
 
 /// Gutter column that carries the diff bars.
 const GUTTER: &str = ":vc-diff";
@@ -73,6 +109,27 @@ pub(super) fn register(editor: &mut Editor) {
             close_diff(editor);
             Ok(())
         },
+    );
+
+    cmds.register_fn(
+        "vc-next-hunk",
+        "Jump to the next changed hunk in the active diff view",
+        vec![],
+        |editor, _args| jump_hunk(editor, true),
+    );
+
+    cmds.register_fn(
+        "vc-prev-hunk",
+        "Jump to the previous changed hunk in the active diff view",
+        vec![],
+        |editor, _args| jump_hunk(editor, false),
+    );
+
+    cmds.register_fn(
+        "vc-diff-open-file",
+        "Close the diff view and open the compared file at the current line",
+        vec![],
+        |editor, _args| open_diff_file(editor),
     );
 
     cmds.register_fn(
@@ -182,21 +239,37 @@ pub(crate) fn open_diff(editor: &mut Editor, path: &str, data: DiffData) {
     mark_side(editor, left_buf, &data.head, &hunks, Bar::Del);
     mark_side(editor, right_buf, &data.work, &hunks, Bar::Add);
 
-    bind_hunk_keys(editor, right_buf);
+    bind_hunk_keys(editor, left_buf, right_buf);
 
     if let Some(view) = editor.vc.diff_view.as_mut() {
         view.path = path.to_string();
         view.patch = data.patch.clone();
     }
-    // A reload of an already-open pair keeps the user's focus and scroll; only
-    // a freshly created pair is aligned at the top and focused.
+    // A reload of an already-open pair keeps the user's focus and scroll; a
+    // freshly created pair jumps directly to the first hunk so changes are
+    // immediately visible.
     if created && let Some(view) = &editor.vc.diff_view {
         let (left, right) = (view.left, view.right);
         editor.db.active_tab = None;
         editor.view_tree.focus(right);
-        for (id, buf) in [(right, right_buf), (left, left_buf)] {
+        let right_line = hunks.first().map(hunk_start_line).unwrap_or(0);
+        let left_line = hunks
+            .first()
+            .map(|h| h.old_start.saturating_sub(1))
+            .unwrap_or(0);
+        if let Some(off) = line_offset(editor, right_buf, right_line)
+            && let Some(v) = editor.view_of_buffer_mut(right_buf)
+        {
+            v.set_cursor(off);
+        }
+        if let Some(off) = line_offset(editor, left_buf, left_line)
+            && let Some(v) = editor.view_of_buffer_mut(left_buf)
+        {
+            v.set_cursor(off);
+        }
+        for (id, buf, line) in [(right, right_buf, right_line), (left, left_buf, left_line)] {
             if let Some(p) = editor.view_tree.window_mut(id) {
-                p.scroll_offset = 0;
+                p.scroll_offset = line.saturating_sub(4);
                 p.scroll_left = 0;
                 p.scroll_pinned = true;
                 p.scroll_left_pinned = true;
@@ -254,13 +327,12 @@ fn ensure_pair(editor: &mut Editor, path: &str) -> (WindowId, WindowId, usize, u
         p.buffer_id = Some(right_buf);
         p.layout = LayoutConstraint::Split(SplitDirection::Horizontal);
     }
-    // One link id ties the two halves' scrolling together.
-    let link = left_buf as u32;
+    // Each half keeps its own focus and independent viewport scrolling.
     if let Some(p) = editor.view_tree.window_mut(left) {
-        p.scroll_link = Some(link);
+        p.scroll_link = None;
     }
     if let Some(p) = editor.view_tree.window_mut(right) {
-        p.scroll_link = Some(link);
+        p.scroll_link = None;
     }
 
     editor.vc.diff_view = Some(DiffView {
@@ -368,14 +440,109 @@ fn blend(over: (u8, u8, u8), base: (u8, u8, u8), amount: f32) -> (u8, u8, u8) {
     )
 }
 
-fn bind_hunk_keys(editor: &mut Editor, key: usize) {
-    let k = key as u64;
+fn bind_hunk_keys(editor: &mut Editor, left_key: usize, right_key: usize) {
+    for k in [left_key as u64, right_key as u64] {
+        editor.keymaps.set_buffer_local(k, "n", "vc-next-hunk");
+        editor.keymaps.set_buffer_local(k, "p", "vc-prev-hunk");
+        editor.keymaps.set_buffer_local(k, "q", "vc-close-diff");
+    }
+    let k = right_key as u64;
     editor
         .keymaps
         .set_buffer_local(k, "return", "vc-stage-hunk");
     editor.keymaps.set_buffer_local(k, "s", "vc-stage-hunk");
     editor.keymaps.set_buffer_local(k, "x", "vc-discard-hunk");
-    editor.keymaps.set_buffer_local(k, "q", "vc-close-diff");
+}
+
+fn cursor_line_of(editor: &Editor, key: usize) -> usize {
+    let cursor = editor
+        .view_of_buffer(key)
+        .map(|v| v.cursor_offset())
+        .unwrap_or(0);
+    let Some(arc) = editor.buffers.get(key) else {
+        return 0;
+    };
+    let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+    buf.slice(0, cursor.min(buf.len()))
+        .chars()
+        .filter(|&c| c == '\n')
+        .count()
+}
+
+fn line_offset(editor: &Editor, key: usize, line: usize) -> Option<usize> {
+    let arc = editor.buffers.get(key)?;
+    let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+    buf.line_start_offset(line)
+}
+
+fn jump_hunk(editor: &mut Editor, forward: bool) -> CommandResult {
+    let view = editor
+        .vc
+        .diff_view
+        .clone()
+        .ok_or_else(|| "No diff view open".to_string())?;
+    let hunks = parse_hunks(&view.patch);
+    let cursor_line = cursor_line_of(editor, view.right_buf);
+    let Some(idx) = (if forward {
+        next_hunk_index(&hunks, cursor_line)
+    } else {
+        prev_hunk_index(&hunks, cursor_line)
+    }) else {
+        return Ok(());
+    };
+    let right_line = hunk_start_line(&hunks[idx]);
+    let left_line = hunks[idx].old_start.saturating_sub(1);
+    if let Some(off) = line_offset(editor, view.right_buf, right_line)
+        && let Some(v) = editor.view_of_buffer_mut(view.right_buf)
+    {
+        v.set_cursor(off);
+    }
+    if let Some(off) = line_offset(editor, view.left_buf, left_line)
+        && let Some(v) = editor.view_of_buffer_mut(view.left_buf)
+    {
+        v.set_cursor(off);
+    }
+    for (id, buf, line) in [
+        (view.right, view.right_buf, right_line),
+        (view.left, view.left_buf, left_line),
+    ] {
+        if let Some(p) = editor.view_tree.window_mut(id) {
+            p.scroll_offset = line.saturating_sub(4);
+            p.scroll_pinned = true;
+            p.scroll_buf = Some(buf);
+        }
+    }
+    editor.frame_dirty = true;
+    Ok(())
+}
+
+fn open_diff_file(editor: &mut Editor) -> CommandResult {
+    let view = editor
+        .vc
+        .diff_view
+        .clone()
+        .ok_or_else(|| "No diff view open".to_string())?;
+    let line = cursor_line_of(editor, view.right_buf) + 1;
+    let full_path = editor
+        .vc
+        .repo_root
+        .as_ref()
+        .map(|r| r.join(&view.path).to_string_lossy().into_owned())
+        .unwrap_or_else(|| view.path.clone());
+    close_diff(editor);
+    let mut args = std::collections::HashMap::new();
+    args.insert(
+        "path".to_string(),
+        crate::command::args::ArgValue::Path(full_path),
+    );
+    crate::command::execute_command(editor, "open-file", &args)?;
+    let mut line_args = std::collections::HashMap::new();
+    line_args.insert(
+        "line".to_string(),
+        crate::command::args::ArgValue::Integer(line as i64),
+    );
+    let _ = crate::command::execute_command(editor, "goto-line", &line_args);
+    Ok(())
 }
 
 // ── Closing ──────────────────────────────────────────────────────────────────
