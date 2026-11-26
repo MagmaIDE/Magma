@@ -29,3 +29,7 @@
             (def width (option/get "ocaml-indent-width"))
             (option/set-local "tab-width" width)
             (option/set-local "indent-width" width))})
+
+# ── Formatting ───────────────────────────────────────────────────────────────
+
+(formatter/register "ocaml" {:command "ocamlformat" :args @["--name" "buffer.ml" "-"]})

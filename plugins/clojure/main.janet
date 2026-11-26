@@ -16,3 +16,7 @@
             (def width (option/get "clojure-indent-width"))
             (option/set-local "tab-width" width)
             (option/set-local "indent-width" width))})
+
+# ── Formatting ───────────────────────────────────────────────────────────────
+
+(formatter/register "clojure" {:command "cljstyle" :args @["pipe"]})

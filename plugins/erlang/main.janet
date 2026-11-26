@@ -16,3 +16,7 @@
             (def width (option/get "erlang-indent-width"))
             (option/set-local "tab-width" width)
             (option/set-local "indent-width" width))})
+
+# ── Formatting ───────────────────────────────────────────────────────────────
+
+(formatter/register "erlang" {:command "erlfmt" :args @["-"]})

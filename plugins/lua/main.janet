@@ -16,3 +16,7 @@
             (def width (option/get "lua-indent-width"))
             (option/set-local "tab-width" width)
             (option/set-local "indent-width" width))})
+
+# ── Formatting ───────────────────────────────────────────────────────────────
+
+(formatter/register "lua" {:command "lua-format" :args @[]})

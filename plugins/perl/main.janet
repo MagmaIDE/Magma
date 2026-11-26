@@ -31,3 +31,7 @@
             (def width (option/get "perl-indent-width"))
             (option/set-local "tab-width" width)
             (option/set-local "indent-width" width))})
+
+# ── Formatting ───────────────────────────────────────────────────────────────
+
+(formatter/register "perl" {:command "perltidy" :args @["-st" "-se"]})

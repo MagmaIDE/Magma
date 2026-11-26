@@ -30,3 +30,7 @@
             (def width (option/get "scala-indent-width"))
             (option/set-local "tab-width" width)
             (option/set-local "indent-width" width))})
+
+# ── Formatting ───────────────────────────────────────────────────────────────
+
+(formatter/register "scala" {:command "scalafmt" :args @["--stdin"]})

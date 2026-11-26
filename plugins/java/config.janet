@@ -3,3 +3,6 @@
 (option/set "java-comment-prefix" "// ")
 (option/set "java-lsp-command" "jdtls")
 (option/set "java-max-line-length" "120")
+
+# Format with google-java-format before every save of a java buffer
+(option/set "java-format-on-save" "false")

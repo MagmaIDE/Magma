@@ -16,3 +16,7 @@
             (def width (option/get "java-indent-width"))
             (option/set-local "tab-width" width)
             (option/set-local "indent-width" width))})
+
+# ── Formatting ───────────────────────────────────────────────────────────────
+
+(formatter/register "java" {:command "google-java-format" :args @["-"]})

@@ -3,3 +3,6 @@
 (option/set "erlang-comment-prefix" "% ")
 (option/set "erlang-lsp-command" "erlang_ls")
 (option/set "erlang-max-line-length" "80")
+
+# Format with erlfmt before every save of an erlang buffer
+(option/set "erlang-format-on-save" "false")
