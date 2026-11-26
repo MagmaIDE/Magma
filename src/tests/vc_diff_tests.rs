@@ -89,3 +89,62 @@ fn diff_stats_and_hunk_navigation_wrap() {
     assert_eq!(prev_hunk_index(&hunks, 10), Some(0));
     assert_eq!(prev_hunk_index(&hunks, 20), Some(1));
 }
+
+#[test]
+fn vc_next_and_prev_hunk_move_cursor_and_survive_viewport_sync() {
+    use crate::kernel::command::builtin::vc_diff::{diff_bar_state, open_diff};
+    use crate::kernel::command::execute_command;
+    use crate::kernel::render::frame::sync_viewport_scroll;
+    use crate::kernel::state::Editor;
+    use crate::kernel::vc::DiffData;
+    use std::collections::HashMap;
+
+    let mut ed = Editor::new(Box::new(crate::kernel::storage::DiskFileSystem::new()));
+    crate::kernel::command::builtin::register_builtin_commands(&mut ed);
+    ed.view_tree.resize(100, 12);
+
+    let head = (1..=60).map(|i| format!("line{i}\n")).collect::<String>();
+    let work = (1..=60)
+        .map(|i| match i {
+            10 => "CHANGED10\n".to_string(),
+            50 => "CHANGED50\n".to_string(),
+            _ => format!("line{i}\n"),
+        })
+        .collect::<String>();
+    let patch = "@@ -10,1 +10,1 @@\n-line10\n+CHANGED10\n@@ -50,1 +50,1 @@\n-line50\n+CHANGED50\n"
+        .to_string();
+
+    open_diff(&mut ed, "big.txt", DiffData { head, work, patch });
+    sync_viewport_scroll(&mut ed);
+
+    let bar = diff_bar_state(&ed).expect("diff bar active");
+    assert_eq!(bar.hunk_count, 2);
+    assert_eq!(bar.current_hunk, Some(0));
+    let view = ed.vc.diff_view.clone().unwrap();
+    assert_eq!(ed.view_tree.pane(view.right).unwrap().scroll_offset, 5);
+
+    execute_command(&mut ed, "vc-next-hunk", &HashMap::new()).unwrap();
+    sync_viewport_scroll(&mut ed);
+    assert_eq!(diff_bar_state(&ed).unwrap().current_hunk, Some(1));
+    assert_eq!(ed.view_tree.pane(view.right).unwrap().scroll_offset, 45);
+    assert_eq!(ed.view_tree.pane(view.left).unwrap().scroll_offset, 45);
+
+    execute_command(&mut ed, "vc-prev-hunk", &HashMap::new()).unwrap();
+    sync_viewport_scroll(&mut ed);
+    assert_eq!(diff_bar_state(&ed).unwrap().current_hunk, Some(0));
+    assert_eq!(ed.view_tree.pane(view.right).unwrap().scroll_offset, 5);
+
+    // Opening a diff with an empty side (e.g. a new file) unlinks scrolling.
+    open_diff(
+        &mut ed,
+        "new.txt",
+        DiffData {
+            head: String::new(),
+            work: "hello\nworld\n".to_string(),
+            patch: String::new(),
+        },
+    );
+    let view = ed.vc.diff_view.clone().unwrap();
+    assert_eq!(ed.view_tree.pane(view.left).unwrap().scroll_link, None);
+    assert_eq!(ed.view_tree.pane(view.right).unwrap().scroll_link, None);
+}

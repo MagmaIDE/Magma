@@ -186,7 +186,7 @@ pub fn spawn_diff(editor: &mut Editor, path: String) -> CommandResult {
 }
 
 fn fetch_bundle(root: &std::path::Path, backend: &str, path: &str) -> Result<DiffData, String> {
-    let patch = crate::vc::run_op(root, backend, &VcRemoteOp::HunkDiff(path.to_string()))
+    let mut patch = crate::vc::run_op(root, backend, &VcRemoteOp::HunkDiff(path.to_string()))
         .unwrap_or_default();
     let head = crate::vc::run_op(
         root,
@@ -200,6 +200,12 @@ fn fetch_bundle(root: &std::path::Path, backend: &str, path: &str) -> Result<Dif
     // A new (untracked) file has no HEAD blob; a deleted file has no worktree
     // content.  Both are legitimate — the pane just renders empty.
     let work = std::fs::read_to_string(root.join(path)).unwrap_or_default();
+    // Staged files have an empty worktree-vs-index diff; fall back to HEAD vs
+    // worktree so staged diffs still get highlights, stats, and hunk navigation.
+    if patch.trim().is_empty() && head != work && backend == "git" {
+        patch = crate::vc::run_cmd(root, "git", &["diff", "-U0", "HEAD", "--", path])
+            .unwrap_or_default();
+    }
     Ok(DiffData { head, work, patch })
 }
 
@@ -217,10 +223,24 @@ pub(crate) fn reload_diff(editor: &mut Editor) {
 
 // ── The two panes ────────────────────────────────────────────────────────────
 
-/// Show `path`'s HEAD and working-tree versions in two linked panes.
-pub(crate) fn open_diff(editor: &mut Editor, path: &str, data: DiffData) {
-    let (_left, _right, left_buf, right_buf, created) = ensure_pair(editor, path);
+/// Show `path`'s HEAD and working-tree versions in two side-by-side panes.
+pub fn open_diff(editor: &mut Editor, path: &str, data: DiffData) {
+    let (left, right, left_buf, right_buf, created) = ensure_pair(editor, path);
     let short = path.rsplit('/').next().unwrap_or(path);
+
+    // Link scrolling when both sides have content; leave unlinked when either
+    // side is empty (added/deleted file) so the non-empty pane scrolls freely.
+    let link = if data.head.is_empty() || data.work.is_empty() {
+        None
+    } else {
+        Some(left_buf as u32)
+    };
+    if let Some(p) = editor.view_tree.window_mut(left) {
+        p.scroll_link = link;
+    }
+    if let Some(p) = editor.view_tree.window_mut(right) {
+        p.scroll_link = link;
+    }
 
     // The panes hold generated snapshots, not the file itself, so their
     // syntax comes from the source path rather than a `path` of their own.
@@ -241,41 +261,27 @@ pub(crate) fn open_diff(editor: &mut Editor, path: &str, data: DiffData) {
 
     bind_hunk_keys(editor, left_buf, right_buf);
 
+    let path_changed = editor
+        .vc
+        .diff_view
+        .as_ref()
+        .is_some_and(|v| v.path != path);
+
     if let Some(view) = editor.vc.diff_view.as_mut() {
         view.path = path.to_string();
         view.patch = data.patch.clone();
     }
-    // A reload of an already-open pair keeps the user's focus and scroll; a
-    // freshly created pair jumps directly to the first hunk so changes are
-    // immediately visible.
-    if created && let Some(view) = &editor.vc.diff_view {
-        let (left, right) = (view.left, view.right);
+    // A reload of the same file keeps the user's focus and scroll; a freshly
+    // created pair or switching to another file jumps directly to the first hunk.
+    if (created || path_changed) && let Some(view) = editor.vc.diff_view.clone() {
         editor.db.active_tab = None;
-        editor.view_tree.focus(right);
+        editor.view_tree.focus(view.right);
         let right_line = hunks.first().map(hunk_start_line).unwrap_or(0);
         let left_line = hunks
             .first()
             .map(|h| h.old_start.saturating_sub(1))
             .unwrap_or(0);
-        if let Some(off) = line_offset(editor, right_buf, right_line)
-            && let Some(v) = editor.view_of_buffer_mut(right_buf)
-        {
-            v.set_cursor(off);
-        }
-        if let Some(off) = line_offset(editor, left_buf, left_line)
-            && let Some(v) = editor.view_of_buffer_mut(left_buf)
-        {
-            v.set_cursor(off);
-        }
-        for (id, buf, line) in [(right, right_buf, right_line), (left, left_buf, left_line)] {
-            if let Some(p) = editor.view_tree.window_mut(id) {
-                p.scroll_offset = line.saturating_sub(4);
-                p.scroll_left = 0;
-                p.scroll_pinned = true;
-                p.scroll_left_pinned = true;
-                p.scroll_buf = Some(buf);
-            }
-        }
+        scroll_diff_panes(editor, &view, left_line, right_line, true);
     }
 }
 
@@ -472,7 +478,43 @@ fn cursor_line_of(editor: &Editor, key: usize) -> usize {
 fn line_offset(editor: &Editor, key: usize, line: usize) -> Option<usize> {
     let arc = editor.buffers.get(key)?;
     let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
-    buf.line_start_offset(line)
+    let clamped = line.min(buf.line_count().saturating_sub(1));
+    buf.line_start_offset(clamped)
+}
+
+/// Move both diff panes' cursors and pinned viewports to their target hunk
+/// lines.  `scroll_cursor` must match the new cursor offset so
+/// `sync_viewport_scroll` does not treat the cursor move as an unpin event.
+fn scroll_diff_panes(
+    editor: &mut Editor,
+    view: &DiffView,
+    left_line: usize,
+    right_line: usize,
+    reset_horizontal: bool,
+) {
+    let right_off = line_offset(editor, view.right_buf, right_line).unwrap_or(0);
+    if let Some(v) = editor.view_of_buffer_mut(view.right_buf) {
+        v.set_cursor(right_off);
+    }
+    let left_off = line_offset(editor, view.left_buf, left_line).unwrap_or(0);
+    if let Some(v) = editor.view_of_buffer_mut(view.left_buf) {
+        v.set_cursor(left_off);
+    }
+    for (id, buf, line, off) in [
+        (view.right, view.right_buf, right_line, right_off),
+        (view.left, view.left_buf, left_line, left_off),
+    ] {
+        if let Some(p) = editor.view_tree.window_mut(id) {
+            p.scroll_offset = line.saturating_sub(4);
+            p.scroll_pinned = true;
+            p.scroll_buf = Some(buf);
+            p.scroll_cursor = Some(off);
+            if reset_horizontal {
+                p.scroll_left = 0;
+                p.scroll_left_pinned = true;
+            }
+        }
+    }
 }
 
 fn jump_hunk(editor: &mut Editor, forward: bool) -> CommandResult {
@@ -492,26 +534,7 @@ fn jump_hunk(editor: &mut Editor, forward: bool) -> CommandResult {
     };
     let right_line = hunk_start_line(&hunks[idx]);
     let left_line = hunks[idx].old_start.saturating_sub(1);
-    if let Some(off) = line_offset(editor, view.right_buf, right_line)
-        && let Some(v) = editor.view_of_buffer_mut(view.right_buf)
-    {
-        v.set_cursor(off);
-    }
-    if let Some(off) = line_offset(editor, view.left_buf, left_line)
-        && let Some(v) = editor.view_of_buffer_mut(view.left_buf)
-    {
-        v.set_cursor(off);
-    }
-    for (id, buf, line) in [
-        (view.right, view.right_buf, right_line),
-        (view.left, view.left_buf, left_line),
-    ] {
-        if let Some(p) = editor.view_tree.window_mut(id) {
-            p.scroll_offset = line.saturating_sub(4);
-            p.scroll_pinned = true;
-            p.scroll_buf = Some(buf);
-        }
-    }
+    scroll_diff_panes(editor, &view, left_line, right_line, false);
     editor.frame_dirty = true;
     Ok(())
 }

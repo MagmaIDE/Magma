@@ -636,6 +636,25 @@ fn dispatch_scroll(ed: &mut Editor, x: u16, y: u16, delta: i32) {
     pane.scroll_pinned = true;
     pane.scroll_buf = Some(buf_id);
     pane.scroll_cursor = cursor;
+    let link = pane.scroll_link;
+    if let Some(link) = link {
+        let partner_ids: Vec<(crate::state::id::WindowId, Option<usize>)> = ed
+            .view_tree
+            .panes()
+            .iter()
+            .filter(|p| p.id != pane_id && p.scroll_link == Some(link))
+            .map(|p| (p.id, p.buffer_id))
+            .collect();
+        for (pid, pbuf) in partner_ids {
+            let pcur = pbuf.and_then(|b| ed.view_of_buffer(b).map(|v| v.cursor.offset));
+            if let Some(p) = ed.view_tree.pane_mut(pid) {
+                p.scroll_offset = new_top;
+                p.scroll_pinned = true;
+                p.scroll_buf = pbuf;
+                p.scroll_cursor = pcur;
+            }
+        }
+    }
 }
 
 /// Horizontal wheel/trackpad pan of the pane under the pointer.  Sign mirrors
@@ -714,6 +733,25 @@ fn dispatch_scroll_x(ed: &mut Editor, x: u16, y: u16, delta: i32) {
     pane.scroll_left_pinned = true;
     pane.scroll_buf = Some(buf_id);
     pane.scroll_cursor = cursor;
+    let link = pane.scroll_link;
+    if let Some(link) = link {
+        let partner_ids: Vec<(crate::state::id::WindowId, Option<usize>)> = ed
+            .view_tree
+            .panes()
+            .iter()
+            .filter(|p| p.id != pane_id && p.scroll_link == Some(link))
+            .map(|p| (p.id, p.buffer_id))
+            .collect();
+        for (pid, pbuf) in partner_ids {
+            let pcur = pbuf.and_then(|b| ed.view_of_buffer(b).map(|v| v.cursor.offset));
+            if let Some(p) = ed.view_tree.pane_mut(pid) {
+                p.scroll_left = new_left;
+                p.scroll_left_pinned = true;
+                p.scroll_buf = pbuf;
+                p.scroll_cursor = pcur;
+            }
+        }
+    }
 }
 
 /// Widest visible line in display cells — the horizontal pan bound.  Shared
