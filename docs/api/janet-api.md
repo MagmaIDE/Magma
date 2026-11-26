@@ -2271,7 +2271,8 @@ plugin-facing form that builds this spec.
 
 ### `(theme/list)` → `[{:name :label :mode :aliases} …]`
 
-All registered themes, grouped by contributing plugin.
+All registered themes in registration order — the order the Settings
+picker groups by family.
 
 ### `(theme/resolve name)` → table or nil
 

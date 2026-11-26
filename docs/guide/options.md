@@ -13,7 +13,7 @@ project (`project/option-set`).
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `gui-theme` | enum (28 variants) | `intellij-dark` | Chrome palette: IntelliJ, Catppuccin, Monokai, Ayu, Dracula, Tokyo Night, or Noctis variants |
+| `gui-theme` | enum (plugin themes) | `magma-dark` | Color theme; provided by the bundled theme plugins (one plugin per family under `plugins/<family>/` — the Settings picker lists every registered variant).  The built-in magma pair stays available even without plugins, and unknown names fall back to `magma-dark`.  Legacy names (`mocha`, `tokyonight-storm`, …) still resolve through registered aliases. |
 | `breadcrumb-enabled` | bool | `true` | Show the path breadcrumb under the tab bar |
 | `minimap-enabled` | bool | `false` | Show the code minimap instead of the scrollbar |
 

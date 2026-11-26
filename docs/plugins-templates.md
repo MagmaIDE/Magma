@@ -44,6 +44,7 @@ plugins/rust/
 | `:filenames` | `{lang [name …]}` — exact file basenames mapped to `<lang>-mode` (Makefile, Dockerfile, Jenkinsfile …) |
 | `:lsp` | `{lang spec}` — language-server launch policy (see below) |
 | `:toolchain` | One `toolchain/register` spec (see below) |
+| `:core` | Load right after discovery, without waiting for a project or an offer — for plugins providing editor-wide surfaces (themes) rather than per-project language support |
 | `:capabilities` | `[:filesystem :network :process-execution :editor-access]` |
 
 A manifest that declares `:lsp` must also declare the
@@ -225,6 +226,41 @@ built-in candidate list first, then the toolchain's `:debug :adapter`
 declaration, or an explicit override.  Languages without a debugger
 simply declare no debuggable action; a missing adapter binary surfaces
 the existing actionable error when debugging is attempted.
+
+---
+
+## Color theme plugins
+
+Themes are plugin-contributed too: one plugin per family under
+`plugins/<family>/`, declared `:core` so it loads right after discovery
+and is always available.  Each variant registers through `theme/define`
+(a spec table of a kebab-case `:name`, a human `:label`, a `"dark"` or
+`"light"` `:mode`, optional legacy `:aliases`, and complete `:chrome`
+(19 colors), `:syntax` (11), and `:terminal` (fg/bg/cursor + 16 ANSI
+slots) palettes as `[r g b]` triples).  Completeness is validated at
+load — a typo dies there with the offending key named, not at first
+render.
+
+```janet
+# plugins/ayu/main.janet
+(theme/define
+  {:name "ayu-dark" :label "Ayu Dark" :mode "dark" :aliases ["ayu"]
+   :chrome {:chrome [1 1 2] :surface-panel [13 16 23] :surface [16 20 28] …}
+   :syntax {:keyword [255 143 64] :string [170 217 76] …}
+   :terminal {:fg [191 189 182] :bg [16 20 28] :cursor [255 180 84]
+              :ansi [[16 20 28] [240 113 120] …]}})
+```
+
+The Settings Theme picker reads the registry live: labels grouped by
+family (magma first, plugin families alphabetical, authored order
+within each), writing the picked id back to the `gui-theme` option.
+Unloading a family (Plugins page toggle or a project's
+`.magma/plugins.janet`) removes exactly its themes, and the shell
+re-applies — a `gui-theme` value that no longer resolves falls back to
+the built-in magma pair.  `:aliases` keep settings written before ids
+settled resolving (`"mocha"` → `catppuccin-mocha`).  The `colorscheme`
+command resolves plugin themes and aliases first, then falls back to
+user files in `~/.config/magma/themes/`.
 
 ---
 
