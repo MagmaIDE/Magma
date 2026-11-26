@@ -12,6 +12,7 @@
 (gutter/add-provider ":diagnostics")
 (gutter/add-provider ":exec-line")
 (gutter/add-provider ":line-numbers")
+(gutter/add-provider ":run-gutter")
 (gutter/add-provider ":folding")
 
 # Default fold icons — fold chevrons, baked as geometry by the glyph atlas

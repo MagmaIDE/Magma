@@ -117,10 +117,18 @@ unsafe extern "C-unwind" fn c_provider_update(argc: i32, argv: *mut Janet) -> Ja
                 } else {
                     String::new()
                 };
-                let style = ed.resolve_face_style(&face).unwrap_or_else(|| Style {
-                    fg: ed.theme_color("fg"),
-                    bg: ed.theme_color("line-num-bg"),
-                    ..Default::default()
+                let style = ed.resolve_face_style(&face).unwrap_or_else(|| {
+                    let is_run = face == "gutter-run";
+                    Style {
+                        fg: if is_run {
+                            ed.theme_color("diff-add")
+                        } else {
+                            ed.theme_color("fg")
+                        },
+                        bg: ed.theme_color("line-num-bg"),
+                        bold: is_run,
+                        ..Default::default()
+                    }
                 });
                 cells.push((line, text, style));
             }

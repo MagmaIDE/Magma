@@ -339,6 +339,10 @@ pub fn init_vm() {
         include_str!("../../../builtins/plugins/vcs_gutter.janet"),
     );
     load_builtin(
+        "builtins/plugins/run_gutter.janet",
+        include_str!("../../../builtins/plugins/run_gutter.janet"),
+    );
+    load_builtin(
         "builtins/janet_eval.janet",
         include_str!("../../../builtins/janet_eval.janet"),
     );

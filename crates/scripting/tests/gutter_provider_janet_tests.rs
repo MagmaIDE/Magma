@@ -198,3 +198,84 @@ fn set_line_number_format_nil_clears_fn() {
         assert!(ed.gutter.line_number_fn.is_none());
     });
 }
+
+// ── :run-gutter (main entry-point play icon) ─────────────────────────────────
+
+#[test]
+fn run_gutter_marks_main_function_with_green_play_icon() {
+    janet_test!(ed, {
+        // Rust buffer with fn main() on line 2 (0-based).
+        let buf = ed.create_buffer("main.rs");
+        {
+            let mut b = ed.buffers.get(buf).unwrap().lock().unwrap();
+            b.insert(0, "use std::io;\n\nfn main() {\n    println!(\"hi\");\n}\n");
+            b.major_mode = kernel::text_engine::MajorMode::Custom("rust-mode".to_string());
+        }
+        scripting::eval(&format!(r#"(run-gutter/refresh {buf})"#));
+
+        let cell = ed
+            .gutter
+            .cached_cell(":run-gutter", buf, 2)
+            .expect("fn main() line should carry a play marker");
+        assert_eq!(cell.text, "▶");
+        assert_eq!(cell.style.fg, ed.theme_color("diff-add"));
+        assert!(cell.style.bold);
+        assert!(
+            ed.gutter.cached_cell(":run-gutter", buf, 0).is_none(),
+            "non-main lines stay blank"
+        );
+
+        // Python buffer with if __name__ == "__main__": on line 1.
+        let py_buf = ed.create_buffer("app.py");
+        {
+            let mut b = ed.buffers.get(py_buf).unwrap().lock().unwrap();
+            b.insert(0, "def helper(): pass\nif __name__ == \"__main__\":\n    helper()\n");
+            b.major_mode = kernel::text_engine::MajorMode::Custom("python-mode".to_string());
+        }
+        scripting::eval(&format!(r#"(run-gutter/refresh {py_buf})"#));
+        let py_cell = ed
+            .gutter
+            .cached_cell(":run-gutter", py_buf, 1)
+            .expect("python __main__ guard should carry a play marker");
+        assert_eq!(py_cell.text, "▶");
+        assert_eq!(py_cell.style.fg, ed.theme_color("diff-add"));
+    });
+}
+
+#[test]
+fn clicking_run_gutter_play_icon_invokes_run_config() {
+    janet_test!(ed, {
+        let called = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = std::sync::Arc::clone(&called);
+        ed.commands.register_fn(
+            "run-config",
+            "stub run-config",
+            vec![kernel::command::args::ArgSpec::optional(
+                "name",
+                kernel::command::args::ArgType::String,
+                kernel::command::args::ArgValue::String(String::new()),
+            )],
+            move |_ed, _args| {
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            },
+        );
+
+        let buf = ed.create_buffer("main.go");
+        {
+            let mut b = ed.buffers.get(buf).unwrap().lock().unwrap();
+            b.insert(0, "package main\n\nfunc main() {}\n");
+            b.major_mode = kernel::text_engine::MajorMode::Custom("go-mode".to_string());
+        }
+        scripting::eval(&format!(r#"(run-gutter/refresh {buf})"#));
+        scripting::eval(&format!(
+            r#"(event/emit "gutter-clicked" {{"column" ":run-gutter" "buf" "{buf}" "line" "2"}})"#
+        ));
+        ed.events.drain_and_dispatch();
+
+        assert!(
+            called.load(std::sync::atomic::Ordering::SeqCst),
+            "clicking the ▶ marker on func main() must invoke run-config"
+        );
+    });
+}
