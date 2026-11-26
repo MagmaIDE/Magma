@@ -6,6 +6,7 @@
 
 pub mod dap_client;
 mod event;
+mod launch;
 
 pub use event::{Event, EventSink};
 
@@ -350,9 +351,13 @@ pub fn spawn_session(
     std::thread::Builder::new()
         .name(format!("dap-init-{session_id}"))
         .spawn(move || {
-            let result =
-                dap_client::DapHandle::start(&adapter, session_id, launch_config, bg.clone())
-                    .map(std::sync::Arc::new);
+            let resolved = match launch_config {
+                Some(cfg) => launch::resolve_launch_config(cfg, session_id, &bg).map(Some),
+                None => Ok(None),
+            };
+            let result = resolved
+                .and_then(|cfg| dap_client::DapHandle::start(&adapter, session_id, cfg, bg.clone()))
+                .map(std::sync::Arc::new);
             bg.send_event(BackgroundEvent::Dap(Event::Started { session_id, result }));
         })
         .map_err(|e| format!("dap-init thread: {e}"))?;
