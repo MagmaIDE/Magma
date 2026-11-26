@@ -52,6 +52,13 @@ pub(super) fn dispatch<S: EventSink>(core: &Arc<Core>, language_id: &str, sink: 
                     diagnostics,
                 });
             }
+            "experimental/serverStatus" => {
+                if params.get("quiescent").and_then(Value::as_bool) == Some(true) {
+                    sink.send(Event::Quiescent {
+                        language: language_id.to_string(),
+                    });
+                }
+            }
             "$/progress" => {
                 let token = params
                     .pointer("/value/token")

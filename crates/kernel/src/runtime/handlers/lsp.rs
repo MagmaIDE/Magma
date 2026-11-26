@@ -134,6 +134,7 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
             }
             ed.semantic
                 .update_diagnostics(&crate::semantic::lsp_proto::uri_to_path(&path), diagnostics);
+            ed.quickfix_epoch += 1;
             if let Some(buf) = buffer_id {
                 crate::inlay_hints::request(ed, buf);
             }
@@ -188,11 +189,31 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
                 },
             );
         }
+        Event::Quiescent { language } => {
+            let ids: Vec<usize> = ed
+                .buffers
+                .iter()
+                .map(|(key, _)| key)
+                .filter(|key| ed.lsp.language_for_buffer(*key).as_deref() == Some(language.as_str()))
+                .collect();
+            for buf in ids {
+                ed.inlay.requested_revision.remove(&buf);
+                crate::inlay_hints::request(ed, buf);
+            }
+        }
         Event::RequestTimedOut {
             method,
-            buf_key: _,
+            buf_key,
             revision: _,
         } => {
+            // Hints and tokens are background refreshes: retry on the next
+            // edit or quiescence instead of nagging.
+            if method == "textDocument/inlayHint" {
+                if let Some(buf) = buf_key {
+                    ed.inlay.requested_revision.remove(&buf);
+                }
+                return;
+            }
             ed.show_message(
                 crate::state::MessageKind::Info,
                 format!("language server: {method} timed out"),

@@ -342,6 +342,7 @@ fn start_reports_a_missing_binary() {
         &[],
         "rust",
         None,
+        None,
         Collect::new(),
     )
     .unwrap_err();
@@ -358,7 +359,7 @@ fn start_reports_a_missing_binary() {
 #[test]
 fn a_server_that_dies_before_initialize_fails_fast() {
     let started = std::time::Instant::now();
-    let err = LspHandle::start("/usr/bin/true", &[], "rust", None, Collect::new()).unwrap_err();
+    let err = LspHandle::start("/usr/bin/true", &[], "rust", None, None, Collect::new()).unwrap_err();
     assert!(
         started.elapsed() < std::time::Duration::from_secs(5),
         "an exited server must not wait out the init timeout: {:?}",
@@ -406,7 +407,7 @@ fn shutdown_sends_the_request_then_exit_before_killing() {
 fn spawn_failure_reports_the_missing_binary() {
     let sink = Collect::new();
     let err =
-        LspHandle::start("magma-no-such-lsp-binary-9f1c", &[], "rust", None, sink).unwrap_err();
+        LspHandle::start("magma-no-such-lsp-binary-9f1c", &[], "rust", None, None, sink).unwrap_err();
     assert!(err.contains("Failed to spawn"), "unexpected error: {err}");
 }
 

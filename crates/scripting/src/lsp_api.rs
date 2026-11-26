@@ -42,7 +42,12 @@ unsafe extern "C-unwind" fn c_lsp_start(argc: i32, argv: *mut Janet) -> Janet {
             .clone()
             .map(|p| p.to_string_lossy().into_owned());
 
-        // The initialize handshake blocks up to 10s — it must never block
+        let init_options = ed
+            .options
+            .get(&format!("{language}-lsp-init-options"))
+            .and_then(|raw| serde_json::from_str(raw).ok());
+
+        // The initialize handshake blocks up to 30s — it must never block
         // the foreground, so it runs on its own thread and the result lands
         // via the `Lsp(Started)` background event.
         std::thread::Builder::new()
@@ -53,6 +58,7 @@ unsafe extern "C-unwind" fn c_lsp_start(argc: i32, argv: *mut Janet) -> Janet {
                     &args,
                     &language,
                     root,
+                    init_options,
                     bg.clone(),
                 )
                 .map(std::sync::Arc::new);

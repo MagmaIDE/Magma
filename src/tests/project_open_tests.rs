@@ -623,6 +623,7 @@ fn switching_projects_shuts_down_lsp_terminals_and_debug() {
         &[],
         "rust",
         Some(a.to_string_lossy().into_owned()),
+        None,
         NoopSink,
     )
     .expect("fake server starts");

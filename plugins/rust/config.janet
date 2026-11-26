@@ -10,6 +10,17 @@
 # LSP server executable
 (option/set "rust-lsp-command" "rust-analyzer")
 
+# rust-analyzer startup options (JSON): index eagerly, run build scripts and
+# proc macros so generated code resolves, prime caches, and `cargo check`
+# for diagnostics.  Override in init.janet.
+(option/set "rust-lsp-init-options"
+  (string "{\"cargo\":{\"buildScripts\":{\"enable\":true}},"
+          "\"procMacro\":{\"enable\":true},"
+          "\"cachePriming\":{\"enable\":true},"
+          "\"checkOnSave\":true,"
+          "\"check\":{\"command\":\"check\",\"allTargets\":true},"
+          "\"inlayHints\":{\"typeHints\":{\"enable\":true},\"parameterHints\":{\"enable\":true}}}"))
+
 # Maximum line length used by format hints
 (option/set "rust-max-line-length" "100")
 

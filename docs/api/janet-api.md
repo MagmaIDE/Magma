@@ -938,7 +938,7 @@ Return all key→command pairs registered in the named layer.
 ## lsp/ — Language Server Protocol
 
 ### `(lsp/start language-id command & args)` → nil
-Starts the server and performs the initialize handshake off the editor thread; readiness arrives via the `lsp-initialized` event.
+Starts the server and performs the initialize handshake off the editor thread, passing the JSON in the `<language-id>-lsp-init-options` option as `initializationOptions`; readiness arrives via the `lsp-initialized` event.
 
 ### `(lsp/did-open language-id buffer-id)` → nil
 Tells the server the buffer is open, sending its full text at the current revision as the document version.

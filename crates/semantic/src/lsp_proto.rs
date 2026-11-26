@@ -124,11 +124,20 @@ pub fn uri_matches_path(uri: &str, buf_path: &str) -> bool {
 
 /// Build `initialize` params.  A real rootUri matters: rust-analyzer refuses
 /// to index without one.
-pub fn initialize_params(root: Option<&str>) -> Value {
+pub fn initialize_params(root: Option<&str>, init_options: Option<Value>) -> Value {
     json!({
+        "initializationOptions": init_options,
+        "workspaceFolders": root.map(|r| json!([{
+            "uri": path_to_uri(r),
+            "name": r.rsplit(['/', '\\']).next().unwrap_or(r),
+        }])),
         "processId": std::process::id(),
         "capabilities": {
+            "window": { "workDoneProgress": true },
+            "experimental": { "serverStatusNotification": true },
+            "workspace": { "workspaceFolders": true, "configuration": false },
             "textDocument": {
+                "inlayHint": { "dynamicRegistration": false },
                 "synchronization": { "didSave": true },
                 "hover": { "contentFormat": ["plaintext", "markdown"] },
                 "completion": {

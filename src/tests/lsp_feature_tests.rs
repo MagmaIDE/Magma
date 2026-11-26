@@ -228,10 +228,24 @@ fn test_build_request_format() {
 
 #[test]
 fn test_initialize_params_shape() {
-    let params = lsp_proto::initialize_params(Some("/Users/me/my proj"));
+    let params = lsp_proto::initialize_params(Some("/Users/me/my proj"), None);
     assert_eq!(params["rootUri"], "file:///Users/me/my%20proj");
-    let params = lsp_proto::initialize_params(None);
+    assert_eq!(params["workspaceFolders"][0]["name"], "my proj");
+    let params = lsp_proto::initialize_params(None, None);
     assert!(params["rootUri"].is_null());
+}
+
+#[test]
+fn test_initialize_params_advertise_hints_status_and_options() {
+    let opts = serde_json::json!({"cargo": {"buildScripts": {"enable": true}}});
+    let params = lsp_proto::initialize_params(Some("/p"), Some(opts.clone()));
+    assert_eq!(params["initializationOptions"], opts);
+    assert!(params["capabilities"]["textDocument"]["inlayHint"].is_object());
+    assert_eq!(
+        params["capabilities"]["experimental"]["serverStatusNotification"],
+        true
+    );
+    assert_eq!(params["capabilities"]["window"]["workDoneProgress"], true);
 }
 
 // ── Server hover text reaches the hover card ─────────────────────────

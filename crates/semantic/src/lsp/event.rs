@@ -110,6 +110,9 @@ pub enum Event {
     /// A request aged past the deadline: the client dropped its pending
     /// entry and sent `$/cancelRequest`.  A late answer is discarded with
     /// the pending entry.
+    /// The server finished loading and indexing its workspace
+    /// (`experimental/serverStatus` with `quiescent: true`).
+    Quiescent { language: String },
     RequestTimedOut {
         method: String,
         buf_key: Option<usize>,

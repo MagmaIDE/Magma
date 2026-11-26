@@ -36,8 +36,11 @@ pub use protocol::{
 pub use registry::LspRegistry;
 pub use semantic_tokens::{SemanticLegend, SemanticToken, decode_semantic_tokens};
 
-const INIT_TIMEOUT: Duration = Duration::from_secs(10);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const INIT_TIMEOUT: Duration = Duration::from_secs(30);
+// A cold workspace load (cargo metadata, build scripts, proc macros) queues
+// every request behind it for minutes; a short deadline just cancels work the
+// server would have answered.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// One in-flight request, kept until its response (or its timeout).
 #[derive(Debug, Clone)]
@@ -112,6 +115,7 @@ impl LspHandle {
         args: &[String],
         language_id: &str,
         root: Option<String>,
+        init_options: Option<Value>,
         sink: S,
     ) -> Result<LspHandle, String>
     where
@@ -170,7 +174,7 @@ impl LspHandle {
         };
 
         // The awaited handshake: the reader signals when the response lands.
-        let init_params = lsp_proto::initialize_params(root.as_deref());
+        let init_params = lsp_proto::initialize_params(root.as_deref(), init_options);
         let id = handle.request_internal("initialize", init_params, None);
         match init_rx.recv_timeout(INIT_TIMEOUT) {
             Ok(Ok(())) => {}
