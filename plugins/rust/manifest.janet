@@ -14,10 +14,12 @@
                :language "rust"
                :detect ["Cargo.toml"]
                :debug {:adapter "codelldb"}
-               :actions {"build"  {:program "cargo" :args ["build"]}
-                         "test"   {:program "cargo" :args ["test"]}
-                         "run"    {:program "cargo" :args ["run"] :debuggable true}
-                         "clean"  {:program "cargo" :args ["clean"]}
-                         "format" {:program "cargo" :args ["fmt"]}
-                         "lint"   {:program "cargo" :args ["clippy"]}}}
+               :actions {"build"       {:program "cargo" :args ["build" "--all-targets"]}
+                         "check"       {:program "cargo" :args ["check" "--all-targets"]}
+                         "test"        {:program "cargo" :args ["test"]}
+                         "run"         {:program "cargo" :args ["run"] :debuggable true}
+                         "run-release" {:program "cargo" :args ["run" "--release"]}
+                         "clean"       {:program "cargo" :args ["clean"]}
+                         "format"      {:program "cargo" :args ["fmt"]}
+                         "lint"        {:program "cargo" :args ["clippy" "--all-targets"]}}}
    :capabilities [:process-execution :editor-access]})
