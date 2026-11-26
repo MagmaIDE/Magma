@@ -61,9 +61,9 @@ pub fn play_alpha(px: u32, py: u32, cell_w: u32, cell_h: u32) -> u8 {
     let ch = cell_h.max(1) as f32;
     let cx = cw / 2.0;
     let cy = ch / 2.0;
-    let r = cw.min(ch) * 0.36;
-    let x_left = cx - r * 0.75;
-    let x_right = cx + r * 0.95;
+    let r = cw.min(ch) * 0.45;
+    let x_left = cx - r * 0.78;
+    let x_right = cx + r * 0.96;
     let x = px as f32 + 0.5;
     let y = py as f32 + 0.5;
     let dx = (x_left - x).max(x - x_right);
@@ -112,8 +112,8 @@ pub fn bar_alpha(px: u32, py: u32, cell_w: u32, cell_h: u32) -> u8 {
     let ch = cell_h.max(1) as f32;
     let x = px as f32 + 0.5;
     let y = py as f32 + 0.5;
-    let dx = (cw * 0.10 - x).max(x - cw * 0.52);
-    let dy = (ch * 0.04 - y).max(y - ch * 0.96);
+    let dx = (cw * 0.08 - x).max(x - cw * 0.52);
+    let dy = (ch * 0.03 - y).max(y - ch * 0.97);
     antialias(dx.max(dy))
 }
 
@@ -129,7 +129,7 @@ pub fn chevron_alpha(px: u32, py: u32, cell_w: u32, cell_h: u32, down: bool) -> 
     let cy = ch / 2.0;
     // The same shape rotated a quarter turn: the open mark is broad and
     // shallow, the closed one tall and narrow.
-    let (half_breadth, half_depth) = (base * 0.32, base * 0.18);
+    let (half_breadth, half_depth) = (base * 0.38, base * 0.22);
     // A polyline in path order: the two strokes meet at the vertex, and
     // only the union of the segments carries ink.
     let pts: [(f32, f32); 3] = if down {
@@ -145,7 +145,7 @@ pub fn chevron_alpha(px: u32, py: u32, cell_w: u32, cell_h: u32, down: bool) -> 
             (cx - half_depth, cy + half_breadth),
         ]
     };
-    let half_stroke = (base * 0.06).max(0.7);
+    let half_stroke = (base * 0.08).max(0.85);
     let x = px as f32 + 0.5;
     let y = py as f32 + 0.5;
     let mut dist = f32::INFINITY;
@@ -276,7 +276,7 @@ mod tests {
         }
         // Orientation: the vertex sits below centre when open (▾) and right
         // of centre when folded (▸).
-        let depth = CW.min(CH) as f32 * 0.18;
+        let depth = CW.min(CH) as f32 * 0.22;
         let down_vertex_y = (CH as f32 / 2.0 + depth) as u32;
         assert!(
             (0..CW).any(|px| chevron_alpha(px, down_vertex_y, CW, CH, true) > 0),
@@ -286,6 +286,20 @@ mod tests {
         assert!(
             chevron_alpha(right_vertex_x, CH / 2, CW, CH, false) > 0,
             "the folded chevron must point right"
+        );
+    }
+
+    #[test]
+    fn play_marker_is_solid_at_center_and_clear_at_corners() {
+        assert_eq!(play_alpha(CW / 2, CH / 2, CW, CH), 255);
+        assert_eq!(play_alpha(0, 0, CW, CH), 0);
+        assert_eq!(play_alpha(CW - 1, CH - 1, CW, CH), 0);
+        let ink_cols = (0..CW)
+            .filter(|&px| play_alpha(px, CH / 2, CW, CH) > 0)
+            .count();
+        assert!(
+            ink_cols >= (CW * 2 / 3) as usize,
+            "play icon should fill most of the cell"
         );
     }
 
