@@ -1,19 +1,23 @@
 # Erlang language plugin — IntelliJ-style bundle.
 #
-# One plugin owns everything about erlang: highlighting, completion,
-# major mode.
+# One plugin owns everything about Erlang: highlighting, completion, LSP,
+# major mode, formatting, toolchains, and project templates.
 (plugin/define
   {:name "erlang"
-   :version "0.2.0"
+   :version "0.3.0"
    :entry "main.janet"
    :languages ["erlang"]
    :extensions {"erlang" ["erl" "hrl"]}
-   :lsp {"erlang" {:markers ["rebar.config"]}}
+   :lsp {"erlang" {:markers ["rebar.config" "erlang.mk"] :single-file true}}
    :toolchain {:id "erlang.rebar3"
                :language "erlang"
                :detect ["rebar.config"]
-               :actions {"build" {:program "rebar3" :args ["compile"]}
-                         "test"  {:program "rebar3" :args ["eunit"]}
-                         "run"   {:program "rebar3" :args ["shell"]}
-                         "clean" {:program "rebar3" :args ["clean"]}}}
+               :lifecycle ["clean" "build" "test" "ct" "lint" "format" "run"]
+               :actions {"build"  {:program "rebar3" :args ["compile"]}
+                         "test"   {:program "rebar3" :args ["eunit"]}
+                         "ct"     {:program "rebar3" :args ["ct"]}
+                         "lint"   {:program "rebar3" :args ["dialyzer"]}
+                         "format" {:program "rebar3" :args ["fmt" "-w"]}
+                         "run"    {:program "rebar3" :args ["shell"]}
+                         "clean"  {:program "rebar3" :args ["clean"]}}}
    :capabilities [:process-execution :editor-access]})

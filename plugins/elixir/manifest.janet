@@ -1,20 +1,24 @@
 # Elixir language plugin — IntelliJ-style bundle.
 #
-# One plugin owns everything about elixir: highlighting, completion,
-# major mode and formatting.
+# One plugin owns everything about Elixir: highlighting, completion, LSP,
+# major mode, formatting, toolchains, and project templates.
 (plugin/define
   {:name "elixir"
-   :version "0.2.0"
+   :version "0.3.0"
    :entry "main.janet"
    :languages ["elixir"]
    :extensions {"elixir" ["ex" "exs"]}
-   :lsp {"elixir" {:markers ["mix.exs"]}}
+   :lsp {"elixir" {:markers ["mix.exs"] :single-file true}}
    :toolchain {:id "elixir.mix"
                :language "elixir"
                :detect ["mix.exs"]
-               :actions {"build"  {:program "mix" :args ["compile"]}
+               :lifecycle ["deps" "clean" "build" "test" "run" "lint" "format" "doc"]
+               :actions {"deps"   {:program "mix" :args ["deps.get"]}
+                         "build"  {:program "mix" :args ["compile"]}
                          "test"   {:program "mix" :args ["test"]}
                          "run"    {:program "mix" :args ["run"]}
                          "clean"  {:program "mix" :args ["clean"]}
-                         "format" {:program "mix" :args ["format"]}}}
+                         "lint"   {:program "mix" :args ["credo"]}
+                         "format" {:program "mix" :args ["format"]}
+                         "doc"    {:program "mix" :args ["docs"]}}}
    :capabilities [:process-execution :editor-access]})

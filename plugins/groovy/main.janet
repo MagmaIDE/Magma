@@ -6,8 +6,6 @@
 (semantic/register-provider "groovy" "lsp")
 
 # ── Fallback highlighting ────────────────────────────────────────────────────
-# Keyword tables drive the built-in highlighter until a tree-sitter grammar
-# is installed for the language.
 
 (syntax/define-rules "groovy"
   ["def" "if" "else" "for" "while" "in" "return" "switch" "case"
@@ -32,3 +30,29 @@
             (def width (option/get "groovy-indent-width"))
             (option/set-local "tab-width" width)
             (option/set-local "indent-width" width))})
+
+# ── Formatting ───────────────────────────────────────────────────────────────
+
+(formatter/register "groovy" {:command "npm-groovy-lint" :args @["--format" "-"]})
+
+# ── Groovy IDE commands ──────────────────────────────────────────────────────
+
+(command/define "groovy-run-current-file"
+  (fn [&]
+    (when-let [buf (buffer/current)]
+      (if-let [path (buffer/path buf)]
+        (task/run (string "groovy " path) "groovy" @[path])
+        (editor/echo "Save buffer to a file before running" "error")))))
+
+(command/define "groovy-doctor"
+  (fn [&]
+    (def tools ["groovy" "groovyc" "gradle" "groovy-language-server" "npm-groovy-lint"])
+    (def parts @[])
+    (each t tools
+      (array/push parts (string t ":" (if (toolchain/find-extended t) "ok" "missing"))))
+    (editor/echo (string "Groovy doctor — " (string/join parts "  ")))))
+
+# ── Mode keybindings ─────────────────────────────────────────────────────────
+
+(keymap/set "g t" "lsp-type-definition" :groovy-mode)
+(keymap/set "space c r" "groovy-run-current-file" :groovy-mode)
