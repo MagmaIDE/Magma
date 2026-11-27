@@ -120,3 +120,39 @@ fn bracketed_warning_and_generic_warning_keep_warning_severity() {
     assert_eq!(d[1].diag.severity, DiagnosticSeverity::Warning);
     assert_eq!(d[1].diag.line, 11);
 }
+
+#[test]
+fn go_test_and_vet_diagnostics_parse() {
+    let text = concat!(
+        "--- FAIL: TestAdd (0.00s)\n",
+        "    math_test.go:42: expected 4, got 5\n",
+        "./pkg/calc.go:18:12: unreachable code\n",
+    );
+    let d = parse_tool_output("go test", text, cwd());
+    assert_eq!(d.len(), 2);
+    assert_eq!(d[0].path, "/repo/math_test.go");
+    assert_eq!(d[0].diag.line, 41);
+    assert_eq!(d[0].diag.message, "expected 4, got 5");
+    assert_eq!(d[1].path, "/repo/pkg/calc.go");
+    assert_eq!((d[1].diag.line, d[1].diag.column), (17, 11));
+}
+
+#[test]
+fn cmake_error_and_warning_blocks_parse() {
+    let text = concat!(
+        "CMake Error at CMakeLists.txt:12 (add_executable):\n",
+        "  Cannot find source file: src/missing.c\n",
+        "CMake Warning at cmake/opts.cmake:7 (message):\n",
+        "  Deprecated flag enabled\n",
+    );
+    let d = parse_tool_output("cmake", text, cwd());
+    assert_eq!(d.len(), 2);
+    assert_eq!(d[0].path, "/repo/CMakeLists.txt");
+    assert_eq!(d[0].diag.severity, DiagnosticSeverity::Error);
+    assert_eq!(d[0].diag.line, 11);
+    assert_eq!(d[0].diag.message, "Cannot find source file: src/missing.c");
+    assert_eq!(d[1].path, "/repo/cmake/opts.cmake");
+    assert_eq!(d[1].diag.severity, DiagnosticSeverity::Warning);
+    assert_eq!(d[1].diag.line, 6);
+    assert_eq!(d[1].diag.message, "Deprecated flag enabled");
+}

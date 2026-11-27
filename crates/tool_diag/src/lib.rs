@@ -104,9 +104,31 @@ pub fn parse_tool_output(_command: &str, text: &str, cwd: &Path) -> Vec<ToolDiag
     let lines: Vec<&str> = text.lines().collect();
 
     let mut pending: Option<(DiagnosticSeverity, String)> = None;
+    let mut pending_cmake: Option<(DiagnosticSeverity, String, usize)> = None;
     for line in &lines {
         let clean = strip_ansi(line);
         let trimmed = clean.trim();
+        if let Some((severity, path, line_no)) = pending_cmake.take() {
+            if !trimmed.is_empty() {
+                out.push(ToolDiag {
+                    path: resolve(&path, cwd),
+                    diag: Diagnostic {
+                        message: trimmed.to_string(),
+                        severity,
+                        line: line_no.saturating_sub(1),
+                        column: 0,
+                        end_line: line_no.saturating_sub(1),
+                        end_column: 0,
+                    },
+                });
+                continue;
+            }
+        }
+        if let Some(cmake) = parse_cmake_header(trimmed) {
+            pending_cmake = Some(cmake);
+            pending = None;
+            continue;
+        }
         // rustc/cargo message header — the span follows on the ` -->` line.
         if let Some(msg) = trimmed.strip_prefix("error") {
             let msg = msg
@@ -165,6 +187,21 @@ pub fn parse_tool_output(_command: &str, text: &str, cwd: &Path) -> Vec<ToolDiag
         }
     }
     out
+}
+
+/// Parse `CMake Error at CMakeLists.txt:12 (add_executable):` or
+/// `CMake Warning at ...:12:` headers; the message follows on the next line.
+fn parse_cmake_header(trimmed: &str) -> Option<(DiagnosticSeverity, String, usize)> {
+    let (severity, rest) = if let Some(r) = trimmed.strip_prefix("CMake Error at ") {
+        (DiagnosticSeverity::Error, r)
+    } else if let Some(r) = trimmed.strip_prefix("CMake Warning at ") {
+        (DiagnosticSeverity::Warning, r)
+    } else {
+        return None;
+    };
+    let loc = rest.split_whitespace().next()?;
+    let (path, line, _) = split_loc(loc)?;
+    Some((severity, path, line))
 }
 
 /// `path:line:col` (rustc span) with its message.
@@ -265,7 +302,11 @@ fn split_loc(loc: &str) -> Option<(String, usize, Option<usize>)> {
 }
 
 fn resolve(path: &str, cwd: &Path) -> String {
-    let p = Path::new(path);
+    let trimmed = path
+        .strip_prefix("./")
+        .or_else(|| path.strip_prefix(".\\"))
+        .unwrap_or(path);
+    let p = Path::new(trimmed);
     if p.is_absolute() {
         p.to_string_lossy().into_owned()
     } else {
