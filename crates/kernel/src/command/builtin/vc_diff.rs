@@ -614,6 +614,20 @@ fn hunk_op(editor: &mut Editor, stage: bool) -> CommandResult {
         let line = buf.slice(0, cursor).chars().filter(|&c| c == '\n').count();
         (line, view.patch.clone())
     };
+    // If there is no active VC backend (e.g. an Agent diff in a non-Git folder),
+    // fall back to reverting the file from its agent checkpoint on discard.
+    if active(editor).is_err() {
+        if !stage
+            && crate::agent::checkpoints::revert_file_from_checkpoint(editor, &view.path)?
+        {
+            close_diff(editor);
+            editor.frame_dirty = true;
+            editor.show_message(MessageKind::Info, "reverted agent changes");
+            return Ok(());
+        }
+        return Err("No active VC backend".to_string());
+    }
+
     let hunks = parse_hunks(&patch);
     let index = hunks
         .iter()
@@ -623,6 +637,10 @@ fn hunk_op(editor: &mut Editor, stage: bool) -> CommandResult {
         .get(index)
         .cloned()
         .ok_or_else(|| "Hunk is stale — reopen the diff".to_string())?;
+
+    if !single.contains("--- ") || !single.contains("+++ ") {
+        return Err("Patch has no file header — reopen the diff".to_string());
+    }
 
     let op = if stage {
         VcRemoteOp::StagePatch(single)

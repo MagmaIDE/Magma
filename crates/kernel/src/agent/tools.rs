@@ -20,6 +20,12 @@ pub fn requires_approval(call: &ToolCall) -> bool {
     match call.name.as_str() {
         "read_active_buffer"
         | "get_diagnostics"
+        | "workspace_diagnostics"
+        | "get_symbols"
+        | "grep_search"
+        | "find_files"
+        | "todo_write"
+        | "spawn_subagent"
         | "list_editor_commands"
         | "read_file"
         | "list_directory" => false,
@@ -34,6 +40,14 @@ pub fn requires_approval(call: &ToolCall) -> bool {
         }
         _ => true,
     }
+}
+
+/// Evaluate whether a tool call requires approval, taking custom tool specs into account.
+pub fn requires_approval_for_editor(ed: &Editor, call: &ToolCall) -> bool {
+    if let Some(spec) = ed.agent.custom_tools.iter().find(|t| t.name == call.name) {
+        return spec.requires_approval;
+    }
+    requires_approval(call)
 }
 
 /// Track observable side effects of an executed call for the session's file list.
@@ -88,6 +102,30 @@ pub fn tool_summary(call: &ToolCall) -> String {
         "list_directory" => {
             let p = args.get("path").and_then(Value::as_str).unwrap_or(".");
             format!("ls {p}")
+        }
+        "grep_search" => {
+            let pat = args.get("pattern").and_then(Value::as_str).unwrap_or("?");
+            format!("grep {pat}")
+        }
+        "find_files" => {
+            let pat = args.get("pattern").and_then(Value::as_str).unwrap_or("?");
+            format!("find {pat}")
+        }
+        "workspace_diagnostics" => {
+            let p = args.get("path").and_then(Value::as_str).unwrap_or("workspace");
+            format!("diagnostics {p}")
+        }
+        "get_symbols" => {
+            let q = args.get("query").and_then(Value::as_str).unwrap_or("*");
+            format!("symbols {q}")
+        }
+        "todo_write" => {
+            let n = args.get("todos").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
+            format!("update checklist ({n} items)")
+        }
+        "spawn_subagent" => {
+            let r = args.get("role").and_then(Value::as_str).unwrap_or("Researcher");
+            format!("subagent: {r}")
         }
         "run_editor_command" => {
             let cmd = args.get("command").and_then(Value::as_str).unwrap_or("?");
@@ -228,7 +266,13 @@ pub fn execute_tool(ed: &mut Editor, call: &ToolCall) -> String {
             match std::fs::write(path_obj, content) {
                 Ok(()) => {
                     reload_buffer_if_open(ed, &resolved, content);
-                    format!("ok: wrote {} bytes to {path_str}", content.len())
+                    let mut msg = format!("ok: wrote {} bytes to {path_str}", content.len());
+                    if let Some(diags) =
+                        crate::agent::search_tools::diagnostics_for_path(ed, &resolved, path_str)
+                    {
+                        msg.push_str(&format!("\nDiagnostics for {path_str}:\n{diags}"));
+                    }
+                    msg
                 }
                 Err(e) => format!("error writing '{path_str}': {e}"),
             }
@@ -243,6 +287,10 @@ pub fn execute_tool(ed: &mut Editor, call: &ToolCall) -> String {
             let Some(replacement) = args.get("replacement").and_then(Value::as_str) else {
                 return "error: edit_file requires replacement content".to_string();
             };
+            let replace_all = args
+                .get("replace_all")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             let resolved = crate::project::resolve_path(
                 ed.project_manager.project.root.as_deref(),
                 path_str,
@@ -250,21 +298,62 @@ pub fn execute_tool(ed: &mut Editor, call: &ToolCall) -> String {
             let path_obj = Path::new(&resolved);
             match std::fs::read_to_string(path_obj) {
                 Ok(content) => {
-                    if !content.contains(target) {
+                    let occurrences = content.matches(target).count();
+                    if occurrences == 0 {
                         return format!("error: target string not found in '{path_str}'");
                     }
-                    let occurrences = content.matches(target).count();
-                    let updated = content.replacen(target, replacement, 1);
+                    if occurrences > 1 && !replace_all {
+                        return format!(
+                            "error: target string appeared {occurrences} times in '{path_str}'; provide more surrounding context or set replace_all=true"
+                        );
+                    }
+                    let updated = if replace_all {
+                        content.replace(target, replacement)
+                    } else {
+                        content.replacen(target, replacement, 1)
+                    };
                     match std::fs::write(path_obj, &updated) {
                         Ok(()) => {
                             reload_buffer_if_open(ed, &resolved, &updated);
-                            format!("ok: replaced target in '{path_str}' (target appeared {occurrences} time(s))")
+                            let mut msg = format!(
+                                "ok: replaced {occurrences} occurrence(s) in '{path_str}'"
+                            );
+                            if let Some(diags) = crate::agent::search_tools::diagnostics_for_path(
+                                ed,
+                                &resolved,
+                                path_str,
+                            ) {
+                                msg.push_str(&format!("\nDiagnostics for {path_str}:\n{diags}"));
+                            }
+                            msg
                         }
                         Err(e) => format!("error saving edited file '{path_str}': {e}"),
                     }
                 }
                 Err(e) => format!("error reading '{path_str}': {e}"),
             }
+        }
+        "grep_search" => {
+            let pattern = args.get("pattern").and_then(Value::as_str).unwrap_or("");
+            let path = args.get("path").and_then(Value::as_str);
+            let ci = args
+                .get("case_insensitive")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            crate::agent::search_tools::grep_search(ed, pattern, path, ci)
+        }
+        "find_files" => {
+            let pattern = args.get("pattern").and_then(Value::as_str).unwrap_or("");
+            let path = args.get("path").and_then(Value::as_str);
+            crate::agent::search_tools::find_files(ed, pattern, path)
+        }
+        "workspace_diagnostics" => {
+            let path = args.get("path").and_then(Value::as_str);
+            crate::agent::search_tools::workspace_diagnostics(ed, path)
+        }
+        "get_symbols" => {
+            let query = args.get("query").and_then(Value::as_str);
+            crate::agent::search_tools::get_symbols(ed, query)
         }
         "list_directory" => {
             let path_str = args
@@ -366,6 +455,74 @@ pub fn execute_tool(ed: &mut Editor, call: &ToolCall) -> String {
                 Err(e) => format!("error: {e}"),
             }
         }
-        other => format!("error: unknown tool {other}"),
+        other => {
+            if let Some(spec) = ed
+                .agent
+                .custom_tools
+                .iter()
+                .find(|t| t.name == other)
+                .cloned()
+            {
+                let mut cmd_args: HashMap<String, ArgValue> = HashMap::new();
+                cmd_args.insert("arguments".into(), ArgValue::String(call.arguments.clone()));
+                if let Some(obj) = args.as_object() {
+                    for (k, v) in obj {
+                        let val = match v {
+                            Value::String(s) => s.clone(),
+                            Value::Number(n) => n.to_string(),
+                            Value::Bool(b) => b.to_string(),
+                            other => other.to_string(),
+                        };
+                        cmd_args.insert(k.clone(), ArgValue::String(val));
+                    }
+                }
+                match execute_command(ed, &spec.command, &cmd_args) {
+                    Ok(()) => format!("ok: executed custom tool '{other}'"),
+                    Err(e) => format!("error executing custom tool '{other}': {e}"),
+                }
+            } else {
+                format!("error: unknown tool {other}")
+            }
+        }
+    }
+}
+
+/// Session-aware tool execution (handles `todo_write` and `spawn_subagent`).
+pub fn execute_tool_in_session(ed: &mut Editor, session_id: u64, call: &ToolCall) -> String {
+    let args: Value = serde_json::from_str(&call.arguments).unwrap_or(json!({}));
+    match call.name.as_str() {
+        "todo_write" => {
+            let items: Vec<agent::TodoItem> = args
+                .get("todos")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|item| {
+                            Some(agent::TodoItem {
+                                id: item.get("id").and_then(Value::as_str)?.to_string(),
+                                content: item.get("content").and_then(Value::as_str)?.to_string(),
+                                status: item
+                                    .get("status")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("pending")
+                                    .to_string(),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let count = items.len();
+            ed.agent.set_todos(session_id, items);
+            format!("ok: updated checklist with {count} item(s)")
+        }
+        "spawn_subagent" => {
+            let role = args
+                .get("role")
+                .and_then(Value::as_str)
+                .unwrap_or("Researcher");
+            let prompt = args.get("prompt").and_then(Value::as_str).unwrap_or("");
+            crate::agent::subagent::run_read_only_subagent(ed, session_id, role, prompt)
+        }
+        _ => execute_tool(ed, call),
     }
 }

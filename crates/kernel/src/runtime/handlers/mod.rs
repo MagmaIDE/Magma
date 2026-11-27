@@ -92,6 +92,9 @@ pub(super) fn dispatch(ed: &mut Editor, event: BackgroundEvent) {
         BackgroundEvent::AgentThought { .. }
         | BackgroundEvent::AgentAction { .. }
         | BackgroundEvent::AgentStepResult { .. }
+        | BackgroundEvent::AgentStreamDelta { .. }
+        | BackgroundEvent::AgentThinkingDelta { .. }
+        | BackgroundEvent::AgentToolDone { .. }
         | BackgroundEvent::AgentLlmReply { .. }
         | BackgroundEvent::AgentResult { .. }
         | BackgroundEvent::AgentError { .. }

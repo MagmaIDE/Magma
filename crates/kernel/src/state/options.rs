@@ -115,6 +115,15 @@ pub const OPTION_SPECS: &[OptionSpec] = &[
         category: OptionCategory::Behavior,
     },
     OptionSpec {
+        name: "agent.sound",
+        label: "Agent notification sounds",
+        kind: OptionKind::Bool,
+        choices: &[],
+        default: "true",
+        description: "Play a sound when the agent finishes or asks for approval",
+        category: OptionCategory::Behavior,
+    },
+    OptionSpec {
         name: "agent.provider",
         label: "Agent provider",
         kind: OptionKind::Str,

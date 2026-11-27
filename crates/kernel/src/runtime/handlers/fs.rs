@@ -106,6 +106,7 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
             saved_rev,
         } => {
             ed.io.saves_in_flight.remove(&buf_key);
+            ed.io.record_recent_save(buf_key);
             let name = ed
                 .buffers
                 .get(buf_key)
@@ -172,6 +173,7 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
             auto_save_dirty_buffers(ed);
         }
         BackgroundEvent::AutoSaveWritten { buf_key, saved_rev } => {
+            ed.io.record_recent_save(buf_key);
             if let Some(arc) = ed.buffers.get_mut(buf_key) {
                 // Only the revision actually written becomes clean; edits
                 // made after the snapshot keep the buffer modified

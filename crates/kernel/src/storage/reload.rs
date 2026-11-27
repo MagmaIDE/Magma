@@ -37,6 +37,11 @@ pub fn handle_file_changed(ed: &mut Editor, disk_path: &str, kind: &str) {
         return;
     }
 
+    // Suppress OS watcher echoes of our own in-flight or just-completed save.
+    if ed.io.saves_in_flight.contains_key(&buf_key) || ed.io.is_recent_save(buf_key) {
+        return;
+    }
+
     let (dirty, name) = ed
         .buffers
         .get(buf_key)
@@ -166,4 +171,49 @@ pub fn apply_reload(ed: &mut Editor, buf_key: usize, content: Result<String, Str
             .mark_saved_at(rev);
     }
     ed.frame_dirty = true;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn watcher_echo_during_inflight_or_recent_save_does_not_warn() {
+        let dir = std::env::temp_dir().join(format!(
+            "magma-reload-echo-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("nothing.txt");
+        std::fs::write(&file, "v1\n").unwrap();
+        let canon = std::fs::canonicalize(&file)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+
+        let mut ed = Editor::new(Box::new(crate::storage::disk::DiskFileSystem::new()));
+        let key = ed.create_buffer_from_str("nothing.txt", "v1\n");
+        {
+            let arc = ed.buffers.get(key).unwrap();
+            let mut buf = arc.lock().unwrap();
+            buf.path = Some(canon.clone());
+            buf.insert(0, "edit ");
+        }
+
+        // In-flight save suppresses the watcher conflict warning.
+        ed.io.saves_in_flight.insert(key, 1);
+        handle_file_changed(&mut ed, &canon, "modified");
+        assert!(ed.status_message.is_none(), "in-flight save must not warn");
+
+        // Just-completed save also suppresses late FSEvents echoes.
+        ed.io.saves_in_flight.remove(&key);
+        ed.io.record_recent_save(key);
+        handle_file_changed(&mut ed, &canon, "modified");
+        assert!(ed.status_message.is_none(), "recent save echo must not warn");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

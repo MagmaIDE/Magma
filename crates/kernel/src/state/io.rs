@@ -12,9 +12,24 @@ pub struct IoState {
     /// pool but not yet confirmed on disk.  A buffer stays "dirty" for the
     /// quit guard until its write lands.
     pub saves_in_flight: std::collections::HashMap<usize, u64>,
+    /// Buffer slab key → instant its last save landed on disk.  Used to
+    /// suppress late OS file-watcher echoes of our own writes.
+    pub recent_saves: std::collections::HashMap<usize, std::time::Instant>,
     /// This run's crash-recovery snapshot directory (R-16).  `None` in
     /// tests and embedded runs that never set it.
     pub crash_dir: Option<std::path::PathBuf>,
+}
+
+impl IoState {
+    pub fn record_recent_save(&mut self, buf_key: usize) {
+        self.recent_saves.insert(buf_key, std::time::Instant::now());
+    }
+
+    pub fn is_recent_save(&self, buf_key: usize) -> bool {
+        self.recent_saves
+            .get(&buf_key)
+            .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(600))
+    }
 }
 
 impl Default for IoState {
@@ -29,6 +44,7 @@ impl Default for IoState {
             net_servers: std::collections::HashMap::new(),
             next_net_id: 1,
             saves_in_flight: std::collections::HashMap::new(),
+            recent_saves: std::collections::HashMap::new(),
             crash_dir: None,
         }
     }

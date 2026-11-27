@@ -189,12 +189,33 @@ pub enum BackgroundEvent {
         session_id: u64,
         output: String,
     },
+    /// Incremental text delta streamed from an in-flight LLM turn.
+    AgentStreamDelta {
+        session_id: u64,
+        delta: String,
+    },
+    /// Incremental extended-thinking / reasoning delta from an in-flight turn.
+    AgentThinkingDelta {
+        session_id: u64,
+        delta: String,
+    },
+    /// A background-executed agent tool (e.g. shell command) finished.
+    AgentToolDone {
+        session_id: u64,
+        call_id: String,
+        output: String,
+        queued_json: String,
+    },
     /// A model reply landed: assistant text + tool calls (or the error).
     /// Drives the agent turn loop on the foreground.
     AgentLlmReply {
         session_id: u64,
         content: String,
+        thinking: String,
         tool_calls_json: String,
+        input_tokens: u64,
+        output_tokens: u64,
+        context_window: Option<u64>,
         error: Option<String>,
     },
     /// Agent completed a session successfully.

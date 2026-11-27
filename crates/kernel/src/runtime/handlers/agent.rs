@@ -45,16 +45,48 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
                 data
             });
         }
+        BackgroundEvent::AgentStreamDelta { session_id, delta } => {
+            ed.agent.append_stream_delta(session_id, &delta);
+        }
+        BackgroundEvent::AgentThinkingDelta { session_id, delta } => {
+            ed.agent.append_thinking_delta(session_id, &delta);
+        }
+        BackgroundEvent::AgentToolDone {
+            session_id,
+            call_id,
+            output,
+            queued_json,
+        } => {
+            crate::agent::loop_::handle_async_tool_done(
+                ed,
+                session_id,
+                &call_id,
+                output,
+                &queued_json,
+            );
+        }
         BackgroundEvent::AgentLlmReply {
             session_id,
             content,
+            thinking,
             tool_calls_json,
+            input_tokens,
+            output_tokens,
+            context_window,
             error,
         } => {
+            if !thinking.trim().is_empty() {
+                ed.agent.note_thinking(session_id, &thinking);
+            }
+            if input_tokens > 0 || output_tokens > 0 || context_window.is_some() {
+                ed.agent
+                    .record_usage(session_id, input_tokens, output_tokens, context_window);
+            }
             crate::agent::loop_::handle_reply(ed, session_id, content, &tool_calls_json, error);
         }
         BackgroundEvent::AgentResult { session_id, result } => {
             ed.agent.complete_session(session_id, result.clone());
+            crate::agent::sound::play(ed, crate::agent::sound::AgentSound::Completed);
             ed.events.emit_typed(
                 keys::events::AGENT_RESULT,
                 crate::event::payload::AgentResultPayload {
@@ -65,6 +97,7 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
         }
         BackgroundEvent::AgentError { session_id, error } => {
             ed.agent.fail_session(session_id, error.clone());
+            crate::agent::sound::play(ed, crate::agent::sound::AgentSound::Error);
             ed.events.emit_typed(
                 keys::events::AGENT_ERROR,
                 crate::event::payload::AgentErrorPayload {
