@@ -2,15 +2,10 @@
 # capability context active, so every handler registered here carries
 # those capabilities when it later fires.
 
-# ── Completion + highlighting ────────────────────────────────────────────────
-# tree-sitter serves offline parsing immediately; rust-analyzer is layered
-# on for the semantic surface once a project opens.
-
 (semantic/register-provider "rust" "treesitter")
 (semantic/register-provider "rust" "lsp")
 
 # ── Major mode ───────────────────────────────────────────────────────────────
-# Auto-activated for .rs buffers by the core extension map on buffer-created.
 
 (major-mode/define "rust-mode"
   {:parent "prog"
@@ -20,15 +15,113 @@
             (option/set-local "tab-width" width)
             (option/set-local "indent-width" width))})
 
-# ── Debugging ────────────────────────────────────────────────────────────────
-# The `run` configuration below is debuggable: launching it under the debug
-# toolbar starts a debug session against the built binary.
-
 # ── Formatting ───────────────────────────────────────────────────────────────
 
-(formatter/register "rust" {:command "rustfmt" :args @["--edition" "2021"]})
+(let [ed (option/get "rust-formatter-edition")]
+  (formatter/register "rust"
+    {:command "rustfmt"
+     :args (if (and ed (> (length ed) 0)) @["--edition" ed] @[])}))
 
-# ── Run configurations ───────────────────────────────────────────────────────
-# Seeded by the rust.cargo toolchain declaration in manifest.janet: marker
-# detection on project-opened installs build/test/run/clean/format/lint,
-# and the plugin's templates live under project-templates/.
+# ── Test detection & run-gutter ──────────────────────────────────────────────
+
+(defn- rust-test-attr? [line]
+  (or (= line "#[test]")
+      (string/has-prefix? "#[test]" line)
+      (not (nil? (string/find "::test" line)))
+      (not (nil? (string/find "test(" line)))))
+
+(defn- rust-extract-fn-name [trimmed]
+  (var s trimmed)
+  (each pref ["pub(crate) " "pub " "async " "unsafe "]
+    (when (string/has-prefix? pref s)
+      (set s (string/slice s (length pref)))))
+  (when (string/has-prefix? "fn " s)
+    (def rest (string/slice s 3))
+    (when-let [paren (string/find "(" rest)]
+      (def name (string/trim (string/slice rest 0 paren)))
+      (when (> (length name) 0) name))))
+
+(defn- rust-test-on-line [trimmed lines idx]
+  (when-let [name (rust-extract-fn-name trimmed)]
+    (var found false)
+    (var j (- idx 1))
+    (while (and (>= j 0) (>= j (- idx 5)))
+      (def prev (string/trim (get lines j "")))
+      (cond
+        (empty? prev) (break)
+        (rust-test-attr? prev) (do (set found true) (break))
+        (string/has-prefix? "#[" prev) (-- j)
+        (break)))
+    (when found name)))
+
+(defn- rust-run-single-test [name]
+  (task/run (string "cargo test " name) "cargo"
+            @["test" name "--" "--nocapture"]))
+
+(run-gutter/register-handler "rust" rust-test-on-line
+  (fn [_buf _line name] (rust-run-single-test name)))
+
+# ── rust-analyzer & IDE commands ─────────────────────────────────────────────
+
+(defn- rust-lsp-doc-pos []
+  (when-let [buf (buffer/current)]
+    (when-let [path (buffer/path buf)]
+      (def off (or (buffer/cursor buf) 0))
+      (def pos (buffer/lsp-position buf off))
+      (string "{\"textDocument\":{\"uri\":\"file://" path "\"},"
+              "\"position\":{\"line\":" (get pos 0 0)
+              ",\"character\":" (get pos 1 0) "}}"))))
+
+(command/define "rust-expand-macro"
+  (fn [&]
+    (when-let [params (rust-lsp-doc-pos)]
+      (lsp/request "rust" "rust-analyzer/expandMacro" params))))
+
+(command/define "rust-open-docs"
+  (fn [&]
+    (when-let [params (rust-lsp-doc-pos)]
+      (lsp/request "rust" "rust-analyzer/openDocs" params))))
+
+(command/define "rust-parent-module"
+  (fn [&]
+    (when-let [params (rust-lsp-doc-pos)]
+      (lsp/request "rust" "rust-analyzer/parentModule" params))))
+
+(command/define "rust-reload-workspace"
+  (fn [&]
+    (lsp/request "rust" "rust-analyzer/reloadWorkspace" "null")
+    (editor/echo "Reloading Cargo workspace…")))
+
+(command/define "rust-run-test-at-cursor"
+  (fn [&]
+    (when-let [buf (buffer/current)]
+      (def text (buffer/slice buf 0 (buffer/len buf)))
+      (def lines (string/split "\n" text))
+      (def cur-line (buffer/line-of buf (or (buffer/cursor buf) 0)))
+      (var target nil)
+      (var i (min cur-line (max 0 (- (length lines) 1))))
+      (while (>= i 0)
+        (when-let [name (rust-test-on-line (string/trim (get lines i "")) lines i)]
+          (set target name)
+          (break))
+        (-- i))
+      (if target
+        (rust-run-single-test target)
+        (editor/echo "No #[test] function found at or above cursor" "error")))))
+
+(command/define "rust-doctor"
+  (fn [&]
+    (def tools ["cargo" "rustc" "rust-analyzer" "rustfmt" "cargo-clippy" "codelldb"])
+    (def parts @[])
+    (each t tools
+      (def found (toolchain/find-extended t))
+      (array/push parts (string t ":" (if found "ok" "missing"))))
+    (editor/echo (string "Rust doctor — " (string/join parts "  ")))))
+
+# ── Mode keybindings ─────────────────────────────────────────────────────────
+
+(keymap/set "g t" "lsp-type-definition" :rust-mode)
+(keymap/set "g i" "lsp-implementation" :rust-mode)
+(keymap/set "space c e" "rust-expand-macro" :rust-mode)
+(keymap/set "space c t" "rust-run-test-at-cursor" :rust-mode)
+(keymap/set "space c r" "rust-reload-workspace" :rust-mode)

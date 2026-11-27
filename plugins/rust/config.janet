@@ -11,20 +11,24 @@
 (option/set "rust-lsp-command" "rust-analyzer")
 
 # rust-analyzer startup options (JSON): index eagerly, run build scripts and
-# proc macros so generated code resolves, prime caches, and `cargo check`
-# for diagnostics.  Override in init.janet.
+# proc macros so generated code resolves, prime caches, `cargo check` for
+# diagnostics, and rich inlay hints.  Override in init.janet.
 (option/set "rust-lsp-init-options"
   (string "{\"cargo\":{\"buildScripts\":{\"enable\":true}},"
           "\"procMacro\":{\"enable\":true},"
           "\"cachePriming\":{\"enable\":true},"
           "\"checkOnSave\":true,"
           "\"check\":{\"command\":\"check\",\"allTargets\":true},"
-          "\"inlayHints\":{\"typeHints\":{\"enable\":true},\"parameterHints\":{\"enable\":true}}}"))
+          "\"inlayHints\":{\"typeHints\":{\"enable\":true},"
+          "\"parameterHints\":{\"enable\":true},"
+          "\"chainingHints\":{\"enable\":true},"
+          "\"closingBraceHints\":{\"enable\":true}}}"))
+
+# Optional rustfmt --edition override; empty lets rustfmt / rustfmt.toml decide
+(option/set "rust-formatter-edition" "")
 
 # Maximum line length used by format hints
 (option/set "rust-max-line-length" "100")
-
-# Debug adapter used when launching a debuggable run configuration
 
 # Format with rustfmt before every save of a Rust buffer
 (option/set "rust-format-on-save" "false")

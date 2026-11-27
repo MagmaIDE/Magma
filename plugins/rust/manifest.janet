@@ -5,7 +5,7 @@
 # detection, and project templates.
 (plugin/define
   {:name "rust"
-   :version "0.2.0"
+   :version "0.3.0"
    :entry "main.janet"
    :languages ["rust"]
    :extensions {"rust" ["rs"]}
@@ -14,13 +14,16 @@
                :language "rust"
                :detect ["Cargo.toml"]
                :debug {:adapter "codelldb"}
-               :lifecycle ["clean" "check" "build" "test" "run" "run-release" "lint" "format"]
+               :lifecycle ["clean" "check" "build" "test" "test-doc" "run" "run-release" "bench" "lint" "format" "doc"]
                :actions {"build"       {:program "cargo" :args ["build" "--all-targets"]}
                          "check"       {:program "cargo" :args ["check" "--all-targets"]}
-                         "test"        {:program "cargo" :args ["test"]}
+                         "test"        {:program "cargo" :args ["test"] :debuggable true}
+                         "test-doc"    {:program "cargo" :args ["test" "--doc"]}
                          "run"         {:program "cargo" :args ["run"] :debuggable true}
                          "run-release" {:program "cargo" :args ["run" "--release"]}
+                         "bench"       {:program "cargo" :args ["bench"]}
                          "clean"       {:program "cargo" :args ["clean"]}
                          "format"      {:program "cargo" :args ["fmt"]}
-                         "lint"        {:program "cargo" :args ["clippy" "--all-targets"]}}}
+                         "lint"        {:program "cargo" :args ["clippy" "--all-targets"]}
+                         "doc"         {:program "cargo" :args ["doc" "--no-deps"]}}}
    :capabilities [:process-execution :editor-access]})
