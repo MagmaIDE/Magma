@@ -6,22 +6,18 @@ mod tests {
     use super::helpers;
     use std::path::PathBuf;
 
-    fn plugin_dir(name: &str) -> PathBuf {
+    fn plugins_root() -> String {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../plugins")
-            .join(name)
+            .canonicalize()
+            .expect("plugins dir exists")
+            .to_string_lossy()
+            .replace('\\', "/")
     }
 
     fn load_plugin(name: &str) {
-        let dir = plugin_dir(name);
-        let dir_str = dir.to_string_lossy().replace('\\', "/");
-        let code = format!(
-            r#"
-            (with-dyns [:magma/plugin-dir "{dir_str}"]
-              (editor/load-file "{dir_str}/manifest.janet"))
-            (editor/load-file "{dir_str}/main.janet")
-            "#
-        );
+        let root = plugins_root();
+        let code = format!(r#"(do (plugin/discover "{root}") (plugin/enable "{name}"))"#);
         scripting::eval(&code);
     }
 
@@ -62,6 +58,51 @@ mod tests {
             ))
             .unwrap();
             assert_eq!(matched, "\"adds_numbers\"");
+        });
+    }
+
+    #[test]
+    fn go_plugin_registers_init_options_toolchain_commands_and_test_gutter() {
+        janet_test!(ed, {
+            load_plugin("go");
+
+            let init_opts = ed
+                .options
+                .get("go-lsp-init-options")
+                .expect("go-lsp-init-options set");
+            assert!(init_opts.contains("\"semanticTokens\":true"));
+            assert!(init_opts.contains("\"hints\""));
+
+            let tc = ed.toolchains.get("go.toolchain").expect("go.toolchain registered");
+            assert!(tc.actions.contains_key("test-race"));
+            assert!(tc.actions.contains_key("bench"));
+            assert!(tc.actions.contains_key("tidy"));
+            assert!(tc.actions["test"].debuggable);
+
+            for cmd in [
+                "go-toggle-test-file",
+                "go-run-test-at-cursor",
+                "go-mod-tidy",
+                "go-doctor",
+                "go-format-buffer",
+            ] {
+                assert!(
+                    ed.commands.exists(cmd),
+                    "expected go command `{cmd}` to be registered"
+                );
+            }
+
+            let key = ed.create_buffer_from_str(
+                "math_test.go",
+                "package math\n\nfunc TestSum(t *testing.T) {}\n",
+            );
+            ed.buffers.get(key).unwrap().lock().unwrap().major_mode =
+                kernel::text_engine::MajorMode::Custom("go-mode".into());
+            let matched = scripting::eval_result(&format!(
+                r#"(do (run-gutter/refresh {key}) (get-in *run-gutter-lines* [{key} 2 :match :name]))"#
+            ))
+            .unwrap();
+            assert_eq!(matched, "\"TestSum\"");
         });
     }
 }
