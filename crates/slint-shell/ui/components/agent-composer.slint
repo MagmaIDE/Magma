@@ -14,8 +14,8 @@ component ChoiceButton inherits Rectangle {
     in property <bool> accent-tint: false;
     callback open();
 
-    height: 22px;
-    border-radius: Theme.radius;
+    height: 24px;
+    border-radius: 5px;
     border-width: 1px;
     border-color: touch.has-hover ? Theme.selection : Theme.border;
     background: touch.pressed ? Theme.fill-muted
@@ -258,9 +258,11 @@ export component AgentComposer inherits Rectangle {
 
     composer-col := VerticalLayout {
         alignment: start;
-        padding: 6px;
-        padding-top: 6px;
-        spacing: 5px;
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 8px;
 
         // ── Inline @ mention autocomplete panel ──────────────────────────
         if root.mentions.length > 0 : Rectangle {
@@ -416,18 +418,18 @@ export component AgentComposer inherits Rectangle {
         // ── Multiline prompt ─────────────────────────────────────────────
         Rectangle {
             vertical-stretch: 0;
-            height: min(max(prompt-input.preferred-height + 12px, 38px), 150px);
-            border-radius: Theme.radius;
+            height: min(max(prompt-input.preferred-height + 18px, 48px), 160px);
+            border-radius: 6px;
             border-width: 1px;
             border-color: prompt-input.has-focus ? Theme.accent : Theme.border;
             background: Theme.surface;
             clip: true;
 
             prompt-input := TextInput {
-                x: 8px;
-                y: 6px;
-                width: parent.width - 16px;
-                height: parent.height - 12px;
+                x: 10px;
+                y: 9px;
+                width: parent.width - 20px;
+                height: parent.height - 18px;
                 text <=> root.prompt;
                 color: Theme.text-primary;
                 font-size: Theme.font-ui;
@@ -445,12 +447,12 @@ export component AgentComposer inherits Rectangle {
             }
 
             if root.prompt == "" && !prompt-input.has-focus : Text {
-                x: 8px;
-                y: 6px;
-                width: parent.width - 16px;
+                x: 10px;
+                y: 9px;
+                width: parent.width - 20px;
                 text: root.send-blocked-reason != ""
                     ? root.send-blocked-reason
-                    : "Ask anything — type @ to attach files or diagnostics…";
+                    : "Ask anything — @ for context, / for commands…";
                 color: Theme.text-faint;
                 font-size: Theme.font-ui;
                 wrap: word-wrap;
@@ -459,7 +461,7 @@ export component AgentComposer inherits Rectangle {
 
         // ── Compact Responsive Toolbar ───────────────────────────────────
         HorizontalLayout {
-            spacing: 4px;
+            spacing: 6px;
             alignment: start;
 
             // Mode switcher: Ask | Plan | Agent
@@ -549,7 +551,7 @@ export component AgentComposer inherits Rectangle {
 
         // ── Bottom Action Row ────────────────────────────────────────────
         HorizontalLayout {
-            spacing: 6px;
+            spacing: 8px;
             alignment: end;
 
             Text {
@@ -565,17 +567,17 @@ export component AgentComposer inherits Rectangle {
             }
 
             if root.usage-label != "" : Rectangle {
-                width: cmp-lbl.preferred-width + 10px;
-                height: 20px;
+                width: cmp-lbl.preferred-width + 12px;
+                height: 22px;
                 y: 2px;
-                border-radius: Theme.radius;
+                border-radius: 4px;
                 background: cmp-t.has-hover ? Theme.fill : Theme.fill-muted;
                 border-width: 1px;
                 border-color: Theme.border;
                 cmp-lbl := Text {
                     text: "Compact";
                     color: Theme.text-muted;
-                    font-size: 9px;
+                    font-size: 10px;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
@@ -586,9 +588,9 @@ export component AgentComposer inherits Rectangle {
             }
 
             if root.running && root.prompt != "" : Rectangle {
-                width: q-lbl.preferred-width + 12px;
-                height: 24px;
-                border-radius: Theme.radius;
+                width: q-lbl.preferred-width + 14px;
+                height: 26px;
+                border-radius: 5px;
                 background: q-touch.has-hover ? Theme.accent.darker(0.1) : Theme.accent;
                 q-lbl := Text {
                     text: root.queued-count > 0 ? ("Queue (" + root.queued-count + ")") : "Queue";
@@ -605,9 +607,9 @@ export component AgentComposer inherits Rectangle {
             }
 
             Rectangle {
-                width: root.running ? 68px : 60px;
-                height: 24px;
-                border-radius: Theme.radius;
+                width: root.running ? 72px : 64px;
+                height: 26px;
+                border-radius: 5px;
                 background: root.running
                     ? (stop-touch.has-hover ? Theme.danger.darker(0.15) : Theme.danger)
                     : (!root.send-enabled || root.prompt == ""
