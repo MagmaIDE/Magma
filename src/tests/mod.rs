@@ -12,6 +12,7 @@ macro_rules! test_pairs { ($($base:ident),+ $(,)?) => {
 // this crate (agent code lives in crates/agent) — it never compiled and
 // blocks the suite.  Re-enable once it targets the right crate paths.
 // mod agent_connection_tests;
+mod agent_harness_tests;
 mod anchor_tests;
 mod command_tests;
 mod search_ui_tests;

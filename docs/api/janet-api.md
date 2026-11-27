@@ -1937,6 +1937,50 @@ still running, failed, or not found.
 
 Return an array of all agent session records, sorted by ascending session ID.
 
+### `(agent/register-tool name description schema-json command &opt requires-approval)` → nil
+
+Register a custom tool exposed to the LLM that dispatches `command` when called.
+
+### `(agent/unregister-tool name)` → bool
+
+Remove a previously registered custom agent tool and return whether it existed.
+
+### `(agent/list-tools)` → `[{:name :description :command :requires-approval} …]`
+
+Return all custom agent tools currently registered.
+
+### `(agent/allow-rule pattern)` → nil
+
+Add a glob permission rule that auto-approves matching agent tool calls.
+
+### `(agent/deny-rule pattern)` → nil
+
+Add a glob permission rule that blocks matching agent tool calls (deny rules override allow rules).
+
+### `(agent/compact session-id)` → string
+
+Summarize older messages in `session-id` to free context window space.
+
+### `(agent/rewind session-id &opt turn)` → string
+
+Rewind `session-id` messages, transcript, and modified files back to `turn` (or the latest turn checkpoint).
+
+### `(agent/fork session-id &opt turn)` → session-id
+
+Clone `session-id` up to `turn` (or current state) into a new independent session and return its ID.
+
+### `(agent/todos session-id)` → `[{:id :content :status} …]`
+
+Return the live structured checklist items tracked by `session-id`.
+
+### `(agent/usage session-id)` → `{:input-tokens :output-tokens :context-window :fill-percent}`
+
+Return token usage and context-window fill statistics for `session-id`.
+
+### `(agent/inline-edit instruction &opt file-path selected-text)` → session-id
+
+Start an inline edit agent session scoped to the active buffer or selection and return its ID.
+
 ---
 
 ### Agent Events

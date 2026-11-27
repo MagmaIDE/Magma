@@ -173,6 +173,7 @@ pub fn init_vm() {
         regs.extend(super::plugin_api::register());
         regs.extend(super::run_config_api::register());
         regs.extend(super::agent_api::register());
+        regs.extend(super::agent_ext_api::register());
         regs.extend(super::language_api::register());
         regs.extend(super::template_api::register());
         regs.extend(super::theme_api::register());

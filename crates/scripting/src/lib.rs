@@ -278,6 +278,7 @@ pub fn clear_editor_scope() {}
 
 #[cfg(feature = "janet")]
 mod agent_api;
+mod agent_ext_api;
 #[cfg(feature = "janet")]
 mod buffer_api;
 #[cfg(feature = "janet")]

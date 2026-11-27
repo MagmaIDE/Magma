@@ -61,3 +61,31 @@
       (editor/log-message "Usage: agent-task run:<name> | goto:<symbol> | diagnose:<path>")
       (let [id (agent/run-task desc)]
         (editor/log-message (string "agent task " id " submitted"))))))
+
+(command/define "agent-compact"
+  (fn [id-str]
+    (let [id (scan-number (string/trim id-str))]
+      (if id
+        (editor/log-message (agent/compact id))
+        (editor/log-message "Usage: agent-compact <session-id>")))))
+
+(command/define "agent-rewind"
+  (fn [id-str]
+    (let [id (scan-number (string/trim id-str))]
+      (if id
+        (editor/log-message (agent/rewind id))
+        (editor/log-message "Usage: agent-rewind <session-id>")))))
+
+(command/define "agent-fork"
+  (fn [id-str]
+    (let [id (scan-number (string/trim id-str))]
+      (if id
+        (editor/log-message (string "forked into session " (agent/fork id)))
+        (editor/log-message "Usage: agent-fork <session-id>")))))
+
+(command/define "agent-inline-edit"
+  (fn [instruction]
+    (if (empty? instruction)
+      (editor/log-message "Usage: agent-inline-edit <instruction>")
+      (let [id (agent/inline-edit instruction)]
+        (editor/log-message (string "inline edit session " id " started"))))))
