@@ -3,10 +3,9 @@
 # those capabilities when it later fires.
 
 (semantic/register-provider "perl" "treesitter")
+(semantic/register-provider "perl" "lsp")
 
 # ── Fallback highlighting ────────────────────────────────────────────────────
-# Keyword tables drive the built-in highlighter until a tree-sitter grammar
-# is installed for the language.
 
 (syntax/define-rules "perl"
   ["sub" "my" "our" "local" "use" "no" "require" "package" "if" "elsif"
@@ -35,3 +34,34 @@
 # ── Formatting ───────────────────────────────────────────────────────────────
 
 (formatter/register "perl" {:command "perltidy" :args @["-st" "-se"]})
+
+# ── Perl IDE commands ────────────────────────────────────────────────────────
+
+(command/define "perl-run-current-file"
+  (fn [&]
+    (when-let [buf (buffer/current)]
+      (if-let [path (buffer/path buf)]
+        (if (string/has-suffix? ".t" path)
+          (task/run (string "prove " path) "prove" @["-lv" path])
+          (task/run (string "perl " path) "perl" @[path]))
+        (editor/echo "Save buffer to a file before running" "error")))))
+
+(command/define "perl-check-syntax"
+  (fn [&]
+    (when-let [buf (buffer/current)]
+      (if-let [path (buffer/path buf)]
+        (task/run (string "perl -c " path) "perl" @["-cw" path])
+        (editor/echo "Save buffer to a file before checking syntax" "error")))))
+
+(command/define "perl-doctor"
+  (fn [&]
+    (def tools ["perl" "prove" "perlnavigator" "perltidy" "perlcritic"])
+    (def parts @[])
+    (each t tools
+      (array/push parts (string t ":" (if (toolchain/find-extended t) "ok" "missing"))))
+    (editor/echo (string "Perl doctor — " (string/join parts "  ")))))
+
+# ── Mode keybindings ─────────────────────────────────────────────────────────
+
+(keymap/set "space c r" "perl-run-current-file" :perl-mode)
+(keymap/set "space c c" "perl-check-syntax" :perl-mode)
