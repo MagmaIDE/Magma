@@ -34,4 +34,4 @@ pub mod fallback_scan;
 pub mod fallback_syntax;
 pub mod ts_schedule;
 
-pub use edit_apply::{apply_workspace_edit, offset_of_lsp_position};
+pub use edit_apply::{apply_text_edits, apply_workspace_edit, offset_of_lsp_position};

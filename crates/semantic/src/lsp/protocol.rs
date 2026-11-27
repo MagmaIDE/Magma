@@ -163,7 +163,9 @@ pub(super) fn dispatch<S: EventSink>(core: &Arc<Core>, language_id: &str, sink: 
                         buf_key: p.buf_key,
                         revision: p.revision,
                     },
-                    "textDocument/definition" => {
+                    "textDocument/definition"
+                    | "textDocument/typeDefinition"
+                    | "textDocument/declaration" => {
                         let loc = result.as_ref().and_then(first_location);
                         match loc {
                             Some((uri, sl, sc, el, ec)) => Event::Definition {
@@ -176,12 +178,29 @@ pub(super) fn dispatch<S: EventSink>(core: &Arc<Core>, language_id: &str, sink: 
                                 buf_key: p.buf_key,
                                 revision: p.revision,
                             },
-                            None => lsp_response_event(
-                                language_id,
-                                "textDocument/definition",
-                                "null",
-                                p,
-                            ),
+                            None => lsp_response_event(language_id, &method, "null", p),
+                        }
+                    }
+                    "textDocument/implementation" => {
+                        let locs = result.as_ref().map(all_locations).unwrap_or_default();
+                        match locs.as_slice() {
+                            [] => lsp_response_event(language_id, &method, "null", p),
+                            [(uri, sl, sc, el, ec)] => Event::Definition {
+                                path: crate::lsp_proto::uri_to_path(uri),
+                                uri: uri.clone(),
+                                start_line: *sl,
+                                start_col: *sc,
+                                end_line: *el,
+                                end_col: *ec,
+                                buf_key: p.buf_key,
+                                revision: p.revision,
+                            },
+                            _ => Event::References {
+                                path: language_id.to_string(),
+                                locations: locs,
+                                buf_key: p.buf_key,
+                                revision: p.revision,
+                            },
                         }
                     }
                     "textDocument/codeAction" => Event::CodeActions {

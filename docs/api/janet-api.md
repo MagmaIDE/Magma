@@ -1004,6 +1004,26 @@ true. Response via `lsp-references` event.
 
 Apply a WorkspaceEdit JSON object to open buffers.
 
+### `(lsp/type-definition language-id)` → nil
+
+Requests the type definition for the symbol at the cursor; responses arrive via `lsp-definition`.
+
+### `(lsp/implementation language-id)` → nil
+
+Requests implementations for the symbol at the cursor; single results arrive via `lsp-definition` and multiple via `lsp-references`.
+
+### `(lsp/declaration language-id)` → nil
+
+Requests the declaration for the symbol at the cursor; responses arrive via `lsp-definition`.
+
+### `(lsp/formatting language-id &opt tab-size insert-spaces)` → nil
+
+Requests full-document formatting for the focused buffer; responses arrive via `lsp-response`.
+
+### `(lsp/apply-text-edits edits-json &opt buf-id)` → nil
+
+Applies a JSON array of LSP `TextEdit` objects to the target (or focused) buffer in one undo step.
+
 ---
 
 ## net/ — Network Primitives

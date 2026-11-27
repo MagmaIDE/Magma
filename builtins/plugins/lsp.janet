@@ -84,6 +84,24 @@
 (command/define "lsp-references"
   (fn [] (def buf-id (buffer/current)) (def lang-id (language-id-for buf-id)) (when lang-id (lsp/references lang-id))))
 
+(command/define "lsp-type-definition"
+  (fn [] (def buf-id (buffer/current)) (def lang-id (language-id-for buf-id)) (when lang-id (lsp/type-definition lang-id))))
+
+(command/define "lsp-implementation"
+  (fn [] (def buf-id (buffer/current)) (def lang-id (language-id-for buf-id)) (when lang-id (lsp/implementation lang-id))))
+
+(command/define "lsp-declaration"
+  (fn [] (def buf-id (buffer/current)) (def lang-id (language-id-for buf-id)) (when lang-id (lsp/declaration lang-id))))
+
+(command/define "lsp-format"
+  (fn []
+    (def buf-id (buffer/current))
+    (def lang-id (language-id-for buf-id))
+    (when lang-id
+      (def tab-width (or (scan-number (or (option/get "tab-width") "4")) 4))
+      (def style (or (option/get (string lang-id "-indent-style")) "space"))
+      (lsp/formatting lang-id tab-width (not= style "tab")))))
+
 # Code-action results open the kernel's quick-fix picker; applying an
 # action routes through the shared workspace-edit applier.
 
@@ -113,6 +131,8 @@
     # clamp: responses are routinely shorter than the truncation width
     (def method (get ev :method)) (def result (or (get ev :result) ""))
     (editor/log-message (string "[lsp/" method "] " (string/slice result 0 (min 200 (length result)))))
+    (when (and (= method "textDocument/formatting") (> (length result) 2))
+      (lsp/apply-text-edits result))
     # Hover and definition results answer a question the user asked —
     # they surface as transient messages, not just the log.
     (when (or (= method "textDocument/hover") (= method "textDocument/definition"))

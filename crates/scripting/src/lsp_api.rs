@@ -189,7 +189,7 @@ unsafe extern "C-unwind" fn c_lsp_request(argc: i32, argv: *mut Janet) -> Janet 
 
 /// Focused buffer key and its current revision — the request context every
 /// document-scoped LSP request carries.
-fn focused_revision(ed: &Editor) -> (usize, u64) {
+pub(crate) fn focused_revision(ed: &Editor) -> (usize, u64) {
     let buf_key = kernel::input::focused_buffer_id(ed);
     let revision = ed
         .buffers
@@ -255,6 +255,8 @@ unsafe extern "C-unwind" fn c_lsp_hover(argc: i32, argv: *mut Janet) -> Janet {
 /// (lsp/code-actions language-id) → nil
 unsafe extern "C-unwind" fn c_lsp_code_actions(argc: i32, argv: *mut Janet) -> Janet {
     with_editor(|ed| unsafe {
+        let buf_key = kernel::input::focused_buffer_id(ed);
+        let cursor_diags = diagnostics_on_cursor_line(ed, buf_key);
         request_at_cursor(
             ed,
             argc,
@@ -267,12 +269,44 @@ unsafe extern "C-unwind" fn c_lsp_code_actions(argc: i32, argv: *mut Janet) -> J
                         "start": { "line": line, "character": character },
                         "end": { "line": line, "character": character + 1 },
                     },
-                    "context": { "diagnostics": [] },
+                    "context": { "diagnostics": cursor_diags },
                 })
             },
         );
         conv::nil()
     })
+}
+
+fn diagnostics_on_cursor_line(ed: &Editor, buf_key: usize) -> Vec<serde_json::Value> {
+    let Some(arc) = ed.buffers.get(buf_key) else {
+        return Vec::new();
+    };
+    let cursor = ed
+        .view_of_buffer(buf_key)
+        .map(|v| v.cursor_offset())
+        .unwrap_or(0);
+    let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+    let (line, _) = buf.line_col_bytes(cursor);
+    buf.lsp_diagnostics
+        .iter()
+        .filter(|d| d.line <= line && line <= d.end_line)
+        .map(|d| {
+            let severity = match d.severity {
+                kernel::semantic::DiagnosticSeverity::Error => 1,
+                kernel::semantic::DiagnosticSeverity::Warning => 2,
+                kernel::semantic::DiagnosticSeverity::Info => 3,
+                kernel::semantic::DiagnosticSeverity::Hint => 4,
+            };
+            serde_json::json!({
+                "range": {
+                    "start": { "line": d.line, "character": d.column },
+                    "end": { "line": d.end_line, "character": d.end_column },
+                },
+                "severity": severity,
+                "message": d.message,
+            })
+        })
+        .collect()
 }
 
 /// (lsp/completion language-id) → nil
@@ -335,7 +369,7 @@ unsafe extern "C-unwind" fn c_lsp_references(argc: i32, argv: *mut Janet) -> Jan
 
 /// Send a cursor-scoped request for the language in argv[0], filling in the
 /// focused buffer's URI and UTF-16 position.
-unsafe fn request_at_cursor(
+pub(crate) unsafe fn request_at_cursor(
     ed: &mut Editor,
     argc: i32,
     argv: *mut Janet,

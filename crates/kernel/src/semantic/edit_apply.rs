@@ -60,45 +60,62 @@ pub fn apply_workspace_edit(ed: &mut Editor, json: &serde_json::Value) {
             })
             .map(|(k, _)| k);
         let Some(key) = key else { continue };
-        let Some(view) = ed.view_of_buffer_mut(key) else {
-            continue;
-        };
-
-        // Resolve LSP (line, character) positions against THIS buffer's
-        // line index before touching anything.
-        let buffer = view.buffer.clone();
-        let buf = buffer.lock().unwrap_or_else(|e| e.into_inner());
-        let mut spans: Vec<(usize, usize, String)> = ranges
-            .into_iter()
-            .map(|r| {
-                (
-                    offset_of_lsp_position(&buf, r.start.0, r.start.1),
-                    offset_of_lsp_position(&buf, r.end.0, r.end.1),
-                    r.new_text,
-                )
-            })
-            .collect();
-        drop(buf);
-
-        // Back to front, so earlier ranges stay valid while applying.
-        // One undo session per file: a server-driven edit (rename) is one
-        // undo step, not two per occurrence.
-        spans.sort_by_key(|b| std::cmp::Reverse(b.0));
-        view.open_undo_session();
-        for (start, end, new_text) in spans {
-            let buf_len = buffer.lock().unwrap_or_else(|e| e.into_inner()).len();
-            if end > buf_len || start > end {
-                continue;
-            }
-            if start < end {
-                view.delete(start, end);
-            }
-            if !new_text.is_empty() {
-                view.insert(start, &new_text);
-            }
-        }
-        view.close_undo_session();
+        apply_ranges_to_buffer(ed, key, ranges);
     }
+}
+
+/// Apply an LSP `TextEdit[]` JSON array (such as a `textDocument/formatting`
+/// response) to `buf_key` in a single undo session.
+pub fn apply_text_edits(ed: &mut Editor, buf_key: usize, edits_json: &serde_json::Value) {
+    let Some(edits) = edits_json.as_array() else {
+        return;
+    };
+    let ranges: Vec<EditRange> = edits.iter().filter_map(parse_text_edit).collect();
+    if ranges.is_empty() {
+        return;
+    }
+    apply_ranges_to_buffer(ed, buf_key, ranges);
+}
+
+fn apply_ranges_to_buffer(ed: &mut Editor, key: usize, ranges: Vec<EditRange>) {
+    let Some(view) = ed.view_of_buffer_mut(key) else {
+        return;
+    };
+
+    // Resolve LSP (line, character) positions against THIS buffer's
+    // line index before touching anything.
+    let buffer = view.buffer.clone();
+    let buf = buffer.lock().unwrap_or_else(|e| e.into_inner());
+    let mut spans: Vec<(usize, usize, String)> = ranges
+        .into_iter()
+        .map(|r| {
+            (
+                offset_of_lsp_position(&buf, r.start.0, r.start.1),
+                offset_of_lsp_position(&buf, r.end.0, r.end.1),
+                r.new_text,
+            )
+        })
+        .collect();
+    drop(buf);
+
+    // Back to front, so earlier ranges stay valid while applying.
+    // One undo session per file: a server-driven edit (rename/format) is
+    // one undo step, not two per occurrence.
+    spans.sort_by_key(|b| std::cmp::Reverse(b.0));
+    view.open_undo_session();
+    for (start, end, new_text) in spans {
+        let buf_len = buffer.lock().unwrap_or_else(|e| e.into_inner()).len();
+        if end > buf_len || start > end {
+            continue;
+        }
+        if start < end {
+            view.delete(start, end);
+        }
+        if !new_text.is_empty() {
+            view.insert(start, &new_text);
+        }
+    }
+    view.close_undo_session();
 }
 
 fn parse_text_edit(edit: &serde_json::Value) -> Option<EditRange> {

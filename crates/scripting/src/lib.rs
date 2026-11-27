@@ -338,6 +338,8 @@ mod lsp_api;
 #[cfg(feature = "janet")]
 mod lsp_edit_api;
 #[cfg(feature = "janet")]
+mod lsp_nav_api;
+#[cfg(feature = "janet")]
 mod messages_api;
 #[cfg(feature = "janet")]
 mod modality_api;
