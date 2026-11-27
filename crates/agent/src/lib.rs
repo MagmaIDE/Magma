@@ -2,13 +2,19 @@
 //! request translation (editor-independent).
 
 pub mod acp;
+pub mod acp_host;
 pub mod auth;
 pub mod catalog;
 pub mod http;
 pub mod llm;
+pub mod mcp;
+pub mod persist;
 pub mod planner;
+pub mod policy;
 pub mod providers;
 pub mod registry;
+pub mod rules;
+pub mod stream;
 pub mod translate;
 pub mod types;
 
