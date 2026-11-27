@@ -1,20 +1,39 @@
-# Typescript language plugin — IntelliJ-style bundle.
+# TypeScript language plugin — IntelliJ-style bundle.
 #
-# One plugin owns everything about typescript: highlighting, completion,
-# major mode and formatting.
+# One plugin owns everything about TypeScript: highlighting, completion, LSP,
+# major mode, formatting, debugging, toolchains, and project templates.
 (plugin/define
   {:name "typescript"
-   :version "0.2.0"
+   :version "0.3.0"
    :entry "main.janet"
    :languages ["typescript"]
    :extensions {"typescript" ["ts" "tsx" "mts" "cts"]}
-   :lsp {"typescript" {:markers ["tsconfig.json" "jsconfig.json" "package.json"] :server-key "tsserver"}}
-   :toolchain {:id "typescript.node"
-               :language "typescript"
-               :detect ["tsconfig.json" "package.json"]
-               :debug {:adapter "js-debug-adapter"}
-               :actions {"build" {:program "npm" :args ["run" "build"]}
-                         "check" {:program "npx" :args ["tsc" "--noEmit"]}
-                         "test"  {:program "npm" :args ["test"]}
-                         "run"   {:program "npm" :args ["start"] :debuggable true}}}
+   :lsp {"typescript" {:markers ["tsconfig.json" "jsconfig.json" "package.json"]
+                       :single-file true
+                       :server-key "tsserver"
+                       :args ["--stdio"]}}
+   :toolchains [{:id "typescript.pnpm"
+                 :language "typescript"
+                 :detect ["pnpm-lock.yaml"]
+                 :debug {:adapter "js-debug-adapter"}
+                 :lifecycle ["install" "check" "build" "test" "run" "lint" "format"]
+                 :actions {"install" {:program "pnpm" :args ["install"]}
+                           "check"   {:program "pnpm" :args ["exec" "tsc" "--noEmit"]}
+                           "build"   {:program "pnpm" :args ["run" "build"]}
+                           "test"    {:program "pnpm" :args ["test"] :debuggable true}
+                           "run"     {:program "pnpm" :args ["start"] :debuggable true}
+                           "lint"    {:program "pnpm" :args ["run" "lint"]}
+                           "format"  {:program "pnpm" :args ["exec" "prettier" "--write" "."]}}}
+                {:id "typescript.node"
+                 :language "typescript"
+                 :detect ["tsconfig.json" "package.json"]
+                 :debug {:adapter "js-debug-adapter"}
+                 :lifecycle ["install" "check" "build" "test" "run" "lint" "format"]
+                 :actions {"install" {:program "npm" :args ["install"]}
+                           "check"   {:program "npx" :args ["tsc" "--noEmit"]}
+                           "build"   {:program "npm" :args ["run" "build"]}
+                           "test"    {:program "npm" :args ["test"] :debuggable true}
+                           "run"     {:program "npm" :args ["start"] :debuggable true}
+                           "lint"    {:program "npm" :args ["run" "lint"]}
+                           "format"  {:program "npx" :args ["prettier" "--write" "."]}}}]
    :capabilities [:process-execution :editor-access]})

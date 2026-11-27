@@ -1,18 +1,34 @@
 # Python language plugin — IntelliJ-style bundle.
 #
-# One plugin owns everything about python: highlighting, completion,
-# major mode and formatting.
+# One plugin owns everything about Python: highlighting, completion, LSP,
+# major mode, formatting, debugging, toolchains, and project templates.
 (plugin/define
   {:name "python"
-   :version "0.1.0"
+   :version "0.2.0"
    :entry "main.janet"
    :languages ["python"]
    :extensions {"python" ["py" "pyi" "pyw"]}
-   :lsp {"python" {:markers ["pyproject.toml" "setup.py" "requirements.txt" "Pipfile" "poetry.lock"]}}
-   :toolchain {:id "python.toolchain"
-               :language "python"
-               :detect ["pyproject.toml" "setup.py" "requirements.txt" "Pipfile" "poetry.lock"]
-               :debug {:adapter "debugpy"}
-               :actions {"test" {:program "python" :args ["-m" "pytest"]}
-                         "run"  {:program "python" :args ["main.py"] :debuggable true}}}
+   :lsp {"python" {:markers ["pyproject.toml" "setup.py" "requirements.txt" "Pipfile" "poetry.lock" "uv.lock"]
+                   :single-file true}}
+   :toolchains [{:id "python.uv"
+                 :language "python"
+                 :detect ["uv.lock"]
+                 :debug {:adapter "debugpy"}
+                 :lifecycle ["sync" "test" "run" "lint" "format" "typecheck"]
+                 :actions {"sync"      {:program "uv" :args ["sync"]}
+                           "test"      {:program "uv" :args ["run" "pytest"] :debuggable true}
+                           "run"       {:program "uv" :args ["run" "python" "main.py"] :debuggable true}
+                           "lint"      {:program "uv" :args ["run" "ruff" "check" "."]}
+                           "format"    {:program "uv" :args ["run" "ruff" "format" "."]}
+                           "typecheck" {:program "uv" :args ["run" "mypy" "."]}}}
+                {:id "python.toolchain"
+                 :language "python"
+                 :detect ["pyproject.toml" "setup.py" "requirements.txt" "Pipfile" "poetry.lock"]
+                 :debug {:adapter "debugpy"}
+                 :lifecycle ["test" "run" "lint" "format" "typecheck"]
+                 :actions {"test"      {:program "python" :args ["-m" "pytest"] :debuggable true}
+                           "run"       {:program "python" :args ["main.py"] :debuggable true}
+                           "lint"      {:program "ruff" :args ["check" "."]}
+                           "format"    {:program "black" :args ["."]}
+                           "typecheck" {:program "mypy" :args ["."]}}}]
    :capabilities [:process-execution :editor-access]})
