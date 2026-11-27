@@ -6,31 +6,59 @@ use slint::{ModelRc, VecModel};
 use crate::{AppState, AppWindow, projection};
 
 pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
+    // Load persisted agent sessions once per opened project root.
+    let project_root = state.editor.project_manager.project.root.clone();
+    if project_root.is_some() && state.agent_sessions_loaded_root != project_root {
+        state.agent_sessions_loaded_root = project_root;
+        kernel::agent::checkpoints::load_persisted_sessions(&mut state.editor);
+    }
+
     let attachment_labels = projection::attachment_labels(state);
+    let live_prompt = app.get_agent_prompt().to_string();
     let ed = &mut state.editor;
     app.set_agent_open(state.agent_open);
+    app.set_agent_mode(state.agent_mode.as_str().into());
     app.set_agent_entries(ModelRc::new(VecModel::from(projection::agent_entries(
         ed,
         state.agent_active,
         &state.agent_expanded,
     ))));
     app.set_agent_sessions(ModelRc::new(VecModel::from(
-        projection::agent_session_chips(ed, state.agent_active),
+        projection::agent_session_chips(ed, state.agent_active, &state.agent_session_search),
     )));
+    app.set_agent_active_session_title(
+        projection::agent_active_session_title(ed, state.agent_active).into(),
+    );
+    app.set_agent_active_session_status(
+        projection::agent_active_session_status(ed, state.agent_active).into(),
+    );
     app.set_agent_running(projection::agent_running(ed));
     app.set_agent_turns_left(projection::agent_turns_left(ed, state.agent_active));
     app.set_agent_dock_width(state.agent_dock_width);
     app.set_agent_phase(projection::agent_phase(ed, state.agent_active).into());
     app.set_agent_phase_detail(projection::agent_phase_detail(ed, state.agent_active).into());
-    app.set_agent_approval_summary(
-        projection::agent_approval_summary(ed, state.agent_active).into(),
-    );
-    app.set_agent_files(ModelRc::new(VecModel::from(
-        projection::agent_files(ed, state.agent_active)
-            .into_iter()
-            .map(Into::into)
-            .collect::<Vec<slint::SharedString>>(),
-    )));
+    app.set_agent_approval(projection::agent_approval(ed, state.agent_active));
+    app.set_agent_diff_lines(ModelRc::new(VecModel::from(projection::agent_diff_lines(
+        ed,
+        state.agent_active,
+    ))));
+    app.set_agent_files(ModelRc::new(VecModel::from(projection::agent_files(
+        ed,
+        state.agent_active,
+    ))));
+    app.set_agent_todos(ModelRc::new(VecModel::from(projection::agent_todos(
+        ed,
+        state.agent_active,
+    ))));
+    app.set_agent_changed_count(projection::agent_changed_count(ed, state.agent_active));
+    app.set_agent_can_execute_plan(projection::agent_can_execute_plan(ed, state.agent_active));
+    app.set_agent_can_continue(projection::agent_can_continue(ed, state.agent_active));
+    app.set_agent_usage_label(projection::agent_usage_label(ed, state.agent_active).into());
+    app.set_agent_queued_count(projection::agent_queued_count(ed, state.agent_active));
+    app.set_agent_mentions(ModelRc::new(VecModel::from(projection::agent_mentions(
+        ed,
+        &live_prompt,
+    ))));
 
     // Model catalogs for connected providers refresh lazily; the dock being
     // open is the trigger (the fetch is guarded against duplication).

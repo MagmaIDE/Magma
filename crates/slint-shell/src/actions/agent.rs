@@ -1,17 +1,16 @@
-//! Agent tool-window wiring: sessions, transcript expansion, composer,
-//! provider connections, and authentication flows.
+//! Agent tool-window wiring: sessions, transcript expansion, code actions,
+//! approvals, diff/revert, and plan execution.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use slint::ComponentHandle;
 
-use crate::app_state::AgentAttachment;
 use crate::{AppState, AppWindow, projection, sync::refresh};
 
-const ATTACH_BODY_LIMIT: usize = 12_000;
-
 pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
+    super::agent_composer::install(app, Rc::clone(&state));
+
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
@@ -40,14 +39,93 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 app.set_agent_prompt("".into());
             }
             let mut s = state.borrow_mut();
-            // Staged context attachments travel ahead of the prompt text.
+
+            // Intercept leading slash commands (/compact, /clear, /rewind, /fork, /worktree, custom).
+            let root = s.editor.project_manager.project.root.as_deref();
+            let mut prompt_text = prompt;
+            if let Some(action) = kernel::agent::rules::parse_slash_command(&prompt_text, root) {
+                match action {
+                    kernel::agent::rules::SlashAction::Compact => {
+                        if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
+                            match kernel::agent::session_ops::compact_session(&mut s.editor, id) {
+                                Ok(msg) => s.message = msg,
+                                Err(e) => s.message = e,
+                            }
+                        }
+                        refresh(&weak, &mut s);
+                        return;
+                    }
+                    kernel::agent::rules::SlashAction::Clear => {
+                        s.agent_active = Some(0);
+                        s.message = "started new conversation".into();
+                        refresh(&weak, &mut s);
+                        return;
+                    }
+                    kernel::agent::rules::SlashAction::Rewind(turn) => {
+                        if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
+                            match kernel::agent::session_ops::rewind_to_turn(&mut s.editor, id, turn) {
+                                Ok(msg) => {
+                                    s.editor.frame_dirty = true;
+                                    s.message = msg;
+                                }
+                                Err(e) => s.message = e,
+                            }
+                        }
+                        refresh(&weak, &mut s);
+                        return;
+                    }
+                    kernel::agent::rules::SlashAction::Fork(turn) => {
+                        if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
+                            match kernel::agent::session_ops::fork_session_at_turn(&mut s.editor, id, turn) {
+                                Ok(new_id) => {
+                                    s.agent_active = Some(new_id);
+                                    s.message = format!("forked into session {new_id}");
+                                }
+                                Err(e) => s.message = e,
+                            }
+                        }
+                        refresh(&weak, &mut s);
+                        return;
+                    }
+                    kernel::agent::rules::SlashAction::Worktree(branch) => {
+                        if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
+                            match kernel::agent::worktree::create_session_worktree(&mut s.editor, id, &branch) {
+                                Ok(wt) => s.message = format!("session isolated in worktree {wt}"),
+                                Err(e) => s.message = e,
+                            }
+                        }
+                        refresh(&weak, &mut s);
+                        return;
+                    }
+                    kernel::agent::rules::SlashAction::Prompt(expanded) => {
+                        prompt_text = expanded;
+                    }
+                }
+            }
+
             let mut composed = String::new();
             for att in std::mem::take(&mut s.agent_attachments) {
                 composed.push_str(&format!("--- {} ---\n{}\n\n", att.label, att.body));
             }
-            composed.push_str(&prompt);
+            composed.push_str(&prompt_text);
 
+            let mode = s.agent_mode;
             let active_id = projection::active_session_id(&s.editor, s.agent_active);
+
+            // If the active session is currently running, queue the prompt for mid-flight steering.
+            if let Some(id) = active_id
+                && s.editor
+                    .agent
+                    .sessions
+                    .get(&id)
+                    .is_some_and(|sess| sess.status == kernel::agent::AgentStatus::Running)
+            {
+                s.editor.agent.queue_prompt(id, composed);
+                s.message = "queued follow-up message for next turn".into();
+                refresh(&weak, &mut s);
+                return;
+            }
+
             let can_continue = active_id
                 .and_then(|id| s.editor.agent.sessions.get(&id))
                 .map(|sess| {
@@ -58,15 +136,17 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
 
             let res = if can_continue && active_id.is_some() {
                 let id = active_id.unwrap();
-                kernel::agent::loop_::continue_session(&mut s.editor, id, &composed).map(|()| id)
+                kernel::agent::loop_::continue_session_with_mode(&mut s.editor, id, &composed, mode)
+                    .map(|()| id)
             } else {
-                kernel::agent::loop_::start_session(&mut s.editor, &composed)
+                kernel::agent::loop_::start_session_with_mode(&mut s.editor, &composed, mode)
             };
             match res {
                 Ok(id) => {
                     s.message = format!("agent session {id}");
                     s.agent_open = true;
                     s.db_open = false;
+                    s.build_open = false;
                     s.agent_manage_open = false;
                     s.agent_active = Some(id);
                 }
@@ -104,7 +184,34 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let weak = app.as_weak();
         app.on_agent_select_session(move |id| {
             let mut s = state.borrow_mut();
-            s.agent_active = Some(id.max(0) as u64);
+            let sid = id.max(0) as u64;
+            s.agent_active = Some(sid);
+            if let Some(sess) = s.editor.agent.sessions.get(&sid) {
+                s.agent_mode = sess.mode;
+            }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_agent_delete_session(move |id| {
+            let mut s = state.borrow_mut();
+            let sid = id.max(0) as u64;
+            s.editor.agent.delete_session(sid);
+            if s.agent_active == Some(sid) {
+                s.agent_active = None;
+            }
+            kernel::agent::checkpoints::persist_sessions(&s.editor);
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_agent_session_search_changed(move |q| {
+            let mut s = state.borrow_mut();
+            s.agent_session_search = q.to_string();
             refresh(&weak, &mut s);
         });
     }
@@ -126,9 +233,61 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
+        app.on_agent_copy_code_block(move |idx| {
+            let mut s = state.borrow_mut();
+            if let Some(id) = projection::active_session_id(&s.editor, s.agent_active)
+                && let Some(sess) = s.editor.agent.sessions.get(&id)
+                && let Some(code) = projection::agent_markdown::extract_code_block(sess, idx)
+            {
+                s.editor.clipboard.set_text(&code);
+                s.message = "code block copied".into();
+            }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_agent_insert_code_block(move |idx| {
+            let mut s = state.borrow_mut();
+            let code = projection::active_session_id(&s.editor, s.agent_active)
+                .and_then(|id| s.editor.agent.sessions.get(&id))
+                .and_then(|sess| projection::agent_markdown::extract_code_block(sess, idx));
+            if let Some(code) = code
+                && let Some(key) = projection::focused_key(&s.editor)
+                && let Some(arc) = s.editor.buffers.get(key).cloned()
+            {
+                let pos = s
+                    .editor
+                    .view_of_buffer(key)
+                    .map(|v| v.cursor.offset)
+                    .unwrap_or(0);
+                let mut buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+                let clamped = pos.min(buf.len());
+                buf.insert(clamped, &code);
+                s.editor.frame_dirty = true;
+                s.message = "inserted code block into active buffer".into();
+            }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
         app.on_agent_approve(move || {
             let mut s = state.borrow_mut();
-            if !kernel::agent::loop_::resolve_approval(&mut s.editor, true) {
+            if !kernel::agent::loop_::resolve_approval_with_policy(&mut s.editor, true, false) {
+                s.message = "no agent action is waiting for approval".into();
+            }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_agent_approve_session(move || {
+            let mut s = state.borrow_mut();
+            if !kernel::agent::loop_::resolve_approval_with_policy(&mut s.editor, true, true) {
                 s.message = "no agent action is waiting for approval".into();
             }
             refresh(&weak, &mut s);
@@ -139,7 +298,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let weak = app.as_weak();
         app.on_agent_decline(move || {
             let mut s = state.borrow_mut();
-            if !kernel::agent::loop_::resolve_approval(&mut s.editor, false) {
+            if !kernel::agent::loop_::resolve_approval_with_policy(&mut s.editor, false, false) {
                 s.message = "no agent action is waiting for approval".into();
             }
             refresh(&weak, &mut s);
@@ -148,30 +307,15 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
-        app.on_agent_open_file(move |path| {
+        app.on_agent_decline_with_feedback(move |reason| {
             let mut s = state.borrow_mut();
-            let mut args = std::collections::HashMap::new();
-            args.insert(
-                "path".to_string(),
-                kernel::command::args::ArgValue::Path(path.to_string()),
-            );
-            match kernel::command::execute_command(&mut s.editor, "open-file", &args) {
-                Ok(()) => s.message.clear(),
-                Err(e) => s.message = e,
-            }
-            refresh(&weak, &mut s);
-        });
-    }
-
-    // ── Provider connections ─────────────────────────────────────────────
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_agent_connect_provider(move |id| {
-            let mut s = state.borrow_mut();
-            match kernel::agent::connections::begin_auth(&mut s.editor, &id) {
-                Ok(()) => s.message.clear(),
-                Err(e) => s.message = e,
+            if !kernel::agent::loop_::resolve_approval_with_feedback(
+                &mut s.editor,
+                false,
+                false,
+                Some(&reason),
+            ) {
+                s.message = "no agent action is waiting for approval".into();
             }
             refresh(&weak, &mut s);
         });
@@ -179,49 +323,12 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
-        app.on_agent_disconnect_provider(move |id| {
+        app.on_agent_compact_session(move || {
             let mut s = state.borrow_mut();
-            kernel::agent::connections::disconnect(&mut s.editor, &id);
-            s.message = format!("{id} disconnected");
-            refresh(&weak, &mut s);
-        });
-    }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_agent_submit_key(move |key| {
-            let mut s = state.borrow_mut();
-            match kernel::agent::connections::submit_api_key(&mut s.editor, &key) {
-                Ok(()) => {
-                    s.message.clear();
-                    kernel::state::persist::save_settings(&s.editor);
-                }
-                Err(e) => s.message = e,
-            }
-            refresh(&weak, &mut s);
-        });
-    }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_agent_open_url(move |url| {
-            open_in_browser(&url);
-            let mut s = state.borrow_mut();
-            s.message.clear();
-            refresh(&weak, &mut s);
-        });
-    }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_agent_copy_code(move || {
-            let mut s = state.borrow_mut();
-            if let Some(pending) = &s.editor.agent_connections.pending {
-                if let kernel::agent::AuthInstruction::DeviceCode { user_code, .. } =
-                    &pending.instruction
-                {
-                    s.editor.clipboard.set_text(user_code);
-                    s.message = "verification code copied".into();
+            if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
+                match kernel::agent::session_ops::compact_session(&mut s.editor, id) {
+                    Ok(msg) => s.message = msg,
+                    Err(e) => s.message = e,
                 }
             }
             refresh(&weak, &mut s);
@@ -230,112 +337,72 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
-        app.on_agent_onboarding_back(move || {
+        app.on_agent_rewind_session(move || {
             let mut s = state.borrow_mut();
-            kernel::agent::connections::cancel_auth(&mut s.editor);
+            if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
+                match kernel::agent::session_ops::rewind_to_turn(&mut s.editor, id, None) {
+                    Ok(msg) => {
+                        s.editor.frame_dirty = true;
+                        s.message = msg;
+                    }
+                    Err(e) => s.message = e,
+                }
+            }
             refresh(&weak, &mut s);
         });
     }
-
-    // ── Composer controls ────────────────────────────────────────────────
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
-        app.on_agent_provider_selected(move |id| {
+        app.on_agent_fork_session(move || {
             let mut s = state.borrow_mut();
-            s.editor
-                .options
-                .insert("agent.provider".into(), id.to_string());
-            // Model and reasoning must re-validate against the new catalog;
-            // drop stale choices so the projections pick fresh defaults.
-            s.editor.options.remove("agent.model");
-            s.editor.options.remove("agent.reasoning");
-            if let Some(first) =
-                kernel::agent::connections::selected_model_of(&s.editor).map(|m| m.id.clone())
+            if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
+                match kernel::agent::session_ops::fork_session_at_turn(&mut s.editor, id, None) {
+                    Ok(new_id) => {
+                        s.agent_active = Some(new_id);
+                        s.message = format!("forked into session {new_id}");
+                    }
+                    Err(e) => s.message = e,
+                }
+            }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_agent_continue_turns(move || {
+            let mut s = state.borrow_mut();
+            if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
+                if let Err(e) = kernel::agent::loop_::continue_turns(&mut s.editor, id, 20) {
+                    s.message = e;
+                }
+            }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_agent_open_file(move |path, modified| {
+            let mut s = state.borrow_mut();
+            if modified
+                && let Some(id) = projection::active_session_id(&s.editor, s.agent_active)
             {
-                s.editor.options.insert("agent.model".into(), first);
-            }
-            refresh(&weak, &mut s);
-        });
-    }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_agent_model_changed(move |id| {
-            let mut s = state.borrow_mut();
-            s.editor
-                .options
-                .insert("agent.model".into(), id.to_string());
-            s.editor.options.remove("agent.reasoning");
-            kernel::state::persist::save_settings(&s.editor);
-            refresh(&weak, &mut s);
-        });
-    }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_agent_model_search_changed(move |q| {
-            let mut s = state.borrow_mut();
-            s.agent_model_search = q.to_string();
-            refresh(&weak, &mut s);
-        });
-    }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_agent_reasoning_changed(move |label| {
-            let mut s = state.borrow_mut();
-            // The reasoning picker's ids are display labels; map back to the
-            // level id the catalog issued.
-            if let Some(level) = kernel::agent::connections::selected_model_of(&s.editor)
-                .map(|m| {
-                    m.reasoning
-                        .levels()
-                        .iter()
-                        .find(|l| l.label == label.as_str())
-                        .cloned()
-                })
-                .flatten()
-            {
-                s.editor
-                    .options
-                    .insert("agent.reasoning".into(), level.id);
-                kernel::state::persist::save_settings(&s.editor);
-            }
-            refresh(&weak, &mut s);
-        });
-    }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_agent_attach_active_buffer(move || {
-            let mut s = state.borrow_mut();
-            if let Some(att) = active_buffer_attachment(&mut s) {
-                s.agent_attachments.push(att);
-            }
-            refresh(&weak, &mut s);
-        });
-    }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_agent_attach_file(move || {
-            let Some(path) = rfd::FileDialog::new().pick_file() else {
-                return;
-            };
-            let mut s = state.borrow_mut();
-            match std::fs::read_to_string(&path) {
-                Ok(content) => {
-                    let name = path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().to_string())
-                        .unwrap_or_else(|| path.to_string_lossy().to_string());
-                    s.agent_attachments.push(AgentAttachment {
-                        label: name,
-                        body: truncate_body(&content),
-                    });
+                match kernel::agent::checkpoints::open_agent_diff(&mut s.editor, id, &path) {
+                    Ok(()) => s.message.clear(),
+                    Err(e) => s.message = e,
                 }
-                Err(e) => s.message = format!("could not read {}: {e}", path.display()),
+            } else {
+                let mut args = std::collections::HashMap::new();
+                args.insert(
+                    "path".to_string(),
+                    kernel::command::args::ArgValue::Path(path.to_string()),
+                );
+                match kernel::command::execute_command(&mut s.editor, "open-file", &args) {
+                    Ok(()) => s.message.clear(),
+                    Err(e) => s.message = e,
+                }
             }
             refresh(&weak, &mut s);
         });
@@ -343,11 +410,16 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
-        app.on_agent_attach_remove(move |idx| {
+        app.on_agent_revert_changes(move || {
             let mut s = state.borrow_mut();
-            let idx = idx.max(0) as usize;
-            if idx < s.agent_attachments.len() {
-                s.agent_attachments.remove(idx);
+            if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
+                match kernel::agent::checkpoints::revert_session_changes(&mut s.editor, id) {
+                    Ok(n) => {
+                        s.editor.frame_dirty = true;
+                        s.message = format!("reverted {n} file(s) from agent session");
+                    }
+                    Err(e) => s.message = e,
+                }
             }
             refresh(&weak, &mut s);
         });
@@ -355,9 +427,43 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
-        app.on_agent_manage_providers(move || {
+        app.on_agent_execute_plan(move || {
             let mut s = state.borrow_mut();
-            s.agent_manage_open = true;
+            if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
+                s.agent_mode = kernel::agent::AgentMode::Agent;
+                if let Err(e) = kernel::agent::loop_::execute_plan_session(&mut s.editor, id) {
+                    s.message = e;
+                }
+            }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_agent_mode_changed(move |mode| {
+            let mut s = state.borrow_mut();
+            s.agent_mode = kernel::agent::AgentMode::from_str(&mode);
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_agent_fix_problem(move |path, line, msg| {
+            let mut s = state.borrow_mut();
+            if let Some(att) = super::agent_context::file_attachment(&s, &path) {
+                super::agent_context::push_unique_attachment(&mut s, att);
+            }
+            s.agent_open = true;
+            s.db_open = false;
+            s.build_open = false;
+            s.agent_mode = kernel::agent::AgentMode::Agent;
+            if let Some(app) = weak.upgrade() {
+                app.set_agent_prompt(
+                    format!("Fix the diagnostic at {path}:{line}: {msg}").into(),
+                );
+            }
             refresh(&weak, &mut s);
         });
     }
@@ -370,38 +476,4 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             refresh(&weak, &mut s);
         });
     }
-}
-
-/// Buffer content for a focused buffer, truncated for prompt use.
-fn active_buffer_attachment(s: &mut AppState) -> Option<AgentAttachment> {
-    let key = projection::focused_key(&s.editor)?;
-    let buf = s.editor.buffers.get(key)?;
-    let buf = buf.lock().unwrap_or_else(|e| e.into_inner());
-    let text: String = buf.slice(0, buf.len().min(ATTACH_BODY_LIMIT));
-    if text.trim().is_empty() {
-        return None;
-    }
-    Some(AgentAttachment {
-        label: buf.name.clone(),
-        body: text,
-    })
-}
-
-fn truncate_body(content: &str) -> String {
-    if content.chars().count() <= ATTACH_BODY_LIMIT {
-        return content.to_string();
-    }
-    let cut: String = content.chars().take(ATTACH_BODY_LIMIT).collect();
-    format!("{cut}\n…[truncated]")
-}
-
-fn open_in_browser(url: &str) {
-    #[cfg(target_os = "macos")]
-    logging::LogErr::log_err(std::process::Command::new("open").arg(url).spawn());
-    #[cfg(target_os = "linux")]
-    logging::LogErr::log_err(std::process::Command::new("xdg-open").arg(url).spawn());
-    #[cfg(target_os = "windows")]
-    logging::LogErr::log_err(std::process::Command::new("cmd")
-        .args(["/c", "start", "", url])
-        .spawn());
 }

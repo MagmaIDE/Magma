@@ -4,6 +4,7 @@
 //! the shell's `refresh` a straight assignment pass.
 
 mod agent;
+pub(crate) mod agent_markdown;
 mod agent_panel;
 mod db;
 mod db_structure;
@@ -13,8 +14,11 @@ mod settings;
 mod tree;
 
 pub use agent::{
-    active_session_id, agent_approval_summary, agent_entries, agent_files, agent_phase,
-    agent_phase_detail, agent_running, agent_session_chips, agent_turns_left,
+    active_session_id, agent_active_session_status, agent_active_session_title, agent_approval,
+    agent_can_continue, agent_can_execute_plan, agent_changed_count, agent_diff_lines,
+    agent_entries, agent_files, agent_mentions, agent_phase, agent_phase_detail,
+    agent_queued_count, agent_running, agent_session_chips, agent_todos, agent_turns_left,
+    agent_usage_label,
 };
 pub use agent_panel::{
     active_model_choice, active_provider_choice, attachment_labels, auth_panel, model_choices,

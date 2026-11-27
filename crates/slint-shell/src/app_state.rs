@@ -139,6 +139,12 @@ pub(crate) struct AppState {
     pub(crate) agent_open: bool,
     /// Pinned session for the agent dock; `None` follows the newest.
     pub(crate) agent_active: Option<u64>,
+    /// Active interaction mode (Ask / Plan / Agent) for the composer.
+    pub(crate) agent_mode: kernel::agent::AgentMode,
+    /// Filter text inside the session history popover.
+    pub(crate) agent_session_search: String,
+    /// Project root whose persisted sessions have already been loaded.
+    pub(crate) agent_sessions_loaded_root: Option<PathBuf>,
     /// Transcript entries the user folded open, keyed by (session, index).
     pub(crate) agent_expanded: HashSet<(u64, usize)>,
     pub(crate) agent_dock_width: f32,

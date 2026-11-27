@@ -1,83 +1,112 @@
 //! Agent tool-window projections: sessions, transcript entries, status,
-//! provider onboarding, and composer controls.
+//! files/changes, approval previews, and `@` mention completions.
 
 use std::collections::HashSet;
 
-use kernel::agent::{AgentStatus, EntryKind};
-
-use crate::{AgentEntry, AgentSessionChip};
+use kernel::agent::{AgentMode, AgentStatus};
 use kernel::state::Editor;
 
-// ── Agent tool window ────────────────────────────────────────────────────────
+use crate::{
+    AgentApprovalView, AgentDiffLine, AgentEntry, AgentFileChip, AgentSessionChip, AgentTodoRow,
+    PickerChoice,
+};
+
+use super::agent_markdown::{format_elapsed, project_session_entries, split_user_attachments};
 
 /// The session the dock should render: the pinned one, else the newest.
 fn agent_session<'a>(
     ed: &'a Editor,
     active: Option<u64>,
-) -> (Option<&'a kernel::agent::AgentSession>, u64) {
+) -> (Option<&'a kernel::agent::AgentSession>, Option<u64>) {
     if active == Some(0) {
-        return (None, 0);
+        return (None, None);
     }
-    let latest = ed.agent.sessions.keys().copied().max().unwrap_or(0);
+    let latest = ed.agent.sessions.keys().copied().max();
     let id = active
-        .and_then(|a| ed.agent.sessions.get(&a).map(|_| a))
-        .unwrap_or(latest);
-    (ed.agent.sessions.get(&id), latest)
+        .filter(|a| ed.agent.sessions.contains_key(a))
+        .or(latest);
+    (id.and_then(|i| ed.agent.sessions.get(&i)), id)
 }
 
 /// The id backing the dock's current view (pinned or latest).
 pub fn active_session_id(ed: &Editor, active: Option<u64>) -> Option<u64> {
-    if active == Some(0) {
-        return None;
-    }
-    let latest = ed.agent.sessions.keys().copied().max()?;
-    Some(match active {
-        Some(a) if ed.agent.sessions.contains_key(&a) => a,
-        _ => latest,
-    })
+    agent_session(ed, active).1
 }
 
-pub fn agent_session_chips(ed: &Editor, active: Option<u64>) -> Vec<AgentSessionChip> {
-    let (_, latest) = agent_session(ed, active);
+/// Title of the currently displayed session for the header switcher button.
+pub fn agent_active_session_title(ed: &Editor, active: Option<u64>) -> String {
+    let (session, _) = agent_session(ed, active);
+    match session {
+        Some(s) => session_title(s),
+        None => "New conversation".to_string(),
+    }
+}
+
+/// Status string of the currently displayed session (empty when on new conversation).
+pub fn agent_active_session_status(ed: &Editor, active: Option<u64>) -> String {
+    let (session, _) = agent_session(ed, active);
+    session.map(|s| s.status.as_str().to_string()).unwrap_or_default()
+}
+
+pub fn agent_session_chips(
+    ed: &Editor,
+    active: Option<u64>,
+    search: &str,
+) -> Vec<AgentSessionChip> {
+    let (_, active_id) = agent_session(ed, active);
+    let needle = search.trim().to_ascii_lowercase();
     let mut sessions: Vec<_> = ed.agent.sessions.values().collect();
-    sessions.sort_by_key(|s| s.id);
+    sessions.sort_by(|a, b| b.id.cmp(&a.id));
     sessions
-        .iter()
-        .map(|s| AgentSessionChip {
-            id: s.id as i32,
-            title: short_title(&s.prompt).into(),
-            status: s.status.as_str().into(),
-            selected: s.id == latest,
+        .into_iter()
+        .filter(|s| {
+            if needle.is_empty() {
+                return true;
+            }
+            session_title(s).to_ascii_lowercase().contains(&needle)
+                || s.model.to_ascii_lowercase().contains(&needle)
+        })
+        .map(|s| {
+            let steps = s.transcript.len();
+            let meta = if !s.model.is_empty() {
+                format!("{} · {steps} events", short_model(&s.model))
+            } else {
+                format!("{steps} events")
+            };
+            AgentSessionChip {
+                id: s.id as i32,
+                title: session_title(s).into(),
+                status: s.status.as_str().into(),
+                mode: s.mode.as_str().into(),
+                meta: meta.into(),
+                selected: active_id == Some(s.id),
+            }
         })
         .collect()
 }
 
-/// First line of the prompt, capped — enough to tell sessions apart.
-fn short_title(prompt: &str) -> String {
-    let first_line = prompt.lines().next().unwrap_or("").trim();
-    let mut title: String = first_line.chars().take(28).collect();
-    if first_line.chars().count() > 28 {
+fn short_model(model: &str) -> &str {
+    model.rsplit('/').next().unwrap_or(model)
+}
+
+fn session_title(s: &kernel::agent::AgentSession) -> String {
+    if let Some(custom) = &s.custom_title
+        && !custom.trim().is_empty()
+    {
+        return custom.clone();
+    }
+    let (_, clean) = split_user_attachments(&s.prompt);
+    let first_line = clean.lines().next().unwrap_or("").trim();
+    let mut title: String = first_line.chars().take(34).collect();
+    if first_line.chars().count() > 34 {
         title.push('…');
     }
     if title.is_empty() {
-        title = "untitled".to_string();
+        title = "Untitled conversation".to_string();
     }
     title
 }
 
-/// Human width for a step duration: "320ms", "2.4s", "1m04s".
-fn format_elapsed(ms: u64) -> String {
-    if ms < 1_000 {
-        format!("{ms}ms")
-    } else if ms < 60_000 {
-        format!("{:.1}s", ms as f64 / 1_000.0)
-    } else {
-        format!("{}m{:02}s", ms / 60_000, (ms % 60_000) / 1_000)
-    }
-}
-
-/// Render one session as a linear entry list.  Tool outputs are folded into
-/// their preceding action card; a stray output (older shape) renders alone.
 pub fn agent_entries(
     ed: &Editor,
     active: Option<u64>,
@@ -87,130 +116,7 @@ pub fn agent_entries(
     let Some(session) = session_view else {
         return Vec::new();
     };
-    let status_done = !matches!(
-        session.status,
-        AgentStatus::Running | AgentStatus::WaitingApproval
-    );
-    let waiting = session.status == AgentStatus::WaitingApproval;
-    let mut out = Vec::new();
-    out.push(AgentEntry {
-        kind: "user".into(),
-        text: session.prompt.clone().into(),
-        detail: "".into(),
-        status: "".into(),
-        elapsed: "".into(),
-        expanded: false,
-        idx: -1,
-    });
-    for (i, entry) in session.transcript.iter().enumerate() {
-        let expanded = expanded.contains(&(session.id, i));
-        let next_ms = session.transcript.get(i + 1).map(|e| e.at_ms);
-        let elapsed = next_ms.map(format_elapsed).unwrap_or_default();
-        match &entry.kind {
-            EntryKind::User(text) => out.push(AgentEntry {
-                kind: "user".into(),
-                text: text.clone().into(),
-                detail: "".into(),
-                status: "".into(),
-                elapsed: "".into(),
-                expanded: false,
-                idx: i as i32,
-            }),
-            EntryKind::Thought(text) => out.push(AgentEntry {
-                kind: "thought".into(),
-                text: text.clone().into(),
-                detail: "".into(),
-                status: "".into(),
-                elapsed: "".into(),
-                expanded: false,
-                idx: i as i32,
-            }),
-            EntryKind::Action {
-                command,
-                description,
-            } => {
-                let status = match session.transcript.get(i + 1).map(|e| &e.kind) {
-                    Some(EntryKind::StepOutput(o)) if o.starts_with("error:") => "error",
-                    Some(EntryKind::StepOutput(o)) if o.contains("user declined this action") => {
-                        "declined"
-                    }
-                    Some(EntryKind::StepOutput(_)) => "ok",
-                    _ if waiting && session.transcript.len() == i + 1 => "pending",
-                    _ if !status_done => "running",
-                    _ => "planned",
-                };
-                out.push(AgentEntry {
-                    kind: "action".into(),
-                    text: description.clone().into(),
-                    detail: command.clone().into(),
-                    status: status.into(),
-                    elapsed: if status == "ok" || status == "error" || status == "declined" {
-                        elapsed.into()
-                    } else {
-                        "".into()
-                    },
-                    expanded: expanded
-                        && status != "running"
-                        && status != "pending"
-                        && status != "planned",
-                    idx: i as i32,
-                });
-            }
-            EntryKind::StepOutput(text) => {
-                let follows_action = i > 0
-                    && matches!(
-                        session.transcript.get(i - 1).map(|e| &e.kind),
-                        Some(EntryKind::Action { .. })
-                    );
-                if follows_action {
-                    continue;
-                }
-                out.push(AgentEntry {
-                    kind: "output".into(),
-                    text: preview_output(text).into(),
-                    detail: "".into(),
-                    status: "".into(),
-                    elapsed: "".into(),
-                    expanded: false,
-                    idx: i as i32,
-                });
-            }
-        }
-    }
-    if let Some(result) = &session.result {
-        out.push(AgentEntry {
-            kind: "result".into(),
-            text: result.clone().into(),
-            detail: "".into(),
-            status: "".into(),
-            elapsed: "".into(),
-            expanded: false,
-            idx: -1,
-        });
-    }
-    if let Some(error) = &session.error {
-        out.push(AgentEntry {
-            kind: "error".into(),
-            text: error.clone().into(),
-            detail: "".into(),
-            status: "".into(),
-            elapsed: "".into(),
-            expanded: false,
-            idx: -1,
-        });
-    }
-    out
-}
-
-/// Keep card bodies bounded; the kernel keeps the full text.
-fn preview_output(text: &str) -> String {
-    const LIMIT: usize = 1_500;
-    if text.chars().count() <= LIMIT {
-        return text.to_string();
-    }
-    let cut: String = text.chars().take(LIMIT).collect();
-    let rest = text.chars().count() - LIMIT;
-    format!("{cut}\n… [{rest} more characters]")
+    project_session_entries(session, expanded)
 }
 
 pub fn agent_turns_left(ed: &Editor, active: Option<u64>) -> i32 {
@@ -220,7 +126,6 @@ pub fn agent_turns_left(ed: &Editor, active: Option<u64>) -> i32 {
         .unwrap_or(kernel::agent::MAX_TURNS) as i32
 }
 
-/// Whether any session is mid-run (drives the composer's stop affordance).
 pub fn agent_running(ed: &Editor) -> bool {
     ed.agent
         .sessions
@@ -228,7 +133,6 @@ pub fn agent_running(ed: &Editor) -> bool {
         .any(|s| s.status == AgentStatus::Running)
 }
 
-/// One-word phase for the active session: what the agent is doing now.
 pub fn agent_phase(ed: &Editor, active: Option<u64>) -> String {
     let (session, _) = agent_session(ed, active);
     let Some(s) = session else {
@@ -250,7 +154,6 @@ pub fn agent_phase(ed: &Editor, active: Option<u64>) -> String {
     }
 }
 
-/// The header's fuller readout: phase plus turn budget or elapsed time.
 pub fn agent_phase_detail(ed: &Editor, active: Option<u64>) -> String {
     let (session, _) = agent_session(ed, active);
     let Some(s) = session else {
@@ -267,33 +170,227 @@ pub fn agent_phase_detail(ed: &Editor, active: Option<u64>) -> String {
         }
         AgentStatus::WaitingApproval => "waiting for your approval".to_string(),
         AgentStatus::Completed | AgentStatus::Failed => {
+            let word = if s.status == AgentStatus::Failed {
+                "failed"
+            } else {
+                "completed"
+            };
             format!(
-                "{} · ran for {}",
-                phase_word(s),
+                "{word} · {}",
                 format_elapsed(ed.agent.elapsed_ms(s.id).unwrap_or(0))
             )
         }
     }
 }
 
-fn phase_word(s: &kernel::agent::AgentSession) -> &'static str {
-    match s.status {
-        AgentStatus::Failed => "failed",
-        _ => "completed",
+/// Rich approval card state for the active session.
+pub fn agent_approval(ed: &Editor, active: Option<u64>) -> AgentApprovalView {
+    let (session, _) = agent_session(ed, active);
+    match session.and_then(|s| ed.agent.approval_of(s.id)) {
+        Some(p) => AgentApprovalView {
+            active: true,
+            kind: p.kind.clone().into(),
+            summary: p.summary.clone().into(),
+            file_path: p.file_path.clone().into(),
+            diff_preview: p.diff_preview.clone().into(),
+        },
+        None => AgentApprovalView {
+            active: false,
+            kind: "".into(),
+            summary: "".into(),
+            file_path: "".into(),
+            diff_preview: "".into(),
+        },
     }
 }
 
-/// The command summary awaiting approval, empty when nothing is parked.
-pub fn agent_approval_summary(ed: &Editor, active: Option<u64>) -> String {
+/// Files the active session read or modified, with modified badges.
+pub fn agent_files(ed: &Editor, active: Option<u64>) -> Vec<AgentFileChip> {
     let (session, _) = agent_session(ed, active);
-    session
-        .and_then(|s| ed.agent.approval_of(s.id))
-        .map(|p| p.summary.clone())
-        .unwrap_or_default()
+    let Some(s) = session else {
+        return Vec::new();
+    };
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    // Modified files first so they are immediately visible.
+    for path in &s.modified_files {
+        if seen.insert(path.clone()) {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            out.push(AgentFileChip {
+                path: path.clone().into(),
+                name: name.into(),
+                modified: true,
+            });
+        }
+    }
+    for path in &s.files {
+        if seen.insert(path.clone()) {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            out.push(AgentFileChip {
+                path: path.clone().into(),
+                name: name.into(),
+                modified: false,
+            });
+        }
+    }
+    out
 }
 
-/// Files the active session's agent opened, for the context strip.
-pub fn agent_files(ed: &Editor, active: Option<u64>) -> Vec<String> {
+pub fn agent_changed_count(ed: &Editor, active: Option<u64>) -> i32 {
     let (session, _) = agent_session(ed, active);
-    session.map(|s| s.files.clone()).unwrap_or_default()
+    session.map(|s| s.checkpoints.len() as i32).unwrap_or(0)
+}
+
+pub fn agent_can_execute_plan(ed: &Editor, active: Option<u64>) -> bool {
+    let (session, _) = agent_session(ed, active);
+    session.is_some_and(|s| s.mode == AgentMode::Plan && s.status == AgentStatus::Completed)
+}
+
+pub fn agent_can_continue(ed: &Editor, active: Option<u64>) -> bool {
+    let (session, _) = agent_session(ed, active);
+    session.is_some_and(|s| {
+        s.status == AgentStatus::Completed
+            && s.turns_left == 0
+            && s.result.as_deref().is_some_and(|r| r.contains("tool turns"))
+    })
+}
+
+pub fn agent_todos(ed: &Editor, active: Option<u64>) -> Vec<AgentTodoRow> {
+    let (session, _) = agent_session(ed, active);
+    let Some(s) = session else {
+        return Vec::new();
+    };
+    s.todos
+        .iter()
+        .map(|t| AgentTodoRow {
+            id: t.id.clone().into(),
+            content: t.content.clone().into(),
+            status: t.status.clone().into(),
+        })
+        .collect()
+}
+
+pub fn agent_usage_label(ed: &Editor, active: Option<u64>) -> String {
+    let (session, _) = agent_session(ed, active);
+    let Some(s) = session else {
+        return String::new();
+    };
+    if s.usage.input_tokens == 0 && s.usage.output_tokens == 0 {
+        return String::new();
+    }
+    let used = kernel::agent::catalog::format_tokens(s.usage.input_tokens);
+    if s.usage.context_window > 0 {
+        let win = kernel::agent::catalog::format_tokens(s.usage.context_window);
+        format!("{used} / {win} · {}%", s.usage.fill_percent())
+    } else {
+        format!("{used} in")
+    }
+}
+
+pub fn agent_queued_count(ed: &Editor, active: Option<u64>) -> i32 {
+    let (session, _) = agent_session(ed, active);
+    session.map(|s| s.queued_prompts.len() as i32).unwrap_or(0)
+}
+
+pub fn agent_diff_lines(ed: &Editor, active: Option<u64>) -> Vec<AgentDiffLine> {
+    let (session, _) = agent_session(ed, active);
+    let Some(preview) = session
+        .and_then(|s| ed.agent.approval_of(s.id))
+        .map(|p| p.diff_preview.as_str())
+    else {
+        return Vec::new();
+    };
+    if preview.is_empty() {
+        return Vec::new();
+    }
+    preview
+        .lines()
+        .map(|line| {
+            let kind = if line.starts_with("+ ") || line.starts_with('+') {
+                "add"
+            } else if line.starts_with("- ") || line.starts_with('-') {
+                "del"
+            } else {
+                "ctx"
+            };
+            AgentDiffLine {
+                kind: kind.into(),
+                text: line.into(),
+            }
+        })
+        .collect()
+}
+
+/// Extract trailing `@query` or leading `/command` from the composer prompt.
+pub fn agent_mentions(ed: &Editor, prompt: &str) -> Vec<PickerChoice> {
+    // Leading slash-command autocomplete
+    if let Some(rest) = prompt.trim_start().strip_prefix('/')
+        && !rest.contains(char::is_whitespace)
+    {
+        let needle = rest.to_ascii_lowercase();
+        let root = ed.project_manager.project.root.as_deref();
+        return kernel::agent::rules::list_slash_commands(root)
+            .into_iter()
+            .filter(|c| needle.is_empty() || c.name.to_ascii_lowercase().contains(&needle))
+            .take(10)
+            .map(|c| PickerChoice {
+                id: format!("/{}", c.name).into(),
+                label: format!("/{}", c.name).into(),
+                hint: c.description.into(),
+            })
+            .collect();
+    }
+
+    let Some(at_pos) = prompt.rfind('@') else {
+        return Vec::new();
+    };
+    if at_pos > 0 {
+        let prev = prompt[..at_pos].chars().last().unwrap_or(' ');
+        if !prev.is_whitespace() {
+            return Vec::new();
+        }
+    }
+    let query = &prompt[at_pos + 1..];
+    if query.contains(char::is_whitespace) {
+        return Vec::new();
+    }
+    let needle = query.to_ascii_lowercase();
+    let mut choices = Vec::new();
+
+    let builtins = [
+        ("@selection", "@selection", "Current editor selection"),
+        ("@diagnostics", "@diagnostics", "Active buffer errors & warnings"),
+        ("@git-diff", "@git-diff", "Uncommitted git changes"),
+        ("@buffer", "@buffer", "Currently focused buffer"),
+    ];
+    for (id, label, hint) in builtins {
+        if needle.is_empty() || label[1..].contains(&needle) {
+            choices.push(PickerChoice {
+                id: id.into(),
+                label: label.into(),
+                hint: hint.into(),
+            });
+        }
+    }
+
+    // Open buffers
+    for (_, arc) in ed.buffers.iter() {
+        let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+        let path = buf.path.as_deref().unwrap_or(&buf.name);
+        let rel = kernel::project::tree::relative_to_project(
+            ed.project_manager.project.root.as_deref(),
+            path,
+        );
+        if needle.is_empty() || rel.to_ascii_lowercase().contains(&needle) {
+            choices.push(PickerChoice {
+                id: format!("file:{rel}").into(),
+                label: format!("@{rel}").into(),
+                hint: "open buffer".into(),
+            });
+        }
+        if choices.len() >= 10 {
+            break;
+        }
+    }
+    choices
 }

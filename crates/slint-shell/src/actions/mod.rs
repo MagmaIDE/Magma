@@ -6,6 +6,8 @@
 //! editor input, docks, the agent tool window, and dialogs/settings.
 
 mod agent;
+mod agent_composer;
+pub(crate) mod agent_context;
 mod build_tools;
 pub(crate) mod context_menu;
 mod db;

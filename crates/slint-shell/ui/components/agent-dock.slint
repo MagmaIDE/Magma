@@ -1,24 +1,41 @@
 import { Theme } from "../theme.slint";
 import { AgentOnboarding, ProviderCard, AuthPanelView } from "agent-onboarding.slint";
 import { PickerChoice } from "agent-composer.slint";
-import { AgentConversation, AgentEntry, AgentSessionChip } from "agent-conversation.slint";
+import {
+    AgentApprovalView,
+    AgentConversation,
+    AgentDiffLine,
+    AgentEntry,
+    AgentFileChip,
+    AgentSessionChip,
+    AgentTodoRow,
+} from "agent-conversation.slint";
 
-// The Agent tool window: the provider onboarding screen *replaces* the
-// conversation until a provider is connected — there is no chat UI to show
-// without one.  Once connected, the same screen doubles as the connection
-// manager via `manage-open`, leaving the conversation untouched underneath.
+// The Agent tool window: provider onboarding replaces the conversation until a
+// provider is connected; once connected, `manage-open` toggles connection
+// management without losing conversation state.
 export component AgentDock inherits Rectangle {
     // ── Transcript state ─────────────────────────────────────────────────
     in property <[AgentEntry]> entries;
     in property <[AgentSessionChip]> sessions;
+    in property <string> active-session-title: "New conversation";
+    in property <string> active-session-status: "";
+    in-out property <string> session-search: "";
     in property <bool> running: false;
     in property <int> entry-count: 0;
     in property <string> phase: "ready";
     in property <string> phase-detail: "";
-    in property <string> approval-summary: "";
-    in property <[string]> files;
+    in property <AgentApprovalView> approval;
+    in property <[AgentDiffLine]> diff-lines;
+    in property <[AgentFileChip]> files;
+    in property <[AgentTodoRow]> todos;
+    in property <int> changed-count: 0;
+    in property <bool> can-execute-plan: false;
+    in property <bool> can-continue: false;
+    in property <string> usage-label: "";
+    in property <int> queued-count: 0;
     in property <int> turns-left: 0;
-    in property <int> turns-total: 12;
+    in property <int> turns-total: 40;
 
     // ── Connection state ─────────────────────────────────────────────────
     in property <bool> connected: false;
@@ -30,6 +47,7 @@ export component AgentDock inherits Rectangle {
     // ── Composer state ───────────────────────────────────────────────────
     in-out property <string> prompt;
     in property <[string]> attachments;
+    in property <string> mode: "agent";
     in property <PickerChoice> provider;
     in property <[PickerChoice]> provider-choices;
     in property <PickerChoice> model;
@@ -38,6 +56,7 @@ export component AgentDock inherits Rectangle {
     in property <bool> reasoning-supported: false;
     in property <string> reasoning-label: "";
     in property <[PickerChoice]> reasoning-choices;
+    in property <[PickerChoice]> mentions;
     in property <string> send-blocked-reason: "";
 
     // ── Callbacks ────────────────────────────────────────────────────────
@@ -45,23 +64,40 @@ export component AgentDock inherits Rectangle {
     callback submit();
     callback stop();
     callback approve();
+    callback approve-session();
     callback decline();
+    callback decline-with-feedback(string);
+    callback compact-session();
+    callback rewind-session();
+    callback fork-session();
+    callback continue-turns();
     callback select-session(int);
+    callback delete-session(int);
+    callback session-search-changed(string);
     callback toggle-expanded(int);
-    callback open-file(string);
+    callback copy-code(int);
+    callback insert-code(int);
+    callback open-file(string, bool);
+    callback revert-changes();
+    callback execute-plan();
+    callback mode-changed(string);
     callback connect-provider(string);
     callback disconnect-provider(string);
     callback submit-key(string);
     callback open-url(string);
-    callback copy-code();
+    callback copy-code-auth();
     callback onboarding-back();
     callback provider-selected(string);
     callback model-changed(string);
     callback model-search-changed(string);
     callback reasoning-changed(string);
     callback attach-active-buffer();
+    callback attach-selection();
+    callback attach-diagnostics();
+    callback attach-git-diff();
     callback attach-file();
     callback attach-remove(int);
+    callback mention-picked(string);
     callback manage-providers();
 
     width: 340px;
@@ -69,7 +105,6 @@ export component AgentDock inherits Rectangle {
 
     property <bool> onboarding-visible: !root.connected || root.manage-open;
 
-    // ── Onboarding / connection manager: the whole dock ──────────────────
     if root.onboarding-visible : AgentOnboarding {
         cards: root.provider-cards;
         auth-active: root.auth-active;
@@ -79,28 +114,38 @@ export component AgentDock inherits Rectangle {
         disconnect-provider(id) => { root.disconnect-provider(id); }
         submit-key(k) => { root.submit-key(k); }
         open-url(u) => { root.open-url(u); }
-        copy-code => { root.copy-code(); }
+        copy-code => { root.copy-code-auth(); }
         back => {
             root.manage-open = false;
             root.onboarding-back();
         }
     }
 
-    // ── Conversation ─────────────────────────────────────────────────────
     if !root.onboarding-visible : AgentConversation {
         entries: root.entries;
         sessions: root.sessions;
+        active-session-title: root.active-session-title;
+        active-session-status: root.active-session-status;
+        session-search <=> root.session-search;
         running: root.running;
         entry-count: root.entry-count;
         phase: root.phase;
         phase-detail: root.phase-detail;
-        approval-summary: root.approval-summary;
+        approval: root.approval;
+        diff-lines: root.diff-lines;
         files: root.files;
+        todos: root.todos;
+        changed-count: root.changed-count;
+        can-execute-plan: root.can-execute-plan;
+        can-continue: root.can-continue;
+        usage-label: root.usage-label;
+        queued-count: root.queued-count;
         turns-left: root.turns-left;
         turns-total: root.turns-total;
 
         prompt <=> root.prompt;
         attachments: root.attachments;
+        mode: root.mode;
         provider: root.provider;
         provider-choices: root.provider-choices;
         model: root.model;
@@ -109,23 +154,41 @@ export component AgentDock inherits Rectangle {
         reasoning-supported: root.reasoning-supported;
         reasoning-label: root.reasoning-label;
         reasoning-choices: root.reasoning-choices;
+        mentions: root.mentions;
         send-blocked-reason: root.send-blocked-reason;
 
         new-conversation => { root.new-conversation(); }
         submit => { root.submit(); }
         stop => { root.stop(); }
         approve => { root.approve(); }
+        approve-session => { root.approve-session(); }
         decline => { root.decline(); }
+        decline-with-feedback(r) => { root.decline-with-feedback(r); }
+        compact-session => { root.compact-session(); }
+        rewind-session => { root.rewind-session(); }
+        fork-session => { root.fork-session(); }
+        continue-turns => { root.continue-turns(); }
         select-session(id) => { root.select-session(id); }
+        delete-session(id) => { root.delete-session(id); }
+        session-search-changed(s) => { root.session-search-changed(s); }
         toggle-expanded(idx) => { root.toggle-expanded(idx); }
-        open-file(p) => { root.open-file(p); }
+        copy-code(idx) => { root.copy-code(idx); }
+        insert-code(idx) => { root.insert-code(idx); }
+        open-file(p, m) => { root.open-file(p, m); }
+        revert-changes => { root.revert-changes(); }
+        execute-plan => { root.execute-plan(); }
+        mode-changed(m) => { root.mode-changed(m); }
         provider-selected(id) => { root.provider-selected(id); }
         model-changed(id) => { root.model-changed(id); }
         model-search-changed(s) => { root.model-search-changed(s); }
         reasoning-changed(v) => { root.reasoning-changed(v); }
         attach-active-buffer => { root.attach-active-buffer(); }
+        attach-selection => { root.attach-selection(); }
+        attach-diagnostics => { root.attach-diagnostics(); }
+        attach-git-diff => { root.attach-git-diff(); }
         attach-file => { root.attach-file(); }
         attach-remove(i) => { root.attach-remove(i); }
+        mention-picked(id) => { root.mention-picked(id); }
         manage-providers => { root.manage-open = true; }
     }
 }

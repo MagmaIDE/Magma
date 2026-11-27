@@ -280,6 +280,17 @@ fn run_command(weak: &slint::Weak<AppWindow>, s: &mut AppState, cmd: &str) {
                 Err(e) => s.message = e,
             }
         }
+        "context:agent-ask" => {
+            if let Some(att) = super::agent_context::selection_attachment(s)
+                .or_else(|| super::agent_context::active_buffer_attachment(s))
+            {
+                super::agent_context::push_unique_attachment(s, att);
+            }
+            s.agent_open = true;
+            s.db_open = false;
+            s.build_open = false;
+            s.message = "attached context to Agent".into();
+        }
         // Editor menu rows carry kernel command names directly.
         other => match execute_command(&mut s.editor, other, &HashMap::new()) {
             Ok(()) => s.message.clear(),

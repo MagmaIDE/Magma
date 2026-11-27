@@ -1,24 +1,52 @@
 import { Theme } from "../theme.slint";
 import { ScrollView } from "std-widgets.slint";
-import { ToolWindowHeader } from "controls.slint";
 import { ToolbarIcon as IconButton } from "button.slint";
 import { AgentComposer, PickerChoice } from "agent-composer.slint";
+
 // One transcript row, projected from the kernel session.
 export struct AgentEntry {
-    kind: string,      // user | thought | action | output | result | error
-    text: string,      // prompt / prose / description / folded output
-    detail: string,    // action: the tool/command name
-    status: string,    // action: running | ok | error | declined | pending | planned
-    elapsed: string,   // action: step duration once finished, else ""
+    kind: string,      // user | prose | code | action | group | output | result | error | streaming | working
+    text: string,      // prompt / prose / code body / action summary / group title
+    detail: string,    // code language / action tool / attachment tags
+    output: string,    // actual tool stdout/stderr or grouped step list
+    status: string,    // running | ok | error | declined | pending | planned
+    elapsed: string,
     expanded: bool,
-    idx: int,          // transcript index for expansion callbacks; -1 otherwise
+    idx: int,          // transcript index for expand/copy/insert callbacks; -1 otherwise
 }
 
 export struct AgentSessionChip {
     id: int,
-    title: string,     // prompt prefix, for telling sessions apart
+    title: string,
     status: string,    // running | waiting-approval | completed | failed
+    mode: string,      // ask | plan | agent
+    meta: string,
     selected: bool,
+}
+
+export struct AgentFileChip {
+    path: string,
+    name: string,
+    modified: bool,
+}
+
+export struct AgentApprovalView {
+    active: bool,
+    kind: string,      // command | edit | write | editor
+    summary: string,
+    file-path: string,
+    diff-preview: string,
+}
+
+export struct AgentTodoRow {
+    id: string,
+    content: string,
+    status: string,    // pending | in_progress | completed
+}
+
+export struct AgentDiffLine {
+    kind: string,      // add | del | ctx
+    text: string,
 }
 
 component StatusGlyph inherits Text {
@@ -28,93 +56,381 @@ component StatusGlyph inherits Text {
     font-family: "Symbols Nerd Font";
     vertical-alignment: center;
     horizontal-alignment: center;
-    text: root.status == "ok" ? "\u{EAB2}"            // cod-check
-        : root.status == "error" ? "\u{EA87}"         // cod-error
-        : root.status == "declined" ? "\u{EABD}"      // cod-circle_slash
-        : root.status == "running" ? "\u{EB19}"       // cod-loading
-        : root.status == "pending" ? "\u{F03E4}"      // md-pause
-        : root.status == "failed" ? "\u{EA87}"
-        : root.status == "waiting-approval" ? "\u{F03E4}"
-        : root.status == "completed" ? "\u{EAB2}"
-        : "\u{F0130}";                                // md-checkbox_blank_circle_outline
+    text: root.status == "ok" || root.status == "completed" ? "\u{EAB2}"
+        : root.status == "error" || root.status == "failed" ? "\u{EA87}"
+        : root.status == "declined" ? "\u{EABD}"
+        : root.status == "running" ? "\u{EB19}"
+        : root.status == "pending" || root.status == "waiting-approval" ? "\u{F03E4}"
+        : "\u{F0130}";
     color: root.status == "ok" || root.status == "completed" ? Theme.success
         : root.status == "error" || root.status == "failed" ? Theme.danger
-        : root.status == "declined" ? Theme.warning
+        : root.status == "declined" || root.status == "pending" || root.status == "waiting-approval" ? Theme.warning
         : root.status == "running" ? Theme.accent
-        : root.status == "pending" || root.status == "waiting-approval" ? Theme.warning
         : Theme.text-faint;
 }
 
 component EntryRow inherits Rectangle {
     in property <AgentEntry> entry;
     callback toggle(int);
+    callback copy-code(int);
+    callback insert-code(int);
 
-    VerticalLayout {
-        spacing: 4px;
+    vertical-stretch: 0;
+    height: row-body.preferred-height;
 
-        // ── User prompt: quiet filled block with an accent spine ────────
+    row-body := VerticalLayout {
+        alignment: start;
+        spacing: 3px;
+
+        // ── User prompt: compact block with accent spine ────────────────
         if entry.kind == "user" : Rectangle {
-            height: user-text.preferred-height + 16px;
+            vertical-stretch: 0;
+            height: user-col.preferred-height + 12px;
             border-radius: Theme.radius;
             background: Theme.fill-muted;
 
             HorizontalLayout {
-                padding: 8px;
-                spacing: 8px;
+                padding: 6px;
+                spacing: 6px;
+                alignment: start;
 
-                Rectangle { width: 3px; border-radius: 2px; background: Theme.accent; }
+                Rectangle {
+                    width: 2px;
+                    border-radius: 1px;
+                    background: Theme.accent;
+                }
 
-                user-text := Text {
-                    text: entry.text;
-                    color: Theme.text-primary;
-                    font-size: Theme.font-ui;
+                user-col := VerticalLayout {
+                    spacing: 3px;
+                    horizontal-stretch: 1;
+                    alignment: start;
+
+                    if entry.detail != "" : Text {
+                        text: "\u{EA7B} " + entry.detail;
+                        color: Theme.text-faint;
+                        font-size: 10px;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: entry.text;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-ui;
+                        wrap: word-wrap;
+                        vertical-alignment: top;
+                    }
+                }
+            }
+        }
+
+        // ── Assistant prose ─────────────────────────────────────────────
+        if entry.kind == "prose" : Text {
+            vertical-stretch: 0;
+            text: entry.text;
+            color: Theme.text-secondary;
+            font-size: Theme.font-ui;
+            wrap: word-wrap;
+            vertical-alignment: top;
+        }
+
+        // ── Streaming prose ─────────────────────────────────────────────
+        if entry.kind == "streaming" : VerticalLayout {
+            vertical-stretch: 0;
+            alignment: start;
+            spacing: 3px;
+            Text {
+                text: entry.text;
+                color: Theme.text-primary;
+                font-size: Theme.font-ui;
+                wrap: word-wrap;
+                vertical-alignment: top;
+            }
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                StatusGlyph { status: "running"; }
+                Text {
+                    text: "Streaming…";
+                    color: Theme.accent;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // ── Working pulse row ───────────────────────────────────────────
+        if entry.kind == "working" : HorizontalLayout {
+            vertical-stretch: 0;
+            padding-top: 2px;
+            padding-bottom: 2px;
+            spacing: 6px;
+            alignment: start;
+            StatusGlyph { status: "running"; }
+            Text {
+                text: entry.text;
+                color: Theme.text-muted;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+            }
+        }
+
+        // ── Fenced code block with Copy + Insert actions ────────────────
+        if entry.kind == "code" : Rectangle {
+            vertical-stretch: 0;
+            height: code-col.preferred-height;
+            border-radius: Theme.radius;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            code-col := VerticalLayout {
+                alignment: start;
+
+                Rectangle {
+                    vertical-stretch: 0;
+                    height: 20px;
+                    background: Theme.chrome;
+                    border-top-left-radius: Theme.radius;
+                    border-top-right-radius: Theme.radius;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 4px;
+                        spacing: 4px;
+                        alignment: start;
+
+                        Text {
+                            text: entry.detail;
+                            color: Theme.text-faint;
+                            font-family: Theme.font-mono;
+                            font-size: 10px;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+
+                        Rectangle {
+                            width: copy-lbl.preferred-width + 10px;
+                            height: 16px;
+                            y: 2px;
+                            border-radius: 2px;
+                            background: copy-t.has-hover ? Theme.fill : transparent;
+                            copy-lbl := Text {
+                                text: "Copy";
+                                color: Theme.text-muted;
+                                font-size: 10px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            copy-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.copy-code(entry.idx); }
+                            }
+                        }
+
+                        Rectangle {
+                            width: ins-lbl.preferred-width + 10px;
+                            height: 16px;
+                            y: 2px;
+                            border-radius: 2px;
+                            background: ins-t.has-hover ? Theme.fill : transparent;
+                            ins-lbl := Text {
+                                text: "Insert";
+                                color: Theme.accent;
+                                font-size: 10px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            ins-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.insert-code(entry.idx); }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { vertical-stretch: 0; height: 1px; background: Theme.border; }
+
+                Rectangle {
+                    vertical-stretch: 0;
+                    height: code-text.preferred-height + 12px;
+                    code-text := Text {
+                        x: 8px;
+                        y: 6px;
+                        width: parent.width - 16px;
+                        text: entry.text;
+                        color: Theme.text-primary;
+                        font-family: Theme.font-mono;
+                        font-size: 11px;
+                        wrap: char-wrap;
+                        vertical-alignment: top;
+                    }
+                }
+            }
+        }
+
+        // ── Collapsible Thinking / Reasoning block ──────────────────────
+        if entry.kind == "thinking" : VerticalLayout {
+            vertical-stretch: 0;
+            alignment: start;
+            spacing: 3px;
+
+            Rectangle {
+                vertical-stretch: 0;
+                height: 20px;
+                border-radius: Theme.radius;
+                background: th-touch.has-hover ? Theme.fill-muted : transparent;
+
+                HorizontalLayout {
+                    padding-left: 2px;
+                    padding-right: 4px;
+                    spacing: 5px;
+                    alignment: start;
+
+                    Text {
+                        width: 10px;
+                        text: entry.expanded ? "\u{EA62}" : "\u{EA61}";
+                        font-family: "Symbols Nerd Font";
+                        color: Theme.text-faint;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: entry.detail;
+                        color: Theme.text-faint;
+                        font-size: 10px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: entry.expanded ? "" : entry.text;
+                        color: Theme.text-faint;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                th-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle(entry.idx); }
+                }
+            }
+
+            if entry.expanded && entry.output != "" : Rectangle {
+                vertical-stretch: 0;
+                height: th-out.preferred-height + 10px;
+                border-radius: Theme.radius;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                th-out := Text {
+                    x: 8px;
+                    y: 5px;
+                    width: parent.width - 16px;
+                    text: entry.output;
+                    color: Theme.text-faint;
+                    font-size: Theme.font-small;
                     wrap: word-wrap;
                     vertical-alignment: top;
                 }
             }
         }
 
-        // ── Agent prose ──────────────────────────────────────────────────
-        if entry.kind == "thought" : HorizontalLayout {
-            spacing: 8px;
-            Text {
-                width: 14px;
-                text: "\u{EA88}";
-                font-family: "Symbols Nerd Font";
-                color: Theme.accent;
-                font-size: 11px;
-                vertical-alignment: top;
-            }
-            Text {
-                text: entry.text;
-                color: Theme.text-secondary;
-                font-size: Theme.font-ui;
-                wrap: word-wrap;
-                vertical-alignment: top;
-            }
-        }
-
-        // ── Tool call card: status glyph, command, summary, folded output
-        if entry.kind == "action" : VerticalLayout {
-            spacing: 4px;
+        // ── Grouped read-only tool calls ────────────────────────────────
+        if entry.kind == "group" : VerticalLayout {
+            vertical-stretch: 0;
+            alignment: start;
+            spacing: 3px;
 
             Rectangle {
-                height: 24px;
+                vertical-stretch: 0;
+                height: 20px;
                 border-radius: Theme.radius;
-                background: action-touch.has-hover ? Theme.fill-muted : Theme.surface;
-                border-width: 1px;
-                border-color: entry.status == "pending" ? Theme.warning : Theme.border;
+                background: grp-touch.has-hover ? Theme.fill-muted : transparent;
 
                 HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    spacing: 8px;
+                    padding-left: 2px;
+                    padding-right: 4px;
+                    spacing: 5px;
                     alignment: start;
 
                     Text {
-                        width: entry.expanded ? 12px : 10px;
+                        width: 10px;
+                        text: entry.expanded ? "\u{EA62}" : "\u{EA61}";
+                        font-family: "Symbols Nerd Font";
+                        color: Theme.text-faint;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                    }
+                    StatusGlyph { status: "ok"; }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: entry.text;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if entry.elapsed != "" : Text {
+                        text: entry.elapsed;
+                        color: Theme.text-faint;
+                        font-family: Theme.font-mono;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                grp-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle(entry.idx); }
+                }
+            }
+
+            if entry.expanded && entry.output != "" : Rectangle {
+                vertical-stretch: 0;
+                height: grp-out.preferred-height + 10px;
+                border-radius: Theme.radius;
+                background: Theme.surface;
+
+                grp-out := Text {
+                    x: 8px;
+                    y: 5px;
+                    width: parent.width - 16px;
+                    text: entry.output;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: 10px;
+                    wrap: word-wrap;
+                    vertical-alignment: top;
+                }
+            }
+        }
+
+        // ── Tool call row: flat compact line, expandable output ─────────
+        if entry.kind == "action" : VerticalLayout {
+            vertical-stretch: 0;
+            alignment: start;
+            spacing: 3px;
+
+            Rectangle {
+                vertical-stretch: 0;
+                height: 22px;
+                border-radius: Theme.radius;
+                background: entry.status == "pending" ? Theme.warning.transparentize(0.9)
+                    : (action-touch.has-hover ? Theme.fill-muted : transparent);
+
+                HorizontalLayout {
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    spacing: 5px;
+                    alignment: start;
+
+                    Text {
+                        width: 10px;
                         text: entry.expanded ? "\u{EA62}"
-                            : (entry.text != "" ? "\u{EA61}" : "");
+                            : (entry.output != "" ? "\u{EA61}" : "");
                         font-family: "Symbols Nerd Font";
                         color: Theme.text-faint;
                         font-size: 10px;
@@ -123,21 +439,21 @@ component EntryRow inherits Rectangle {
 
                     StatusGlyph { status: entry.status; }
 
-                    Text {
-                        width: detail-text.preferred-width + 2px;
+                    cmd-text := Text {
+                        max-width: 100px;
                         text: entry.detail;
                         color: Theme.text-primary;
                         font-family: Theme.font-mono;
-                        font-size: 11px;
+                        font-size: 10px;
                         vertical-alignment: center;
                         overflow: elide;
                     }
 
-                    detail-text := Text {
+                    Text {
                         horizontal-stretch: 1;
                         text: entry.text;
                         color: Theme.text-muted;
-                        font-size: 11px;
+                        font-size: 10px;
                         vertical-alignment: center;
                         overflow: elide;
                     }
@@ -145,7 +461,7 @@ component EntryRow inherits Rectangle {
                     if entry.elapsed != "" : Text {
                         text: entry.elapsed;
                         color: Theme.text-faint;
-                        font-size: 10px;
+                        font-size: 9px;
                         font-family: Theme.font-mono;
                         vertical-alignment: center;
                     }
@@ -153,129 +469,104 @@ component EntryRow inherits Rectangle {
                     if entry.status == "running" : Text {
                         text: "running";
                         color: Theme.accent;
-                        font-size: 10px;
+                        font-size: 9px;
                         vertical-alignment: center;
                     }
                     if entry.status == "pending" : Text {
-                        text: "needs approval";
+                        text: "approval";
                         color: Theme.warning;
-                        font-size: 10px;
+                        font-size: 9px;
                         vertical-alignment: center;
                     }
                     if entry.status == "declined" : Text {
                         text: "declined";
                         color: Theme.warning;
-                        font-size: 10px;
-                        vertical-alignment: center;
-                    }
-                    if entry.status == "planned" : Text {
-                        text: "planned";
-                        color: Theme.text-faint;
-                        font-size: 10px;
+                        font-size: 9px;
                         vertical-alignment: center;
                     }
                 }
 
                 action-touch := TouchArea {
-                    enabled: entry.text != "" && entry.status != "running" && entry.status != "pending";
-                    mouse-cursor: pointer;
+                    enabled: entry.output != "" && entry.status != "running" && entry.status != "pending";
+                    mouse-cursor: self.enabled ? pointer : default;
                     clicked => { root.toggle(entry.idx); }
                 }
             }
 
-            // The tool's output, revealed on expand.
-            if entry.expanded && entry.text != "" : Rectangle {
-                height: out-text.preferred-height + 16px;
+            // Actual tool output, revealed on expand.
+            if entry.expanded && entry.output != "" : Rectangle {
+                vertical-stretch: 0;
+                height: out-text.preferred-height + 10px;
                 border-radius: Theme.radius;
                 background: Theme.surface;
-                border-width: 1px;
-                border-color: Theme.border;
 
                 out-text := Text {
                     x: 8px;
-                    y: 8px;
+                    y: 5px;
                     width: parent.width - 16px;
-                    text: entry.text;
+                    text: entry.output;
                     color: Theme.text-muted;
                     font-family: Theme.font-mono;
-                    font-size: 11px;
+                    font-size: 10px;
                     wrap: char-wrap;
                     vertical-alignment: top;
                 }
             }
         }
 
-        // ── Standalone output block (stray step output, older shape) ─────
+        // ── Standalone output block ─────────────────────────────────────
         if entry.kind == "output" : Rectangle {
-            height: solo-text.preferred-height + 12px;
+            vertical-stretch: 0;
+            height: solo-text.preferred-height + 10px;
             border-radius: Theme.radius;
             background: Theme.surface;
-            border-width: 1px;
-            border-color: Theme.border;
 
             solo-text := Text {
                 x: 8px;
-                y: 6px;
+                y: 5px;
                 width: parent.width - 16px;
                 text: entry.text;
                 color: Theme.text-muted;
                 font-family: Theme.font-mono;
-                font-size: 11px;
+                font-size: 10px;
                 wrap: char-wrap;
                 vertical-alignment: top;
             }
         }
 
-        // ── Final result ─────────────────────────────────────────────────
-        if entry.kind == "result" : Rectangle {
-            height: result-text.preferred-height + 16px;
-            border-radius: Theme.radius;
-            background: Theme.success.transparentize(0.92);
-
-            HorizontalLayout {
-                padding: 8px;
-                spacing: 8px;
-
-                Text {
-                    width: 13px;
-                    text: "\u{EAB2}";
-                    color: Theme.success;
-                    font-family: "Symbols Nerd Font";
-                    font-size: 11px;
-                    vertical-alignment: top;
-                }
-                result-text := Text {
-                    text: entry.text;
-                    color: Theme.text-primary;
-                    font-size: Theme.font-ui;
-                    wrap: word-wrap;
-                    vertical-alignment: top;
-                }
-            }
+        // ── Final result prose ──────────────────────────────────────────
+        if entry.kind == "result" : Text {
+            vertical-stretch: 0;
+            text: entry.text;
+            color: Theme.text-primary;
+            font-size: Theme.font-ui;
+            wrap: word-wrap;
+            vertical-alignment: top;
         }
 
         // ── Error ────────────────────────────────────────────────────────
         if entry.kind == "error" : Rectangle {
-            height: err-text.preferred-height + 12px;
+            vertical-stretch: 0;
+            height: err-text.preferred-height + 10px;
             border-radius: Theme.radius;
             background: Theme.danger.transparentize(0.92);
 
             HorizontalLayout {
-                padding: 6px;
+                padding: 5px;
                 padding-left: 8px;
-                spacing: 8px;
+                spacing: 6px;
 
                 Text {
-                    width: 13px;
+                    width: 12px;
                     text: "✕";
                     color: Theme.danger;
-                    font-size: 11px;
+                    font-size: 10px;
                     vertical-alignment: top;
                 }
                 err-text := Text {
                     text: entry.text;
                     color: Theme.danger;
-                    font-size: Theme.font-ui;
+                    font-size: Theme.font-small;
                     wrap: word-wrap;
                     vertical-alignment: top;
                 }
@@ -284,61 +575,35 @@ component EntryRow inherits Rectangle {
     }
 }
 
-component SessionChip inherits Rectangle {
-    in property <AgentSessionChip> chip;
-    callback selected(int);
-
-    height: 22px;
-    width: chip-label.preferred-width + 30px;
-    border-radius: Theme.radius-pill;
-    background: chip.selected ? Theme.fill : (chip-touch.has-hover ? Theme.fill-muted : transparent);
-    border-width: 1px;
-    border-color: chip.selected ? Theme.border : transparent;
-
-    HorizontalLayout {
-        padding-left: 9px;
-        padding-right: 9px;
-        spacing: 6px;
-        alignment: center;
-
-        StatusGlyph {
-            status: chip.status;
-            width: 9px;
-            font-size: 9px;
-        }
-        chip-label := Text {
-            text: chip.title;
-            color: chip.selected ? Theme.text-primary : Theme.text-muted;
-            font-size: 10px;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-    }
-
-    chip-touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.selected(chip.id); }
-    }
-}
-
-// Suggestion chip on the empty state: one click stages the prompt.
-component Suggestion inherits Rectangle {
+component SuggestionRow inherits Rectangle {
     in property <string> label;
     callback picked(string);
 
-    height: 24px;
-    width: sug-text.preferred-width + 20px;
-    border-radius: Theme.radius-pill;
-    background: sug-touch.has-hover ? Theme.fill : Theme.fill-muted;
-    border-width: 1px;
-    border-color: Theme.border;
+    height: 26px;
+    border-radius: Theme.radius;
+    background: sug-touch.has-hover ? Theme.fill : transparent;
 
-    sug-text := Text {
-        text: root.label;
-        color: Theme.text-secondary;
-        font-size: Theme.font-small;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        alignment: start;
+
+        Text {
+            text: "\u{EA61}";
+            font-family: "Symbols Nerd Font";
+            color: Theme.accent;
+            font-size: 10px;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: Theme.text-secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
     }
 
     sug-touch := TouchArea {
@@ -347,31 +612,46 @@ component Suggestion inherits Rectangle {
     }
 }
 
-// File chip in the context strip: click opens the file in the editor.
-component FileChip inherits Rectangle {
-    in property <string> path;
-    callback open(string);
+component FileChipRow inherits Rectangle {
+    in property <AgentFileChip> file;
+    callback open(string, bool);
 
     height: 20px;
-    min-width: file-text.preferred-width + 20px;
-    max-width: 240px;
+    width: min(file-text.preferred-width + (file.modified ? 28px : 16px), 190px);
     border-radius: Theme.radius;
     background: file-touch.has-hover ? Theme.fill : Theme.fill-muted;
+    border-width: file.modified ? 1px : 0px;
+    border-color: Theme.accent.transparentize(0.5);
 
-    file-text := Text {
-        x: 8px;
-        text: root.path;
-        color: Theme.text-secondary;
-        font-family: Theme.font-mono;
-        font-size: 10px;
-        vertical-alignment: center;
-        overflow: elide;
-        width: parent.width - 12px;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 4px;
+        alignment: start;
+
+        if file.modified : Text {
+            text: "M";
+            color: Theme.accent;
+            font-family: Theme.font-mono;
+            font-size: 9px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+
+        file-text := Text {
+            horizontal-stretch: 1;
+            text: root.file.name;
+            color: Theme.text-secondary;
+            font-family: Theme.font-mono;
+            font-size: 10px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
     }
 
     file-touch := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.open(root.path); }
+        clicked => { root.open(root.file.path, root.file.modified); }
     }
 }
 
@@ -379,18 +659,30 @@ export component AgentConversation inherits Rectangle {
     // ── Transcript state ─────────────────────────────────────────────────
     in property <[AgentEntry]> entries;
     in property <[AgentSessionChip]> sessions;
+    in property <string> active-session-title: "New conversation";
+    in property <string> active-session-status: "";
+    in-out property <string> session-search: "";
     in property <bool> running: false;
     in property <int> entry-count: 0;
     in property <string> phase: "ready";
     in property <string> phase-detail: "";
-    in property <string> approval-summary: "";
-    in property <[string]> files;
+    in property <AgentApprovalView> approval;
+    in property <[AgentDiffLine]> diff-lines;
+    in-out property <string> decline-reason: "";
+    in property <[AgentFileChip]> files;
+    in property <[AgentTodoRow]> todos;
+    in property <int> changed-count: 0;
+    in property <bool> can-execute-plan: false;
+    in property <bool> can-continue: false;
+    in property <string> usage-label: "";
+    in property <int> queued-count: 0;
     in property <int> turns-left: 0;
-    in property <int> turns-total: 12;
+    in property <int> turns-total: 40;
 
     // ── Composer state ───────────────────────────────────────────────────
     in-out property <string> prompt;
     in property <[string]> attachments;
+    in property <string> mode: "agent";
     in property <PickerChoice> provider;
     in property <[PickerChoice]> provider-choices;
     in property <PickerChoice> model;
@@ -399,29 +691,46 @@ export component AgentConversation inherits Rectangle {
     in property <bool> reasoning-supported: false;
     in property <string> reasoning-label: "";
     in property <[PickerChoice]> reasoning-choices;
+    in property <[PickerChoice]> mentions;
     in property <string> send-blocked-reason: "";
 
     // ── Callbacks ────────────────────────────────────────────────────────
     callback submit();
     callback stop();
     callback approve();
+    callback approve-session();
     callback decline();
+    callback decline-with-feedback(string);
+    callback compact-session();
+    callback rewind-session();
+    callback fork-session();
+    callback continue-turns();
     callback select-session(int);
+    callback delete-session(int);
+    callback session-search-changed(string);
     callback toggle-expanded(int);
-    callback open-file(string);
+    callback copy-code(int);
+    callback insert-code(int);
+    callback open-file(string, bool);
+    callback revert-changes();
+    callback execute-plan();
+    callback mode-changed(string);
     callback provider-selected(string);
     callback model-changed(string);
     callback model-search-changed(string);
     callback reasoning-changed(string);
     callback attach-active-buffer();
+    callback attach-selection();
+    callback attach-diagnostics();
+    callback attach-git-diff();
     callback attach-file();
     callback attach-remove(int);
+    callback mention-picked(string);
     callback manage-providers();
     callback new-conversation();
 
     background: Theme.surface-panel;
 
-    // Auto-scroll: follow the tail while the user sits near the bottom.
     property <bool> follow: true;
 
     function reveal-latest() {
@@ -434,311 +743,683 @@ export component AgentConversation inherits Rectangle {
     }
 
     VerticalLayout {
-
-    // ── Header ───────────────────────────────────────────────────────
-    HorizontalLayout {
-        ToolWindowHeader {
-            horizontal-stretch: 1;
-            title: "Agent";
-            glyph: "\u{EC20}";
-            status-text: root.phase-detail != "" ? root.phase-detail : root.phase;
-            status-tint: root.phase == "working" ? Theme.accent
-                : root.phase == "waiting-approval" ? Theme.warning
-                : root.phase == "failed" ? Theme.danger
-                : root.phase == "completed" || root.phase == "stopped" ? Theme.success
-                : Theme.success;
-        }
-
-        IconButton {
-            y: (parent.height - self.height) / 2;
-            glyph: "\u{EA60}";
-            symbol: true;
-            clicked => { root.new-conversation(); }
-        }
-
-        IconButton {
-            y: (parent.height - self.height) / 2;
-            glyph: "\u{F0493}";
-            symbol: true;
-            clicked => { root.manage-providers(); }
-        }
-    }
-
-    // ── Session chips (only when there is history) ───────────────────
-    if root.sessions.length > 1 : Rectangle {
-    height: 26px;
-
+        // ── Compact Header with Session Switcher Popover ─────────────────
         Rectangle {
-            y: parent.height - 1px;
-            height: 1px;
-            background: Theme.border;
-        }
-
-        HorizontalLayout {
-            padding-left: 10px;
-            padding-right: 10px;
-            spacing: 6px;
-            alignment: start;
-            for chip in root.sessions : SessionChip {
-                chip: chip;
-                selected(id) => { root.select-session(id); }
-            }
-        }
-    }
-
-    // ── Approval card: the parked action, first-class ────────────────
-    if root.approval-summary != "" : Rectangle {
-        background: Theme.warning.transparentize(0.93);
-
-        Rectangle {
-            y: parent.height - 1px;
-            height: 1px;
-            background: Theme.warning;
-        }
-        Rectangle {
-            y: 0;
-            height: 1px;
-            background: Theme.warning;
-        }
-
-        VerticalLayout {
-            padding: 10px;
-            spacing: 8px;
-
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-
-                Text {
-                    width: 14px;
-                    text: "\u{F03E4}";
-                    font-family: "Symbols Nerd Font";
-                    color: Theme.warning;
-                    font-size: 13px;
-                    vertical-alignment: center;
-                }
-                Text {
-                    horizontal-stretch: 1;
-                    text: "The agent wants to run a command";
-                    color: Theme.text-primary;
-                    font-size: Theme.font-ui;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                }
-            }
+            vertical-stretch: 0;
+            height: Theme.tool-header-height;
+            background: Theme.chrome;
 
             Rectangle {
-                height: summary-text.preferred-height + 14px;
-                border-radius: Theme.radius;
-                background: Theme.surface;
-                border-width: 1px;
-                border-color: Theme.border;
-
-                summary-text := Text {
-                    x: 8px;
-                    y: 7px;
-                    width: parent.width - 16px;
-                    text: root.approval-summary;
-                    color: Theme.text-primary;
-                    font-family: Theme.font-mono;
-                    font-size: 11px;
-                    wrap: word-wrap;
-                    vertical-alignment: top;
-                }
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
             }
 
             HorizontalLayout {
-                spacing: 8px;
-                alignment: end;
+                padding-left: 8px;
+                padding-right: 4px;
+                spacing: 4px;
+                alignment: start;
 
+                // Session history dropdown trigger
                 Rectangle {
-                    width: decline-text.preferred-width + 24px;
+                    horizontal-stretch: 1;
                     height: 24px;
+                    y: (parent.height - 24px) / 2;
                     border-radius: Theme.radius;
-                    background: decline-touch.has-hover ? Theme.danger.transparentize(0.85) : transparent;
-                    border-width: 1px;
-                    border-color: Theme.danger;
-                    decline-text := Text {
-                        text: "Decline";
-                        color: Theme.danger;
-                        font-size: Theme.font-small;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    background: hist-touch.has-hover ? Theme.fill-muted : transparent;
+
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        spacing: 6px;
+                        alignment: start;
+
+                        if root.active-session-status != "" : StatusGlyph {
+                            status: root.active-session-status;
+                        }
+                        if root.active-session-status == "" : Text {
+                            width: 13px;
+                            text: "\u{EC20}";
+                            font-family: "Symbols Nerd Font";
+                            font-size: 12px;
+                            color: Theme.accent;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                        }
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.active-session-title;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-ui;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        if root.sessions.length > 0 : Text {
+                            text: "\u{EA62}";
+                            font-family: "Symbols Nerd Font";
+                            color: Theme.text-muted;
+                            font-size: 10px;
+                            vertical-alignment: center;
+                        }
                     }
-                    decline-touch := TouchArea {
+
+                    hist-touch := TouchArea {
                         mouse-cursor: pointer;
-                        clicked => { root.decline(); }
+                        clicked => { history-popup.show(); }
+                    }
+
+                    history-popup := PopupWindow {
+                        x: 0;
+                        y: 26px;
+                        width: max(parent.width, 260px);
+                        height: min(root.sessions.length * 36px + 42px, 300px);
+                        close-policy: close-on-click-outside;
+
+                        Rectangle {
+                            background: Theme.chrome;
+                            border-radius: Theme.radius;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            drop-shadow-blur: 10px;
+                            drop-shadow-color: #00000066;
+
+                            VerticalLayout {
+                                padding: 6px;
+                                spacing: 4px;
+
+                                Rectangle {
+                                    height: 24px;
+                                    border-radius: Theme.radius;
+                                    border-width: 1px;
+                                    border-color: s-input.has-focus ? Theme.accent : Theme.border;
+                                    background: Theme.surface;
+                                    clip: true;
+
+                                    s-input := TextInput {
+                                        x: 6px;
+                                        width: parent.width - 12px;
+                                        height: parent.height;
+                                        text <=> root.session-search;
+                                        color: Theme.text-primary;
+                                        font-size: Theme.font-small;
+                                        vertical-alignment: center;
+                                    }
+
+                                    if root.session-search == "" && !s-input.has-focus : Text {
+                                        x: 6px;
+                                        text: "Filter conversations…";
+                                        color: Theme.text-faint;
+                                        font-size: Theme.font-small;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                ScrollView {
+                                    content-width: self.width;
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        for chip in root.sessions : Rectangle {
+                                            height: 34px;
+                                            border-radius: 2px;
+                                            background: row-t.has-hover ? Theme.fill
+                                                : (chip.selected ? Theme.selection : transparent);
+
+                                            HorizontalLayout {
+                                                padding-left: 6px;
+                                                padding-right: 4px;
+                                                spacing: 6px;
+                                                alignment: start;
+
+                                                StatusGlyph { status: chip.status; }
+
+                                                VerticalLayout {
+                                                    horizontal-stretch: 1;
+                                                    alignment: center;
+                                                    spacing: 1px;
+
+                                                    Text {
+                                                        text: chip.title;
+                                                        color: Theme.text-primary;
+                                                        font-size: Theme.font-small;
+                                                        overflow: elide;
+                                                    }
+                                                    if chip.meta != "" : Text {
+                                                        text: chip.mode + " · " + chip.meta;
+                                                        color: Theme.text-faint;
+                                                        font-size: 9px;
+                                                        overflow: elide;
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    width: 18px;
+                                                    height: 18px;
+                                                    y: 8px;
+                                                    border-radius: 2px;
+                                                    background: del-t.has-hover ? Theme.danger.transparentize(0.8) : transparent;
+                                                    Text {
+                                                        text: "✕";
+                                                        color: del-t.has-hover ? Theme.danger : Theme.text-faint;
+                                                        font-size: 9px;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+                                                    del-t := TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.delete-session(chip.id); }
+                                                    }
+                                                }
+                                            }
+
+                                            row-t := TouchArea {
+                                                width: parent.width - 26px;
+                                                mouse-cursor: pointer;
+                                                clicked => {
+                                                    history-popup.close();
+                                                    root.select-session(chip.id);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                Rectangle {
-                    width: approve-text.preferred-width + 24px;
-                    height: 24px;
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    glyph: "\u{EA60}";
+                    symbol: true;
+                    clicked => { root.new-conversation(); }
+                }
+
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    glyph: "\u{F0493}";
+                    symbol: true;
+                    clicked => { root.manage-providers(); }
+                }
+            }
+        }
+
+        // ── Single-row scrollable Touched Files & Changes strip ──────────
+        if root.files.length > 0 : Rectangle {
+            vertical-stretch: 0;
+            height: 26px;
+            background: Theme.surface-panel;
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 6px;
+                spacing: 6px;
+                alignment: start;
+
+                ScrollView {
+                    horizontal-stretch: 1;
+                    height: 26px;
+                    vertical-scrollbar-policy: always-off;
+                    horizontal-scrollbar-policy: as-needed;
+
+                    HorizontalLayout {
+                        spacing: 4px;
+                        padding-top: 3px;
+                        alignment: start;
+
+                        for f in root.files : FileChipRow {
+                            file: f;
+                            open(p, m) => { root.open-file(p, m); }
+                        }
+                    }
+                }
+
+                if root.changed-count > 0 : Rectangle {
+                    width: rev-lbl.preferred-width + 14px;
+                    height: 20px;
+                    y: 4px;
                     border-radius: Theme.radius;
-                    background: approve-touch.has-hover ? Theme.success.darker(0.15) : Theme.success;
-                    approve-text := Text {
-                        text: "Approve";
-                        color: white;
-                        font-size: Theme.font-small;
-                        font-weight: 600;
+                    background: rev-t.has-hover ? Theme.danger.transparentize(0.85) : transparent;
+                    border-width: 1px;
+                    border-color: Theme.danger.transparentize(0.4);
+                    rev-lbl := Text {
+                        text: "Revert (" + root.changed-count + ")";
+                        color: Theme.danger;
+                        font-size: 10px;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
-                    approve-touch := TouchArea {
+                    rev-t := TouchArea {
                         mouse-cursor: pointer;
-                        clicked => { root.approve(); }
+                        clicked => { root.revert-changes(); }
                     }
                 }
             }
         }
-    }
 
-    // ── Transcript ───────────────────────────────────────────────────
-    Rectangle {
-        horizontal-stretch: 1;
-        vertical-stretch: 1;
+        // ── Compact Inline Approval Strip ────────────────────────────────
+        if root.approval.active : Rectangle {
+            vertical-stretch: 0;
+            height: app-col.preferred-height;
+            background: Theme.warning.transparentize(0.92);
 
-        scroll := ScrollView {
-            width: 100%;
-            height: 100%;
-            content-width: self.width;
+            Rectangle { y: 0; height: 1px; background: Theme.warning.transparentize(0.4); }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.warning.transparentize(0.4); }
 
-            feed := VerticalLayout {
-                padding: 8px;
-                padding-bottom: 14px;
-                spacing: 6px;
+            app-col := VerticalLayout {
+                padding: 6px;
+                spacing: 4px;
+                alignment: start;
 
-                if root.entry-count == 0 : VerticalLayout {
+                HorizontalLayout {
+                    height: 20px;
+                    spacing: 4px;
                     alignment: start;
-                    spacing: 6px;
-                    padding-top: 8px;
+
                     Text {
-                        text: "\u{EC20}";
-                        color: Theme.text-faint;
+                        width: 12px;
+                        text: "\u{F03E4}";
                         font-family: "Symbols Nerd Font";
-                        font-size: 26px;
-                        horizontal-alignment: center;
+                        color: Theme.warning;
+                        font-size: 11px;
+                        vertical-alignment: center;
                     }
                     Text {
-                        text: "Ask the agent to work alongside you";
-                        color: Theme.text-secondary;
-                        font-size: Theme.font-ui;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                    }
-                    Text {
-                        width: root.width - 48px;
-                        x: 24px;
-                        text: "It can read the active buffer, inspect diagnostics, and run editor commands. Mutating commands pause for your approval.";
-                        color: Theme.text-faint;
+                        horizontal-stretch: 1;
+                        text: root.approval.kind == "edit" ? "Edit"
+                            : root.approval.kind == "write" ? "Write"
+                            : root.approval.kind == "command" ? "Run"
+                            : "Action";
+                        color: Theme.text-primary;
                         font-size: Theme.font-small;
-                        wrap: word-wrap;
-                        horizontal-alignment: center;
+                        font-weight: 600;
+                        vertical-alignment: center;
                     }
 
-                    VerticalLayout {
-                        padding-top: 12px;
-                        spacing: 6px;
+                    Rectangle {
+                        width: dec-t.preferred-width + 12px;
+                        height: 20px;
+                        border-radius: Theme.radius;
+                        background: dec-hit.has-hover ? Theme.danger.transparentize(0.82) : transparent;
+                        border-width: 1px;
+                        border-color: Theme.danger.transparentize(0.35);
+                        dec-t := Text {
+                            text: "Decline";
+                            color: Theme.danger;
+                            font-size: 10px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        dec-hit := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                if root.decline-reason != "" {
+                                    root.decline-with-feedback(root.decline-reason);
+                                    root.decline-reason = "";
+                                } else {
+                                    root.decline();
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: sess-t.preferred-width + 10px;
+                        height: 20px;
+                        border-radius: Theme.radius;
+                        background: sess-hit.has-hover ? Theme.fill : transparent;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        sess-t := Text {
+                            text: "Session";
+                            color: Theme.text-secondary;
+                            font-size: 10px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        sess-hit := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.approve-session(); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: app-t.preferred-width + 12px;
+                        height: 20px;
+                        border-radius: Theme.radius;
+                        background: app-hit.has-hover ? Theme.success.darker(0.15) : Theme.success;
+                        app-t := Text {
+                            text: "Approve";
+                            color: white;
+                            font-size: 10px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        app-hit := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.approve(); }
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.approval.summary;
+                    color: Theme.text-primary;
+                    font-family: Theme.font-mono;
+                    font-size: 10px;
+                    wrap: word-wrap;
+                }
+
+                if root.diff-lines.length > 0 : Rectangle {
+                    vertical-stretch: 0;
+                    height: min(root.diff-lines.length * 14px + 10px, 110px);
+                    border-radius: Theme.radius;
+                    background: Theme.surface;
+                    clip: true;
+
+                    ScrollView {
+                        width: 100%;
+                        height: 100%;
+                        content-width: self.width;
+                        horizontal-scrollbar-policy: always-off;
+
+                        VerticalLayout {
+                            padding: 4px;
+                            spacing: 1px;
+                            for dl in root.diff-lines : Rectangle {
+                                height: 14px;
+                                background: dl.kind == "add" ? Theme.success.transparentize(0.86)
+                                    : (dl.kind == "del" ? Theme.danger.transparentize(0.86) : transparent);
+                                Text {
+                                    x: 4px;
+                                    width: parent.width - 8px;
+                                    text: dl.text;
+                                    color: dl.kind == "add" ? Theme.success
+                                        : (dl.kind == "del" ? Theme.danger : Theme.text-muted);
+                                    font-family: Theme.font-mono;
+                                    font-size: 10px;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Optional decline feedback input
+                HorizontalLayout {
+                    spacing: 4px;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 22px;
+                        border-radius: Theme.radius;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: fb-input.has-focus ? Theme.accent : Theme.border;
+                        clip: true;
+
+                        fb-input := TextInput {
+                            x: 6px;
+                            width: parent.width - 12px;
+                            height: parent.height;
+                            text <=> root.decline-reason;
+                            color: Theme.text-primary;
+                            font-size: 10px;
+                            vertical-alignment: center;
+                            accepted => {
+                                root.decline-with-feedback(root.decline-reason);
+                                root.decline-reason = "";
+                            }
+                        }
+
+                        if root.decline-reason == "" && !fb-input.has-focus : Text {
+                            x: 6px;
+                            text: "Optional feedback on decline (Enter to send)…";
+                            color: Theme.text-faint;
+                            font-size: 10px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Transcript (vertical scroll only, responsive wrap) ───────────
+        Rectangle {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+
+            scroll := ScrollView {
+                width: 100%;
+                height: 100%;
+                content-width: self.width;
+                horizontal-scrollbar-policy: always-off;
+
+                feed := VerticalLayout {
+                    alignment: start;
+                    padding: 8px;
+                    padding-bottom: 12px;
+                    spacing: 6px;
+
+                    if root.entry-count == 0 : VerticalLayout {
                         alignment: start;
-                        HorizontalLayout {
-                            alignment: center;
-                            spacing: 6px;
-                            Suggestion {
+                        spacing: 6px;
+                        padding-top: 12px;
+
+                        Text {
+                            text: "\u{EC20}";
+                            color: Theme.text-faint;
+                            font-family: "Symbols Nerd Font";
+                            font-size: 24px;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: "Magma Agent";
+                            color: Theme.text-primary;
+                            font-size: Theme.font-ui;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: "Switch between Ask, Plan, and Agent modes below. Type @ to attach files, diagnostics, or selection.";
+                            color: Theme.text-faint;
+                            font-size: Theme.font-small;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                        }
+
+                        VerticalLayout {
+                            padding-top: 10px;
+                            spacing: 2px;
+                            SuggestionRow {
                                 label: "Explain the active buffer";
                                 picked(l) => { root.prompt = l; }
                             }
-                            Suggestion {
+                            SuggestionRow {
                                 label: "Fix the diagnostics in this file";
                                 picked(l) => { root.prompt = l; }
                             }
-                        }
-                        HorizontalLayout {
-                            alignment: center;
-                            spacing: 6px;
-                            Suggestion {
+                            SuggestionRow {
                                 label: "Run the build and summarize failures";
                                 picked(l) => { root.prompt = l; }
                             }
                         }
                     }
+
+                    for entry[i] in root.entries : EntryRow {
+                        entry: entry;
+                        toggle(idx) => { root.toggle-expanded(idx); }
+                        copy-code(idx) => { root.copy-code(idx); }
+                        insert-code(idx) => { root.insert-code(idx); }
+                    }
+
+                    if root.can-execute-plan : Rectangle {
+                        height: 30px;
+                        border-radius: Theme.radius;
+                        background: exec-t.has-hover ? Theme.accent.darker(0.1) : Theme.accent;
+                        Text {
+                            text: "Execute Plan →";
+                            color: white;
+                            font-size: Theme.font-small;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        exec-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.execute-plan(); }
+                        }
+                    }
+
+                    if root.can-continue : Rectangle {
+                        height: 28px;
+                        border-radius: Theme.radius;
+                        background: cont-t.has-hover ? Theme.accent.darker(0.1) : Theme.accent;
+                        Text {
+                            text: "Continue (+20 turns) →";
+                            color: white;
+                            font-size: Theme.font-small;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        cont-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.continue-turns(); }
+                        }
+                    }
                 }
 
-                for entry[i] in root.entries : EntryRow {
-                    entry: entry;
-                    toggle(idx) => { root.toggle-expanded(idx); }
+                changed content-y => {
+                    root.follow = self.content-y >= Math.min(0px, scroll.content-height - feed.preferred-height) + 24px;
                 }
             }
 
-            changed content-y => {
-                root.follow = self.content-y >= Math.min(0px, scroll.content-height - feed.preferred-height) + 24px;
+            if !root.follow && root.running : Rectangle {
+                x: (parent.width - 84px) / 2;
+                y: parent.height - 28px;
+                width: 84px;
+                height: 22px;
+                border-radius: Theme.radius-pill;
+                background: Theme.fill-strong;
+                border-width: 1px;
+                border-color: Theme.border;
+                drop-shadow-blur: 6px;
+                drop-shadow-color: #00000044;
+
+                Text {
+                    text: "↓ latest";
+                    color: Theme.text-primary;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.jump-to-latest(); }
+                }
             }
         }
 
-        // Return-to-latest affordance while reading history mid-run.
-        if !root.follow && root.running : Rectangle {
-            x: (parent.width - 92px) / 2;
-            y: parent.height - 30px;
-            width: 92px;
-            height: 22px;
-            border-radius: Theme.radius-pill;
-            background: Theme.fill-strong;
-            border-width: 1px;
-            border-color: Theme.border;
-            drop-shadow-blur: 6px;
-            drop-shadow-color: #00000044;
+        // ── Pinned Live Todo Checklist ───────────────────────────────────
+        if root.todos.length > 0 : Rectangle {
+            vertical-stretch: 0;
+            height: min(root.todos.length * 18px + 12px, 110px);
+            background: Theme.surface;
 
-            Text {
-                text: "↓ latest";
-                color: Theme.text-primary;
-                font-size: 10px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
+            Rectangle { y: 0; height: 1px; background: Theme.border; }
 
-            TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.jump-to-latest(); }
+            ScrollView {
+                width: 100%;
+                height: 100%;
+                content-width: self.width;
+                horizontal-scrollbar-policy: always-off;
+
+                VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+                    for td in root.todos : HorizontalLayout {
+                        height: 16px;
+                        spacing: 5px;
+                        alignment: start;
+                        StatusGlyph {
+                            status: td.status == "completed" ? "ok"
+                                : (td.status == "in_progress" ? "running" : "planned");
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: td.content;
+                            color: td.status == "completed" ? Theme.text-faint
+                                : (td.status == "in_progress" ? Theme.text-primary : Theme.text-secondary);
+                            font-size: 10px;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
             }
+        }
+
+        // ── Composer ─────────────────────────────────────────────────────
+        AgentComposer {
+            prompt <=> root.prompt;
+            attachments: root.attachments;
+            mode: root.mode;
+            running: root.running;
+            send-enabled: true;
+            send-blocked-reason: root.send-blocked-reason;
+            usage-label: root.usage-label;
+            queued-count: root.queued-count;
+            provider: root.provider;
+            provider-choices: root.provider-choices;
+            model: root.model;
+            model-choices: root.model-choices;
+            model-search <=> root.model-search;
+            reasoning-supported: root.reasoning-supported;
+            reasoning-label: root.reasoning-label;
+            reasoning-choices: root.reasoning-choices;
+            mentions: root.mentions;
+            turns-left: root.turns-left;
+            turns-total: root.turns-total;
+
+            submit => {
+                root.follow = true;
+                root.submit();
+            }
+            stop => { root.stop(); }
+            compact-session => { root.compact-session(); }
+            mode-changed(m) => { root.mode-changed(m); }
+            provider-selected(id) => { root.provider-selected(id); }
+            model-changed(id) => { root.model-changed(id); }
+            model-search-changed(s) => { root.model-search-changed(s); }
+            reasoning-changed(v) => { root.reasoning-changed(v); }
+            attach-active-buffer => { root.attach-active-buffer(); }
+            attach-selection => { root.attach-selection(); }
+            attach-diagnostics => { root.attach-diagnostics(); }
+            attach-git-diff => { root.attach-git-diff(); }
+            attach-file => { root.attach-file(); }
+            attach-remove(i) => { root.attach-remove(i); }
+            mention-picked(id) => { root.mention-picked(id); }
         }
     }
-
-
-    // ── Composer ─────────────────────────────────────────────────────
-    AgentComposer {
-        prompt <=> root.prompt;
-        attachments: root.attachments;
-        running: root.running;
-        send-enabled: root.running == false;
-        send-blocked-reason: root.send-blocked-reason;
-        provider: root.provider;
-        provider-choices: root.provider-choices;
-        model: root.model;
-        model-choices: root.model-choices;
-        model-search <=> root.model-search;
-        reasoning-supported: root.reasoning-supported;
-        reasoning-label: root.reasoning-label;
-        reasoning-choices: root.reasoning-choices;
-        turns-left: root.turns-left;
-        turns-total: root.turns-total;
-
-        submit => {
-            root.follow = true;
-            root.submit();
-        }
-        stop => { root.stop(); }
-        provider-selected(id) => { root.provider-selected(id); }
-        model-changed(id) => { root.model-changed(id); }
-        model-search-changed(s) => { root.model-search-changed(s); }
-        reasoning-changed(v) => { root.reasoning-changed(v); }
-        attach-active-buffer => { root.attach-active-buffer(); }
-        attach-file => { root.attach-file(); }
-        attach-remove(i) => { root.attach-remove(i); }
-    }    }
 
     changed entry-count => {
         if root.follow {
             root.reveal-latest();
         }
+    }
+    changed session-search => {
+        root.session-search-changed(root.session-search);
     }
 }

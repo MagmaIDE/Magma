@@ -181,6 +181,15 @@ pub(crate) fn items_for(target: &ContextTarget, has_selection: bool) -> Vec<Menu
                 separator(),
                 item_sc("Go to Definition", "goto-definition", &pretty("ctrl-]")),
                 item_sc("Code Actions…", "lsp-code-actions", &pretty("meta-return")),
+                separator(),
+                item(
+                    if has_selection {
+                        "Ask Agent about Selection"
+                    } else {
+                        "Ask Agent about File"
+                    },
+                    "context:agent-ask",
+                ),
             ]
         }
     }

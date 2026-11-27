@@ -175,6 +175,9 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         bottom: -1,
         agent_open: false,
         agent_active: None,
+        agent_mode: kernel::agent::AgentMode::Agent,
+        agent_session_search: String::new(),
+        agent_sessions_loaded_root: None,
         agent_expanded: HashSet::new(),
         agent_dock_width: 380.0,
         agent_attachments: Vec::new(),
@@ -417,6 +420,8 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
                 // batches must not turn one tick into a long callback — the
                 // rest continue next tick.
                 let drain_deadline = std::time::Instant::now() + Duration::from_millis(4);
+                #[cfg(feature = "janet")]
+                let _editor_scope = scripting::EditorScope::new(&mut s.editor);
                 while let Ok(event) = s.bg_receiver.try_recv() {
                     process_background_event(&mut s.editor, event);
                     changed = true;
@@ -424,6 +429,8 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
                         break;
                     }
                 }
+                #[cfg(feature = "janet")]
+                drop(_editor_scope);
                 if changed {
                     s.editor.frame_dirty = true;
                 }

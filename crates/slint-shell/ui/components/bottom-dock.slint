@@ -484,6 +484,7 @@ export component FindView inherits Rectangle {
 export component ProblemsView inherits Rectangle {
     in property <[ProblemRow]> rows;
     callback open(string, int);
+    callback fix-with-agent(string, int, string);
 
     background: Theme.surface;
 
@@ -525,19 +526,40 @@ export component ProblemsView inherits Rectangle {
             }
 
             row-location := Text {
-                x: root.width - self.preferred-width - 12px;
+                x: root.width - self.preferred-width - 48px;
                 text: row.location;
                 color: Theme.text-faint;
                 font-family: Theme.font-mono;
                 font-size: 10px;
                 vertical-alignment: center;
                 overflow: elide;
-                width: Math.min(340px, root.width * 0.4);
+                width: Math.min(300px, root.width * 0.35);
             }
 
             touch := TouchArea {
+                width: parent.width - 42px;
                 mouse-cursor: pointer;
                 clicked => { root.open(row.path, row.line); }
+            }
+
+            Rectangle {
+                x: root.width - 38px;
+                y: 2px;
+                width: 32px;
+                height: 18px;
+                border-radius: Theme.radius;
+                background: fix-t.has-hover ? Theme.accent.transparentize(0.8) : transparent;
+                Text {
+                    text: "Fix";
+                    color: fix-t.has-hover ? Theme.accent : Theme.text-faint;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                fix-t := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.fix-with-agent(row.path, row.line, row.message); }
+                }
             }
         }
     }
@@ -929,6 +951,7 @@ export component BottomDock inherits Rectangle {
     callback close();
     callback resized(length);
     callback resize-reset();
+    callback problem-fix-with-agent(string, int, string);
     callback terminal-new();
     callback terminal-focus(int);
     callback terminal-close(int);
@@ -1068,6 +1091,7 @@ export component BottomDock inherits Rectangle {
         if tool == 4 : ProblemsView {
             rows: root.problems;
             open(path, line) => { root.find-open(path, line); }
+            fix-with-agent(path, line, msg) => { root.problem-fix-with-agent(path, line, msg); }
         }
     }
 }

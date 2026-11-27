@@ -1,10 +1,5 @@
 import { Theme } from "../theme.slint";
-import { SectionLabel } from "controls.slint";
 import { ScrollView } from "std-widgets.slint";
-
-// The message composer: a full-size multiline editor with a structured
-// toolbar — provider switch, model picker, capability-gated reasoning
-// picker, context attachments, and the send/stop control.
 
 export struct PickerChoice {
     id: string,
@@ -12,27 +7,26 @@ export struct PickerChoice {
     hint: string,
 }
 
-// Two-line dropdown rows carrying ids separate from display text, so the
-// UI never has to reverse-map labels.
 component ChoiceButton inherits Rectangle {
     in property <string> label;
-    in property <string> title;      // toolbar prefix, e.g. "Model"
+    in property <string> title: "";
     in property <bool> enabled: true;
-    in property <length> min-w: 0px;
+    in property <bool> accent-tint: false;
     callback open();
 
-    height: 24px;
-    width: max(root.min-w, value-text.preferred-width + (root.title == "" ? 30px : 46px));
+    height: 22px;
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: touch.has-hover ? Theme.selection : Theme.border;
-    background: touch.pressed ? Theme.fill-muted : (touch.has-hover ? Theme.fill : Theme.surface);
+    background: touch.pressed ? Theme.fill-muted
+        : (touch.has-hover ? Theme.fill
+        : (root.accent-tint ? Theme.accent.transparentize(0.88) : Theme.surface));
 
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 6px;
-        spacing: 5px;
-        alignment: center;
+        padding-left: 6px;
+        padding-right: 5px;
+        spacing: 4px;
+        alignment: start;
 
         if root.title != "" : Text {
             text: root.title;
@@ -42,20 +36,20 @@ component ChoiceButton inherits Rectangle {
         }
 
         value-text := Text {
+            horizontal-stretch: 1;
             text: root.label;
-            color: Theme.text-primary;
-            font-size: Theme.font-small;
+            color: root.accent-tint ? Theme.accent : Theme.text-primary;
+            font-size: 10px;
+            font-weight: root.accent-tint ? 600 : 400;
             vertical-alignment: center;
             overflow: elide;
         }
-
-        Rectangle { horizontal-stretch: 0; }
 
         Text {
             text: "\u{EA62}";
             font-family: "Symbols Nerd Font";
             color: Theme.text-muted;
-            font-size: 10px;
+            font-size: 9px;
             vertical-alignment: center;
         }
     }
@@ -67,13 +61,12 @@ component ChoiceButton inherits Rectangle {
     }
 }
 
-// A popup anchored above the toolbar (the composer sits at the dock's
-// bottom edge, so menus must grow upward).
 component UpPopup inherits PopupWindow {
     in property <[PickerChoice]> choices;
     in property <string> current-id;
-    in property <length> popup-height: min(root.choices.length * 30px + 10px, 250px);
-    in property <length> popup-width: 230px;
+    in property <bool> searchable: false;
+    in property <length> popup-width: 220px;
+    in property <length> popup-height: min(root.choices.length * 30px + (root.searchable ? 40px : 12px), 260px);
     in-out property <string> search: "";
     callback selected(string);
     callback dismiss();
@@ -94,18 +87,39 @@ component UpPopup inherits PopupWindow {
         drop-shadow-offset-y: -3px;
 
         VerticalLayout {
-            padding: 4px;
+            padding: 5px;
             spacing: 4px;
 
-            search-input := TextInput {
+            if root.searchable : Rectangle {
                 height: 24px;
-                text <=> root.search;
-                color: Theme.text-primary;
-                font-size: Theme.font-small;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: search-input.has-focus ? Theme.accent : Theme.border;
+                background: Theme.surface;
+                clip: true;
+
+                search-input := TextInput {
+                    x: 6px;
+                    width: parent.width - 12px;
+                    height: parent.height;
+                    text <=> root.search;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-small;
+                    vertical-alignment: center;
+                }
+
+                if root.search == "" && !search-input.has-focus : Text {
+                    x: 6px;
+                    text: "Search models…";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-small;
+                    vertical-alignment: center;
+                }
             }
 
             ScrollView {
                 content-width: self.width;
+                horizontal-scrollbar-policy: always-off;
 
                 VerticalLayout {
                     padding: 0px;
@@ -126,12 +140,11 @@ component UpPopup inherits PopupWindow {
                             VerticalLayout {
                                 spacing: 0px;
                                 horizontal-stretch: 1;
-                                alignment: start;
+                                alignment: center;
                                 Text {
                                     text: choice.label;
                                     color: Theme.text-primary;
                                     font-size: Theme.font-small;
-                                    vertical-alignment: center;
                                     horizontal-alignment: left;
                                     overflow: elide;
                                 }
@@ -139,7 +152,6 @@ component UpPopup inherits PopupWindow {
                                     text: choice.hint;
                                     color: Theme.text-faint;
                                     font-size: 9px;
-                                    vertical-alignment: center;
                                     horizontal-alignment: left;
                                     overflow: elide;
                                 }
@@ -165,10 +177,46 @@ component UpPopup inherits PopupWindow {
     }
 }
 
+component ContextMenuItem inherits Rectangle {
+    in property <string> label;
+    in property <string> hint: "";
+    callback picked();
+
+    height: 26px;
+    border-radius: 2px;
+    background: t.has-hover ? Theme.fill : transparent;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        alignment: start;
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: Theme.text-secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        if root.hint != "" : Text {
+            text: root.hint;
+            color: Theme.text-faint;
+            font-size: 9px;
+            vertical-alignment: center;
+        }
+    }
+
+    t := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+}
+
 export component AgentComposer inherits Rectangle {
-    // ── State ────────────────────────────────────────────────────────────
     in-out property <string> prompt;
     in property <[string]> attachments;
+    in property <string> mode: "agent";
     in property <bool> running: false;
     in property <bool> send-enabled: true;
     in property <string> send-blocked-reason: "";
@@ -180,84 +228,84 @@ export component AgentComposer inherits Rectangle {
     in property <bool> reasoning-supported: false;
     in property <string> reasoning-label: "";
     in property <[PickerChoice]> reasoning-choices;
+    in property <[PickerChoice]> mentions;
+    in property <string> usage-label: "";
+    in property <int> queued-count: 0;
     in property <int> turns-left: 0;
-    in property <int> turns-total: 12;
+    in property <int> turns-total: 40;
 
-    // ── Callbacks ────────────────────────────────────────────────────────
     callback submit();
     callback stop();
+    callback compact-session();
+    callback mode-changed(string);
     callback provider-selected(string);
     callback model-changed(string);
     callback model-search-changed(string);
     callback reasoning-changed(string);
     callback attach-active-buffer();
+    callback attach-selection();
+    callback attach-diagnostics();
+    callback attach-git-diff();
     callback attach-file();
     callback attach-remove(int);
-    callback manage-providers();
+    callback mention-picked(string);
 
+    vertical-stretch: 0;
+    height: composer-col.preferred-height;
     background: Theme.chrome;
 
+    Rectangle { y: 0; height: 1px; background: Theme.border; }
 
-    VerticalLayout {
-        padding: 8px;
+    composer-col := VerticalLayout {
+        alignment: start;
+        padding: 6px;
         padding-top: 6px;
-        spacing: 4px;
+        spacing: 5px;
 
-        // ── Context strip: attachments + add menu ────────────────────────
+        // ── Inline @ mention autocomplete panel ──────────────────────────
+        if root.mentions.length > 0 : Rectangle {
+            vertical-stretch: 0;
+            height: min(root.mentions.length * 24px + 6px, 140px);
+            border-radius: Theme.radius;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.accent.transparentize(0.4);
+
+            ScrollView {
+                width: 100%;
+                height: 100%;
+                content-width: self.width;
+                horizontal-scrollbar-policy: always-off;
+
+                VerticalLayout {
+                    padding: 4px;
+                    spacing: 1px;
+                    for m in root.mentions : ContextMenuItem {
+                        label: m.label;
+                        hint: m.hint;
+                        picked => { root.mention-picked(m.id); }
+                    }
+                }
+            }
+        }
+
+        // ── Single-row horizontally scrollable context strip ─────────────
         HorizontalLayout {
             spacing: 6px;
             alignment: start;
 
-            for att[a] in root.attachments : Rectangle {
+            Rectangle {
+                width: add-text.preferred-width + 14px;
                 height: 20px;
-                width: att-text.preferred-width + 26px;
                 border-radius: Theme.radius;
-                background: Theme.fill-muted;
+                background: add-touch.has-hover ? Theme.fill : Theme.fill-muted;
                 border-width: 1px;
                 border-color: Theme.border;
-
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 4px;
-                    spacing: 4px;
-                    alignment: center;
-
-                    att-text := Text {
-                        text: att;
-                        color: Theme.text-secondary;
-                        font-family: Theme.font-mono;
-                        font-size: 10px;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-
-                    Text {
-                        width: 12px;
-                        text: "✕";
-                        color: att-x.has-hover ? Theme.danger : Theme.text-faint;
-                        font-size: 9px;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        att-x := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.attach-remove(a); }
-                        }
-                    }
-                }
-            }
-
-            Rectangle {
-                width: add-text.preferred-width + 20px;
-                height: 20px;
-                border-radius: Theme.radius;
-                background: add-touch.has-hover ? Theme.fill : transparent;
-                border-width: 1px;
-                border-color: add-touch.has-hover ? Theme.border : transparent;
                 add-text := Text {
-                    x: 10px;
-                    text: "+ Add context";
-                    color: Theme.text-muted;
+                    text: "+ Context";
+                    color: Theme.text-secondary;
                     font-size: 10px;
+                    horizontal-alignment: center;
                     vertical-alignment: center;
                 }
                 add-touch := TouchArea {
@@ -267,9 +315,9 @@ export component AgentComposer inherits Rectangle {
 
                 attach-popup := PopupWindow {
                     x: 0;
-                    y: -78px;
-                    width: 190px;
-                    height: 72px;
+                    y: -146px;
+                    width: 196px;
+                    height: 140px;
                     close-policy: close-on-click-outside;
 
                     Rectangle {
@@ -285,66 +333,101 @@ export component AgentComposer inherits Rectangle {
                             padding: 4px;
                             spacing: 1px;
 
-                            Rectangle {
-                                height: 28px;
-                                border-radius: 2px;
-                                background: buf-touch.has-hover ? Theme.fill : transparent;
-                                Text {
-                                    x: 8px;
-                                    text: "Attach active buffer";
-                                    color: Theme.text-secondary;
-                                    font-size: Theme.font-small;
-                                    vertical-alignment: center;
-                                }
-                                buf-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        attach-popup.close();
-                                        root.attach-active-buffer();
-                                    }
-                                }
+                            ContextMenuItem {
+                                label: "Active buffer";
+                                picked => { attach-popup.close(); root.attach-active-buffer(); }
                             }
-
-                            Rectangle {
-                                height: 28px;
-                                border-radius: 2px;
-                                background: file-touch.has-hover ? Theme.fill : transparent;
-                                Text {
-                                    x: 8px;
-                                    text: "Attach file…";
-                                    color: Theme.text-secondary;
-                                    font-size: Theme.font-small;
-                                    vertical-alignment: center;
-                                }
-                                file-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        attach-popup.close();
-                                        root.attach-file();
-                                    }
-                                }
+                            ContextMenuItem {
+                                label: "Current selection";
+                                hint: "@selection";
+                                picked => { attach-popup.close(); root.attach-selection(); }
+                            }
+                            ContextMenuItem {
+                                label: "Active diagnostics";
+                                hint: "@diagnostics";
+                                picked => { attach-popup.close(); root.attach-diagnostics(); }
+                            }
+                            ContextMenuItem {
+                                label: "Git diff";
+                                hint: "@git-diff";
+                                picked => { attach-popup.close(); root.attach-git-diff(); }
+                            }
+                            ContextMenuItem {
+                                label: "Attach file…";
+                                picked => { attach-popup.close(); root.attach-file(); }
                             }
                         }
                     }
                 }
             }
 
-            Rectangle { horizontal-stretch: 1; }
+            if root.attachments.length > 0 : ScrollView {
+                horizontal-stretch: 1;
+                height: 22px;
+                vertical-scrollbar-policy: always-off;
+                horizontal-scrollbar-policy: as-needed;
+
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+
+                    for att[a] in root.attachments : Rectangle {
+                        height: 20px;
+                        width: min(att-text.preferred-width + 24px, 160px);
+                        border-radius: Theme.radius;
+                        background: Theme.fill-muted;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 4px;
+                            spacing: 4px;
+                            alignment: start;
+
+                            att-text := Text {
+                                horizontal-stretch: 1;
+                                text: att;
+                                color: Theme.text-secondary;
+                                font-family: Theme.font-mono;
+                                font-size: 10px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                width: 12px;
+                                text: "✕";
+                                color: att-x.has-hover ? Theme.danger : Theme.text-faint;
+                                font-size: 9px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                att-x := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.attach-remove(a); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // ── Multiline prompt ─────────────────────────────────────────────
         Rectangle {
-            height: min(max(prompt-input.preferred-height + 18px, 60px), 260px);
+            vertical-stretch: 0;
+            height: min(max(prompt-input.preferred-height + 12px, 38px), 150px);
             border-radius: Theme.radius;
             border-width: 1px;
             border-color: prompt-input.has-focus ? Theme.accent : Theme.border;
             background: Theme.surface;
+            clip: true;
 
             prompt-input := TextInput {
-                x: 10px;
-                y: 9px;
-                width: parent.width - 20px;
-                height: parent.height - 18px;
+                x: 8px;
+                y: 6px;
+                width: parent.width - 16px;
+                height: parent.height - 12px;
                 text <=> root.prompt;
                 color: Theme.text-primary;
                 font-size: Theme.font-ui;
@@ -361,132 +444,197 @@ export component AgentComposer inherits Rectangle {
                 }
             }
 
-            init => { prompt-input.focus(); }
-
             if root.prompt == "" && !prompt-input.has-focus : Text {
-                x: 10px;
-                y: 9px;
-                width: parent.width - 20px;
+                x: 8px;
+                y: 6px;
+                width: parent.width - 16px;
                 text: root.send-blocked-reason != ""
                     ? root.send-blocked-reason
-                    : "Describe a task — paste code, give multi-step instructions…";
+                    : "Ask anything — type @ to attach files or diagnostics…";
                 color: Theme.text-faint;
                 font-size: Theme.font-ui;
                 wrap: word-wrap;
             }
         }
 
-        // ── Toolbar ──────────────────────────────────────────────────────
-        VerticalLayout {
-            spacing: 6px;
+        // ── Compact Responsive Toolbar ───────────────────────────────────
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
 
-            HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
+            // Mode switcher: Ask | Plan | Agent
+            ChoiceButton {
+                width: 62px;
+                accent-tint: true;
+                label: root.mode == "ask" ? "Ask" : (root.mode == "plan" ? "Plan" : "Agent");
+                open => { mode-popup.show(); }
 
-                ChoiceButton {
-                    title: "";
-                    label: root.provider.label;
-                    open => { provider-popup.show(); }
-
-                    provider-popup := UpPopup {
-                        choices: root.provider-choices;
-                        current-id: root.provider.id;
-                        popup-width: 200px;
-                        selected(id) => {
-                            provider-popup.close();
-                            root.provider-selected(id);
-                        }
-                        dismiss => { provider-popup.close(); }
+                mode-popup := UpPopup {
+                    searchable: false;
+                    choices: [
+                        { id: "agent", label: "Agent", hint: "Read, edit files & run commands" },
+                        { id: "plan", label: "Plan", hint: "Explore & propose a step-by-step plan" },
+                        { id: "ask", label: "Ask", hint: "Read-only answers without edits" },
+                    ];
+                    current-id: root.mode;
+                    popup-width: 215px;
+                    selected(id) => {
+                        mode-popup.close();
+                        root.mode-changed(id);
                     }
-                }
-
-                ChoiceButton {
-                    title: "Model";
-                    label: root.model.label;
-                    enabled: root.model-choices.length > 0;
-                    min-w: 110px;
-                    open => { model-popup.show(); }
-
-                    model-popup := UpPopup {
-                        choices: root.model-choices;
-                        current-id: root.model.id;
-                        popup-width: 250px;
-                        search <=> root.model-search;
-                        selected(id) => {
-                            model-popup.close();
-                            root.model-changed(id);
-                        }
-                        dismiss => { model-popup.close(); }
-                    }
-                }
-
-                ChoiceButton {
-                    title: "Reasoning";
-                    label: root.reasoning-label;
-                    visible: root.reasoning-supported;
-                    min-w: 0px;
-                    open => { reasoning-popup.show(); }
-
-                    reasoning-popup := UpPopup {
-                        choices: root.reasoning-choices;
-                        current-id: root.reasoning-label;
-                        popup-width: 160px;
-                        selected(id) => {
-                            reasoning-popup.close();
-                            root.reasoning-changed(id);
-                        }
-                        dismiss => { reasoning-popup.close(); }
-                    }
+                    dismiss => { mode-popup.close(); }
                 }
             }
 
-            HorizontalLayout {
-                spacing: 6px;
-                alignment: end;
+            // Provider picker
+            ChoiceButton {
+                max-width: 96px;
+                label: root.provider.label;
+                open => { provider-popup.show(); }
 
-                Rectangle { horizontal-stretch: 1; }
+                provider-popup := UpPopup {
+                    searchable: false;
+                    choices: root.provider-choices;
+                    current-id: root.provider.id;
+                    popup-width: 200px;
+                    selected(id) => {
+                        provider-popup.close();
+                        root.provider-selected(id);
+                    }
+                    dismiss => { provider-popup.close(); }
+                }
+            }
+
+            // Model picker (flexible width, searchable)
+            ChoiceButton {
+                horizontal-stretch: 1;
+                label: root.model.label;
+                enabled: root.model-choices.length > 0;
+                open => { model-popup.show(); }
+
+                model-popup := UpPopup {
+                    searchable: true;
+                    choices: root.model-choices;
+                    current-id: root.model.id;
+                    popup-width: 250px;
+                    search <=> root.model-search;
+                    selected(id) => {
+                        model-popup.close();
+                        root.model-changed(id);
+                    }
+                    dismiss => { model-popup.close(); }
+                }
+            }
+
+            // Reasoning picker (when supported)
+            ChoiceButton {
+                visible: root.reasoning-supported;
+                width: root.reasoning-supported ? 64px : 0px;
+                label: root.reasoning-label;
+                open => { reasoning-popup.show(); }
+
+                reasoning-popup := UpPopup {
+                    searchable: false;
+                    choices: root.reasoning-choices;
+                    current-id: root.reasoning-label;
+                    popup-width: 150px;
+                    selected(id) => {
+                        reasoning-popup.close();
+                        root.reasoning-changed(id);
+                    }
+                    dismiss => { reasoning-popup.close(); }
+                }
+            }
+        }
+
+        // ── Bottom Action Row ────────────────────────────────────────────
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: end;
+
+            Text {
+                horizontal-stretch: 1;
+                text: root.usage-label != ""
+                    ? root.usage-label
+                    : (root.turns-left + "/" + root.turns-total + " turns");
+                color: Theme.text-faint;
+                font-size: 10px;
+                font-family: Theme.font-mono;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            if root.usage-label != "" : Rectangle {
+                width: cmp-lbl.preferred-width + 10px;
+                height: 20px;
+                y: 2px;
+                border-radius: Theme.radius;
+                background: cmp-t.has-hover ? Theme.fill : Theme.fill-muted;
+                border-width: 1px;
+                border-color: Theme.border;
+                cmp-lbl := Text {
+                    text: "Compact";
+                    color: Theme.text-muted;
+                    font-size: 9px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                cmp-t := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.compact-session(); }
+                }
+            }
+
+            if root.running && root.prompt != "" : Rectangle {
+                width: q-lbl.preferred-width + 12px;
+                height: 24px;
+                border-radius: Theme.radius;
+                background: q-touch.has-hover ? Theme.accent.darker(0.1) : Theme.accent;
+                q-lbl := Text {
+                    text: root.queued-count > 0 ? ("Queue (" + root.queued-count + ")") : "Queue";
+                    color: white;
+                    font-size: Theme.font-small;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                q-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.submit(); }
+                }
+            }
+
+            Rectangle {
+                width: root.running ? 68px : 60px;
+                height: 24px;
+                border-radius: Theme.radius;
+                background: root.running
+                    ? (stop-touch.has-hover ? Theme.danger.darker(0.15) : Theme.danger)
+                    : (!root.send-enabled || root.prompt == ""
+                        ? Theme.fill-muted
+                        : (send-touch.has-hover ? Theme.accent.darker(0.1) : Theme.accent));
 
                 Text {
-                    text: root.turns-left + "/" + root.turns-total;
-                    color: Theme.text-faint;
-                    font-size: 10px;
-                    font-family: Theme.font-mono;
+                    text: root.running ? "■ Stop" : "Send";
+                    color: root.running ? white
+                        : (!root.send-enabled || root.prompt == "" ? Theme.text-faint : white);
+                    font-size: Theme.font-small;
+                    font-weight: 600;
+                    horizontal-alignment: center;
                     vertical-alignment: center;
                 }
 
-                Rectangle {
-                    width: root.running ? 80px : 70px;
-                    height: 28px;
-                    border-radius: Theme.radius;
-                    background: root.running
-                        ? (stop-touch.has-hover ? Theme.danger.darker(0.15) : Theme.danger)
-                        : (!root.send-enabled
-                            ? Theme.fill-muted
-                            : (send-touch.has-hover ? Theme.accent.darker(0.1) : Theme.accent));
-
-                    Text {
-                        text: root.running ? "■ Stop" : "Send";
-                        color: root.running ? white
-                            : (!root.send-enabled ? Theme.text-faint : white);
-                        font-size: Theme.font-small;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-
-                    stop-touch := TouchArea {
-                        visible: root.running;
-                        enabled: root.running;
-                        mouse-cursor: pointer;
-                        clicked => { root.stop(); }
-                    }
-                    send-touch := TouchArea {
-                        visible: !root.running;
-                        enabled: root.send-enabled && root.prompt != "";
-                        mouse-cursor: root.send-enabled && root.prompt != "" ? pointer : default;
-                        clicked => { root.submit(); }
-                    }
+                stop-touch := TouchArea {
+                    visible: root.running;
+                    enabled: root.running;
+                    mouse-cursor: pointer;
+                    clicked => { root.stop(); }
+                }
+                send-touch := TouchArea {
+                    visible: !root.running;
+                    enabled: root.send-enabled && root.prompt != "";
+                    mouse-cursor: self.enabled ? pointer : default;
+                    clicked => { root.submit(); }
                 }
             }
         }

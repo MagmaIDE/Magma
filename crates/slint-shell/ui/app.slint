@@ -26,7 +26,14 @@ import { DiffBar } from "components/diff-bar.slint";
 import { FindBar } from "components/find-bar.slint";
 import { BottomBar, BottomDock, FindRow, GitHistoryRow, OutputLine, ProblemRow } from "components/bottom-dock.slint";
 import { AgentDock } from "components/agent-dock.slint";
-import { AgentEntry, AgentSessionChip } from "components/agent-conversation.slint";
+import {
+    AgentApprovalView,
+    AgentDiffLine,
+    AgentEntry,
+    AgentFileChip,
+    AgentSessionChip,
+    AgentTodoRow,
+} from "components/agent-conversation.slint";
 import { ProviderCard, AuthPanelView } from "components/agent-onboarding.slint";
 import { PickerChoice } from "components/agent-composer.slint";
 import { SettingsView, SettingsRow, PluginRow } from "views/settings-view.slint";
@@ -216,14 +223,25 @@ export component AppWindow inherits Window {
     in property <bool> agent-open;
     in property <[AgentEntry]> agent-entries;
     in property <[AgentSessionChip]> agent-sessions;
+    in property <string> agent-active-session-title: "New conversation";
+    in property <string> agent-active-session-status: "";
+    in-out property <string> agent-session-search: "";
     in property <int> agent-turns-left: 0;
     in property <length> agent-dock-width: 340px;
     in-out property <string> agent-prompt;
+    in property <string> agent-mode: "agent";
     in property <bool> agent-running;
     in property <string> agent-phase: "ready";
     in property <string> agent-phase-detail: "";
-    in property <string> agent-approval-summary: "";
-    in property <[string]> agent-files;
+    in property <AgentApprovalView> agent-approval;
+    in property <[AgentDiffLine]> agent-diff-lines;
+    in property <[AgentFileChip]> agent-files;
+    in property <[AgentTodoRow]> agent-todos;
+    in property <int> agent-changed-count: 0;
+    in property <bool> agent-can-execute-plan: false;
+    in property <bool> agent-can-continue: false;
+    in property <string> agent-usage-label: "";
+    in property <int> agent-queued-count: 0;
     in property <bool> agent-connected: false;
     in property <[ProviderCard]> agent-provider-cards;
     in property <bool> agent-auth-active: false;
@@ -236,6 +254,7 @@ export component AppWindow inherits Window {
     in property <bool> agent-reasoning-supported: false;
     in property <string> agent-reasoning-label: "";
     in property <[PickerChoice]> agent-reasoning-choices;
+    in property <[PickerChoice]> agent-mentions;
     in property <[string]> agent-attachments;
     in property <string> agent-send-blocked-reason: "";
     in property <bool> build-open: false;
@@ -450,10 +469,23 @@ export component AppWindow inherits Window {
     callback agent-submit();
     callback agent-stop();
     callback agent-select-session(int);
+    callback agent-delete-session(int);
+    callback agent-session-search-changed(string);
     callback agent-toggle-expanded(int);
+    callback agent-copy-code-block(int);
+    callback agent-insert-code-block(int);
     callback agent-approve();
+    callback agent-approve-session();
     callback agent-decline();
-    callback agent-open-file(string);
+    callback agent-decline-with-feedback(string);
+    callback agent-compact-session();
+    callback agent-rewind-session();
+    callback agent-fork-session();
+    callback agent-continue-turns();
+    callback agent-open-file(string, bool);
+    callback agent-revert-changes();
+    callback agent-execute-plan();
+    callback agent-mode-changed(string);
     callback agent-connect-provider(string);
     callback agent-disconnect-provider(string);
     callback agent-submit-key(string);
@@ -465,8 +497,13 @@ export component AppWindow inherits Window {
     callback agent-model-search-changed(string);
     callback agent-reasoning-changed(string);
     callback agent-attach-active-buffer();
+    callback agent-attach-selection();
+    callback agent-attach-diagnostics();
+    callback agent-attach-git-diff();
     callback agent-attach-file();
     callback agent-attach-remove(int);
+    callback agent-mention-picked(string);
+    callback agent-fix-problem(string, int, string);
     callback build-toggle();
     callback build-toolbar(string);
     callback build-row-clicked(string);
@@ -825,6 +862,9 @@ export component AppWindow inherits Window {
                 width: root.agent-dock-width;
                 entries: root.agent-entries;
                 sessions: root.agent-sessions;
+                active-session-title: root.agent-active-session-title;
+                active-session-status: root.agent-active-session-status;
+                session-search <=> root.agent-session-search;
                 running: root.agent-running;
                 connected: root.agent-connected;
                 provider-cards: root.agent-provider-cards;
@@ -832,6 +872,7 @@ export component AppWindow inherits Window {
                 auth: root.agent-auth;
                 turns-left: root.agent-turns-left;
                 prompt <=> root.agent-prompt;
+                mode: root.agent-mode;
                 attachments: root.agent-attachments;
                 provider: root.agent-provider-choice;
                 provider-choices: root.agent-provider-choices;
@@ -841,33 +882,58 @@ export component AppWindow inherits Window {
                 reasoning-supported: root.agent-reasoning-supported;
                 reasoning-label: root.agent-reasoning-label;
                 reasoning-choices: root.agent-reasoning-choices;
+                mentions: root.agent-mentions;
                 send-blocked-reason: root.agent-send-blocked-reason;
                 entry-count: root.agent-entries.length;
                 phase: root.agent-phase;
                 phase-detail: root.agent-phase-detail;
-                approval-summary: root.agent-approval-summary;
+                approval: root.agent-approval;
+                diff-lines: root.agent-diff-lines;
                 files: root.agent-files;
+                todos: root.agent-todos;
+                changed-count: root.agent-changed-count;
+                can-execute-plan: root.agent-can-execute-plan;
+                can-continue: root.agent-can-continue;
+                usage-label: root.agent-usage-label;
+                queued-count: root.agent-queued-count;
                 new-conversation => { root.agent-new-session(); }
                 submit => { root.agent-submit(); }
                 stop => { root.agent-stop(); }
                 approve => { root.agent-approve(); }
+                approve-session => { root.agent-approve-session(); }
                 decline => { root.agent-decline(); }
-                open-file(p) => { root.agent-open-file(p); }
+                decline-with-feedback(r) => { root.agent-decline-with-feedback(r); }
+                compact-session => { root.agent-compact-session(); }
+                rewind-session => { root.agent-rewind-session(); }
+                fork-session => { root.agent-fork-session(); }
+                continue-turns => { root.agent-continue-turns(); }
+                open-file(p, m) => { root.agent-open-file(p, m); }
+                revert-changes => { root.agent-revert-changes(); }
+                execute-plan => { root.agent-execute-plan(); }
+                mode-changed(m) => { root.agent-mode-changed(m); }
                 select-session(id) => { root.agent-select-session(id); }
+                delete-session(id) => { root.agent-delete-session(id); }
+                session-search-changed(s) => { root.agent-session-search-changed(s); }
                 toggle-expanded(idx) => { root.agent-toggle-expanded(idx); }
+                copy-code(idx) => { root.agent-copy-code-block(idx); }
+                insert-code(idx) => { root.agent-insert-code-block(idx); }
                 connect-provider(id) => { root.agent-connect-provider(id); }
                 disconnect-provider(id) => { root.agent-disconnect-provider(id); }
                 submit-key(k) => { root.agent-submit-key(k); }
                 open-url(u) => { root.agent-open-url(u); }
-                copy-code => { root.agent-copy-code(); }
+                copy-code-auth => { root.agent-copy-code(); }
                 onboarding-back => { root.agent-onboarding-back(); }
                 provider-selected(id) => { root.agent-provider-selected(id); }
                 model-changed(id) => { root.agent-model-changed(id); }
                 model-search-changed(s) => { root.agent-model-search-changed(s); }
                 reasoning-changed(v) => { root.agent-reasoning-changed(v); }
                 attach-active-buffer => { root.agent-attach-active-buffer(); }
+                attach-selection => { root.agent-attach-selection(); }
+                attach-diagnostics => { root.agent-attach-diagnostics(); }
+                attach-git-diff => { root.agent-attach-git-diff(); }
                 attach-file => { root.agent-attach-file(); }
                 attach-remove(i) => { root.agent-attach-remove(i); }
+                mention-picked(id) => { root.agent-mention-picked(id); }
                 manage-providers => { root.agent-manage-providers(); }
             }
 
@@ -918,6 +984,7 @@ export component AppWindow inherits Window {
         if root.bottom-tool >= 0 : BottomDock {
             tool: root.bottom-tool;
             dock-height: root.dock-height;
+            problem-fix-with-agent(p, l, m) => { root.agent-fix-problem(p, l, m); }
             terminal-text: root.terminal-text;
             terminal-image: root.terminal-image;
             terminal-sessions: root.terminal-sessions;
