@@ -2,16 +2,10 @@
 # capability context active, so every handler registered here carries
 # those capabilities when it later fires.
 
-# ── Completion + highlighting ────────────────────────────────────────────────
-# tree-sitter serves offline parsing and symbol extraction; clangd is layered
-# on for the semantic surface once a project opens.
-
 (semantic/register-provider "c" "treesitter")
 (semantic/register-provider "c" "lsp")
 
 # ── Major mode ───────────────────────────────────────────────────────────────
-# Auto-activated for .c/.h buffers by the core extension map on
-# buffer-created; the keymap layer gives users a hook for C bindings.
 
 (major-mode/define "c-mode"
   {:parent "prog"
@@ -23,28 +17,77 @@
 
 # ── Formatting ───────────────────────────────────────────────────────────────
 
-(formatter/register "c" {:command "clang-format" :args @["-style=file"]})
+(formatter/register "c"
+  {:command "clang-format"
+   :args @["-style=file" "--fallback-style=LLVM"]})
 
-# ── Build run configurations ─────────────────────────────────────────────────
-# Configs appear per project type: CMake projects get configure → build →
-# test (each step picks up the previous as its build-before dependency);
-# bare Makefile projects build and test through make.
+# ── Switch source ↔ header (clangd + filename fallback) ──────────────────────
 
-(event/on "project-opened"
-  (fn [data]
-    (def root (get data :root ""))
-    (defn marker [f] (try (os/stat (string root "/" f)) ([_] nil)))
-    (def build-dir (option/get "c-build-dir"))
-    (cond
-      (marker "CMakeLists.txt")
-      (do
-        (run-config/register "cmake-configure" "cmake" @["-S" "." "-B" build-dir])
-        (run-config/register "build" "cmake"
-                             @["--build" build-dir] nil false "cmake-configure")
-        (run-config/register "test" "ctest"
-                             @["--test-dir" build-dir] nil false "build"))
-      (marker "Makefile")
-      (do
-        (run-config/register "build" "make" @[])
-        (run-config/register "test" "make" @["test"])))))
+(defn- c-counterpart-path [path]
+  (cond
+    (string/has-suffix? ".c" path)
+    (string (string/slice path 0 (- (length path) 2)) ".h")
+    (string/has-suffix? ".h" path)
+    (string (string/slice path 0 (- (length path) 2)) ".c")
+    nil))
 
+(defn- strip-file-uri [raw]
+  (def trimmed (string/trim (string/trim raw "\"")))
+  (if (string/has-prefix? "file://" trimmed)
+    (string/slice trimmed 7)
+    trimmed))
+
+(event/on "lsp-response"
+  (fn [ev]
+    (when (= (get ev :method) "textDocument/switchSourceHeader")
+      (def raw (or (get ev :result) ""))
+      (when (and (> (length raw) 2) (not= raw "null"))
+        (def target (strip-file-uri raw))
+        (when (> (length target) 0)
+          (command/run "open-file" :path target))))))
+
+(command/define "c-switch-source-header"
+  (fn [&]
+    (when-let [buf (buffer/current)]
+      (when-let [path (buffer/path buf)]
+        (if (= :ready (get *lsp-servers* "c"))
+          (lsp/request "c" "textDocument/switchSourceHeader"
+                       (string "{\"uri\":\"file://" path "\"}"))
+          (if-let [target (c-counterpart-path path)]
+            (command/run "open-file" :path target)
+            (editor/echo "Current buffer is not a .c or .h file" "error")))))))
+
+# ── Single-file compile, CMake configure, & doctor ───────────────────────────
+
+(command/define "c-compile-current-file"
+  (fn [&]
+    (when-let [buf (buffer/current)]
+      (if-let [path (buffer/path buf)]
+        (let [cc (or (option/get "c-compiler") "cc")
+              out (string path ".out")]
+          (task/run (string "compile " path) cc
+                    @["-Wall" "-Wextra" "-g" path "-o" out]))
+        (editor/echo "Save buffer to a file before compiling" "error")))))
+
+(command/define "c-cmake-configure"
+  (fn [&]
+    (def build-dir (or (option/get "c-build-dir") "build"))
+    (task/run "cmake configure" "cmake"
+              @["-S" "." "-B" build-dir "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"])))
+
+(command/define "c-doctor"
+  (fn [&]
+    (def tools ["cc" "clang" "gcc" "clangd" "clang-format" "clang-tidy" "cmake" "make" "meson" "codelldb"])
+    (def parts @[])
+    (each t tools
+      (def found (toolchain/find-extended t))
+      (array/push parts (string t ":" (if found "ok" "missing"))))
+    (editor/echo (string "C doctor — " (string/join parts "  ")))))
+
+# ── Mode keybindings ─────────────────────────────────────────────────────────
+
+(keymap/set "g d" "lsp-declaration" :c-mode)
+(keymap/set "g t" "lsp-type-definition" :c-mode)
+(keymap/set "space c h" "c-switch-source-header" :c-mode)
+(keymap/set "space c b" "c-compile-current-file" :c-mode)
+(keymap/set "space c c" "c-cmake-configure" :c-mode)

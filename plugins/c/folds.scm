@@ -6,3 +6,6 @@
 (field_declaration_list) @fold
 (enumerator_list) @fold
 (initializer_list) @fold
+(preproc_ifdef) @fold
+(preproc_if) @fold
+(switch_statement) @fold

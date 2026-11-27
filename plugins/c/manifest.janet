@@ -1,30 +1,46 @@
 # C language plugin — IntelliJ-style bundle.
 #
 # One plugin owns everything about C: highlighting, completion, LSP,
-# major mode, formatting, and build run configurations.
+# major mode, formatting, debugging, build toolchains, and project templates.
 (plugin/define
   {:name "c"
-   :version "0.2.0"
+   :version "0.3.0"
    :entry "main.janet"
    :languages ["c"]
    :extensions {"c" ["c" "h"]}
-   :lsp {"c" {:markers ["compile_commands.json" "compile_flags.txt"] :server-key "clangd"}}
+   :lsp {"c" {:markers ["compile_commands.json" "compile_flags.txt" "CMakeLists.txt" "Makefile" "meson.build"]
+              :single-file true
+              :server-key "clangd"
+              :args ["--background-index" "--clang-tidy" "--completion-style=detailed" "--header-insertion=iwyu"]}}
    :toolchains [{:id "c.cmake"
                  :language "c"
                  :detect ["CMakeLists.txt"]
                  :debug {:adapter "codelldb"}
-                 :lifecycle ["clean" "configure" "build" "test" "run"]
-                 :actions {"configure" {:program "cmake" :args ["-S" "." "-B" "build"]}
+                 :lifecycle ["clean" "configure" "build" "test" "run" "lint" "format"]
+                 :actions {"configure" {:program "cmake" :args ["-S" "." "-B" "build" "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"]}
                            "build"     {:program "cmake" :args ["--build" "build"] :build-before "configure"}
-                           "test"      {:program "ctest" :args ["--test-dir" "build"] :build-before "build"}
+                           "test"      {:program "ctest" :args ["--test-dir" "build" "--output-on-failure"] :build-before "build"}
                            "run"       {:program "cmake" :args ["--build" "build" "--target" "run"] :debuggable true}
-                           "clean"     {:program "cmake" :args ["--build" "build" "--target" "clean"]}}}
+                           "clean"     {:program "cmake" :args ["--build" "build" "--target" "clean"]}
+                           "lint"      {:program "clang-tidy" :args ["-p" "build"]}
+                           "format"    {:program "clang-format" :args ["-i" "-style=file" "--fallback-style=LLVM"]}}}
+                {:id "c.meson"
+                 :language "c"
+                 :detect ["meson.build"]
+                 :debug {:adapter "codelldb"}
+                 :lifecycle ["clean" "configure" "build" "test"]
+                 :actions {"configure" {:program "meson" :args ["setup" "build"]}
+                           "build"     {:program "meson" :args ["compile" "-C" "build"]}
+                           "test"      {:program "meson" :args ["test" "-C" "build"]}
+                           "clean"     {:program "meson" :args ["compile" "-C" "build" "--clean"]}}}
                 {:id "c.makefile"
                  :language "c"
                  :detect ["Makefile"]
                  :debug {:adapter "codelldb"}
+                 :lifecycle ["clean" "build" "test" "run" "lint"]
                  :actions {"build" {:program "make" :args []}
                            "test"  {:program "make" :args ["test"]}
                            "run"   {:program "make" :args ["run"] :debuggable true}
-                           "clean" {:program "make" :args ["clean"]}}}]
+                           "clean" {:program "make" :args ["clean"]}
+                           "lint"  {:program "clang-tidy" :args []}}}]
    :capabilities [:process-execution :editor-access]})

@@ -105,4 +105,40 @@ mod tests {
             assert_eq!(matched, "\"TestSum\"");
         });
     }
+
+    #[test]
+    fn c_plugin_registers_toolchains_export_compile_commands_and_commands() {
+        janet_test!(ed, {
+            load_plugin("c");
+
+            let cmake = ed.toolchains.get("c.cmake").expect("c.cmake registered");
+            assert!(
+                cmake.actions["configure"]
+                    .args
+                    .iter()
+                    .any(|a| a == "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON")
+            );
+            assert!(cmake.actions.contains_key("lint"));
+            assert!(cmake.actions.contains_key("format"));
+            assert!(ed.toolchains.get("c.meson").is_some());
+            assert!(ed.toolchains.get("c.makefile").is_some());
+
+            let lsp_args = ed.options.get("c-lsp-args").expect("c-lsp-args set");
+            assert!(lsp_args.contains("--background-index"));
+            assert!(lsp_args.contains("--clang-tidy"));
+
+            for cmd in [
+                "c-switch-source-header",
+                "c-compile-current-file",
+                "c-cmake-configure",
+                "c-doctor",
+                "c-format-buffer",
+            ] {
+                assert!(
+                    ed.commands.exists(cmd),
+                    "expected c command `{cmd}` to be registered"
+                );
+            }
+        });
+    }
 }

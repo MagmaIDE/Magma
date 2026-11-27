@@ -492,7 +492,7 @@ fn bundled_c_plugin_contributes_run_configs_per_project_type() {
             .expect("cmake build config should be registered");
         assert_eq!(build.command, "cmake");
         assert_eq!(build.args, vec!["--build".to_string(), "build".to_string()]);
-        assert_eq!(build.build_before_run.as_deref(), Some("cmake-configure"));
+        assert_eq!(build.build_before_run.as_deref(), Some("configure"));
         let test = ed
             .project_manager
             .run_configs
