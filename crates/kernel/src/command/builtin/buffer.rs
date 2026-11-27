@@ -479,7 +479,7 @@ fn save_buffer_common(
             buffer_id: buf_id.to_string(),
         },
     );
-    editor.events.drain_and_dispatch();
+    editor.dispatch_events_scoped();
     let (content, saved_rev) = {
         let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
         (buf.slice(0, buf.len()), buf.revision())

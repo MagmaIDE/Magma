@@ -116,14 +116,12 @@ fn format_on_save_respects_the_option() {
         ))
         .unwrap();
         ed.dispatch_events_scoped();
-        let text = ed
-            .buffers
-            .get(buf)
-            .unwrap()
-            .lock()
-            .unwrap()
-            .slice(0, 3);
+        let (text, read_only) = {
+            let buf = ed.buffers.get(buf).unwrap().lock().unwrap();
+            (buf.slice(0, 3), buf.read_only)
+        };
         assert_eq!(text, "ABC", "format-on-save rewrote the buffer");
+        assert!(!read_only, "formatting a writable buffer must not mark it read-only");
     });
 }
 
@@ -157,4 +155,44 @@ fn before_save_mutations_are_what_gets_written() {
         assert_eq!(written, "!", "the hook's mutation must be what gets written");
         std::fs::remove_file(&tmp).ok();
     });
+}
+
+#[test]
+fn save_buffer_from_rust_dispatches_before_save_inside_editor_scope() {
+    let _lock = helpers::acquire_janet_lock();
+    let mut ed = helpers::make_editor();
+    ed.runtime = Some(Box::new(scripting::JanetRuntime::new()));
+    scripting::init(&mut ed);
+
+    let tmp = std::env::temp_dir().join(format!(
+        "magma_rust_save_{}.txt",
+        std::process::id()
+    ));
+    let path = tmp.to_str().unwrap().replace('\\', "/");
+    let key = helpers::focused_key(&ed);
+    ed.buffers.get(key).unwrap().lock().unwrap().path = Some(path.clone());
+
+    scripting::scoped_editor(&mut ed, || {
+        assert_eq!(
+            scripting::eval(
+                r#"(event/on "buffer-before-save"
+                     (fn [_]
+                       (def b (buffer/current))
+                       (buffer/insert b (buffer/len b) "scoped")
+                       nil))"#,
+            ),
+            "ok"
+        );
+    });
+
+    // Simulate a Rust-initiated save (e.g. Ctrl+S): no EditorScope is active.
+    kernel::command::execute_command(&mut ed, "save-buffer", &std::collections::HashMap::new())
+        .unwrap();
+
+    let written = std::fs::read_to_string(&tmp).unwrap_or_default();
+    assert_eq!(
+        written, "scoped",
+        "buffer-before-save Janet hooks must run with EDITOR_PTR installed"
+    );
+    std::fs::remove_file(&tmp).ok();
 }

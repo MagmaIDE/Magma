@@ -80,10 +80,8 @@
       (def text (buffer/slice buf-id 0 (buffer/len buf-id)))
       (def formatted (formatter/format lang text))
       (unless (= formatted text)
-        (buffer/set-read-only buf-id false)
         (buffer/delete buf-id 0 (buffer/len buf-id))
         (buffer/insert buf-id 0 formatted)
-        (buffer/set-read-only buf-id true)
         true))))
 
 (defn formatter/register
