@@ -100,6 +100,18 @@ pub(super) fn resolve_launch_config(
     if kind == AdapterKind::DebugPy && matches!(bin.as_str(), "python" | "python3" | "python.exe") {
         return Ok(resolve_python_launch(&raw_args, config));
     }
+    if matches!(kind, AdapterKind::CodeLldb | AdapterKind::LldbDap | AdapterKind::Gdb) {
+        if matches!(bin.as_str(), "cmake" | "cmake.exe") {
+            return super::launch_c::resolve_cmake_launch(
+                &program, &raw_args, config, session_id, bg,
+            );
+        }
+        if matches!(bin.as_str(), "make" | "make.exe") {
+            return super::launch_c::resolve_make_launch(
+                &program, &raw_args, config, session_id, bg,
+            );
+        }
+    }
     Ok(config)
 }
 
@@ -185,23 +197,58 @@ fn resolve_cargo_launch(
 }
 
 fn resolve_go_launch(raw_args: &[String], mut config: Value) -> Value {
-    if raw_args.first().map(String::as_str) != Some("run") {
-        return config;
+    match raw_args.first().map(String::as_str) {
+        Some("run") => {
+            let target = raw_args.get(1).cloned().unwrap_or_else(|| ".".to_string());
+            let prog_args: Vec<Value> = raw_args
+                .get(2..)
+                .unwrap_or_default()
+                .iter()
+                .cloned()
+                .map(Value::String)
+                .collect();
+            if let Some(obj) = config.as_object_mut() {
+                obj.insert("mode".into(), Value::String("debug".into()));
+                obj.insert("program".into(), Value::String(target));
+                obj.insert("args".into(), Value::Array(prog_args));
+            }
+            config
+        }
+        Some("test") => {
+            let mut target = ".".to_string();
+            let mut test_args: Vec<Value> = Vec::new();
+            let mut i = 1;
+            while i < raw_args.len() {
+                let arg = &raw_args[i];
+                if arg == "-run"
+                    && let Some(pat) = raw_args.get(i + 1)
+                {
+                    test_args.push(Value::String("-test.run".into()));
+                    test_args.push(Value::String(pat.clone()));
+                    i += 2;
+                    continue;
+                }
+                if let Some(pat) = arg.strip_prefix("-run=") {
+                    test_args.push(Value::String(format!("-test.run={pat}")));
+                } else if arg == "-v" {
+                    test_args.push(Value::String("-test.v".into()));
+                } else if !arg.starts_with('-') {
+                    target = arg.trim_end_matches("/...").to_string();
+                    if target.is_empty() {
+                        target = ".".to_string();
+                    }
+                }
+                i += 1;
+            }
+            if let Some(obj) = config.as_object_mut() {
+                obj.insert("mode".into(), Value::String("test".into()));
+                obj.insert("program".into(), Value::String(target));
+                obj.insert("args".into(), Value::Array(test_args));
+            }
+            config
+        }
+        _ => config,
     }
-    let target = raw_args.get(1).cloned().unwrap_or_else(|| ".".to_string());
-    let prog_args: Vec<Value> = raw_args
-        .get(2..)
-        .unwrap_or_default()
-        .iter()
-        .cloned()
-        .map(Value::String)
-        .collect();
-    if let Some(obj) = config.as_object_mut() {
-        obj.insert("mode".into(), Value::String("debug".into()));
-        obj.insert("program".into(), Value::String(target));
-        obj.insert("args".into(), Value::Array(prog_args));
-    }
-    config
 }
 
 fn resolve_python_launch(raw_args: &[String], mut config: Value) -> Value {
@@ -362,6 +409,14 @@ mod tests {
         assert_eq!(go_cfg["mode"], "debug");
         assert_eq!(go_cfg["program"], "./cmd/srv");
         assert_eq!(go_cfg["args"], json!(["--port"]));
+
+        let go_test_cfg = resolve_go_launch(
+            &["test".into(), "-v".into(), "-run".into(), "^TestAdd$".into(), "./pkg/...".into()],
+            json!({"request": "launch", "program": "go"}),
+        );
+        assert_eq!(go_test_cfg["mode"], "test");
+        assert_eq!(go_test_cfg["program"], "./pkg");
+        assert_eq!(go_test_cfg["args"], json!(["-test.v", "-test.run", "^TestAdd$"]));
 
         let py_cfg = resolve_python_launch(
             &["-m".into(), "app".into(), "--debug".into()],
