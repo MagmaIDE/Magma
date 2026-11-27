@@ -4,14 +4,24 @@
 # active run configuration if no `run` config is defined).  Language plugins
 # can extend or override matchers via `(run-gutter/register lang pred)`.
 
-(def *run-gutter-lines* @{})    # buf-id -> @{line-index true}
+(def *run-gutter-lines* @{})    # buf-id -> @{line-index true-or-entry}
 (def *run-gutter-matchers* @{}) # lang   -> (fn [trimmed-line] bool)
+(def *run-gutter-handlers* @{}) # lang   -> @[{:pred fn :handler fn :glyph str}]
 
 (defn run-gutter/register
   "Register a line predicate `(fn [trimmed] bool)` that marks runnable entry
    points in buffers of `lang`."
   [lang pred]
   (put *run-gutter-matchers* lang pred))
+
+(defn run-gutter/register-handler
+  "Register a custom runnable matcher and click handler for `lang`.
+   `pred` is `(fn [trimmed lines idx] truthy)` — any truthy return value is
+   passed to `handler` as `(handler buf-id line match-val)` on gutter click."
+  [lang pred handler &opt glyph]
+  (def list (or (get *run-gutter-handlers* lang) @[]))
+  (array/push list {:pred pred :handler handler :glyph (or glyph "▶")})
+  (put *run-gutter-handlers* lang list))
 
 (defn- has-any-prefix? [s prefixes]
   (var hit false)
@@ -80,7 +90,8 @@
     (def mode (try (buffer/major-mode buf-id) ([_] nil)))
     (def lang (mode->lang mode))
     (def pred (when lang (get *run-gutter-matchers* lang)))
-    (if (nil? pred)
+    (def handlers (when lang (get *run-gutter-handlers* lang)))
+    (if (and (nil? pred) (or (nil? handlers) (empty? handlers)))
       (do
         (put *run-gutter-lines* buf-id nil)
         (gutter/provider-update ":run-gutter" buf-id @[]))
@@ -95,9 +106,18 @@
         (def hit-set @{})
         (for i 0 (length lines)
           (def trimmed (string/trim (get lines i)))
-          (when (and (> (length trimmed) 0) (pred trimmed))
-            (put hit-set i true)
-            (array/push cells {:line i :text "▶" :face "gutter-run"})))
+          (when (> (length trimmed) 0)
+            (var matched false)
+            (when handlers
+              (each spec handlers
+                (when-let [m ((get spec :pred) trimmed lines i)]
+                  (put hit-set i {:handler (get spec :handler) :match m})
+                  (array/push cells {:line i :text (get spec :glyph "▶") :face "gutter-run"})
+                  (set matched true)
+                  (break))))
+            (when (and (not matched) pred (pred trimmed))
+              (put hit-set i true)
+              (array/push cells {:line i :text "▶" :face "gutter-run"}))))
         (put *run-gutter-lines* buf-id hit-set)
         (gutter/provider-update ":run-gutter" buf-id cells)))))
 
@@ -118,7 +138,10 @@
     (when (= (get data :column) ":run-gutter")
       (def buf-id (parse-buf-id (get data :buf)))
       (def line (parse-buf-id (get data :line)))
-      (when (and buf-id line (get-in *run-gutter-lines* [buf-id line]))
-        (def err (try (do (command/run "run-config" "name" "run") nil) ([e] e)))
-        (when err
-          (try (command/run "run-config") ([_] nil)))))))
+      (when-let [entry (and buf-id line (get-in *run-gutter-lines* [buf-id line]))]
+        (if (and (dictionary? entry) (get entry :handler))
+          ((get entry :handler) buf-id line (get entry :match))
+          (do
+            (def err (try (do (command/run "run-config" "name" "run") nil) ([e] e)))
+            (when err
+              (try (command/run "run-config") ([_] nil)))))))))
