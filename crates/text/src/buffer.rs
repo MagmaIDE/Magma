@@ -391,7 +391,7 @@ impl Buffer {
                 applied.push(txn);
             }
         }
-        self.undo.finish_undo(start);
+        self.undo.finish_undo(start, self.doc.revision().0);
         Some((restore, applied))
     }
 
@@ -421,7 +421,7 @@ impl Buffer {
                 applied.push(txn);
             }
         }
-        self.undo.finish_redo(end);
+        self.undo.finish_redo(end, self.doc.revision().0);
         Some((restore, applied))
     }
 

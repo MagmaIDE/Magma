@@ -462,3 +462,73 @@ fn selection_anchor_transforms_through_command_edits() {
         "the selection anchor stays on the same character"
     );
 }
+
+#[test]
+fn save_after_undo_and_redo_clears_modified() {
+    let (mut ed, key) = editor_with("initial");
+
+    // Edit → save → clean.
+    ed.views.get_mut(&key).unwrap().insert(7, " edit");
+    let rev1 = ed.buffers.get(key).unwrap().lock().unwrap().revision();
+    ed.buffers.get(key).unwrap().lock().unwrap().mark_saved_at(rev1);
+    assert!(!ed.buffers.get(key).unwrap().lock().unwrap().modified());
+
+    // Undo → modified → save at undo revision → clean.
+    assert!(ed.views.get_mut(&key).unwrap().undo());
+    assert!(
+        ed.buffers.get(key).unwrap().lock().unwrap().modified(),
+        "undoing past the saved point marks the buffer modified"
+    );
+    let rev_undo = ed.buffers.get(key).unwrap().lock().unwrap().revision();
+    ed.buffers
+        .get(key)
+        .unwrap()
+        .lock()
+        .unwrap()
+        .mark_saved_at(rev_undo);
+    assert!(
+        !ed.buffers.get(key).unwrap().lock().unwrap().modified(),
+        "saving after undo must clear modified"
+    );
+
+    // Redo → modified → save at redo revision → clean.
+    assert!(ed.views.get_mut(&key).unwrap().redo());
+    assert!(ed.buffers.get(key).unwrap().lock().unwrap().modified());
+    let rev_redo = ed.buffers.get(key).unwrap().lock().unwrap().revision();
+    ed.buffers
+        .get(key)
+        .unwrap()
+        .lock()
+        .unwrap()
+        .mark_saved_at(rev_redo);
+    assert!(
+        !ed.buffers.get(key).unwrap().lock().unwrap().modified(),
+        "saving after redo must clear modified"
+    );
+}
+
+#[test]
+fn stale_async_save_from_discarded_undo_branch_never_clears_modified() {
+    let (mut ed, key) = editor_with("base");
+
+    ed.views.get_mut(&key).unwrap().insert(4, " A");
+    assert!(ed.views.get_mut(&key).unwrap().undo());
+    assert!(ed.views.get_mut(&key).unwrap().redo());
+    let rev_before_branch = ed.buffers.get(key).unwrap().lock().unwrap().revision();
+
+    // Undo back to base and branch with a new edit, discarding " A".
+    assert!(ed.views.get_mut(&key).unwrap().undo());
+    ed.views.get_mut(&key).unwrap().insert(4, " B");
+
+    // Stale async save of the discarded branch lands late.
+    ed.buffers
+        .get(key)
+        .unwrap()
+        .lock()
+        .unwrap()
+        .mark_saved_at(rev_before_branch);
+    assert!(
+        ed.buffers.get(key).unwrap().lock().unwrap().modified(),
+        "a stale save from a truncated redo branch must not mark the new edit clean"
+    );
+}

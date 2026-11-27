@@ -10,7 +10,7 @@
 //! accident of storage.  A persistent undo tree can replace this structure
 //! later without changing call sites.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use super::transaction::{EditTransaction, TransactionOrigin};
 
@@ -38,6 +38,9 @@ pub struct UndoHistory {
     /// undoing back to the saved text is clean (vim semantics), while a
     /// stale async save can never mark newer edits clean (§5).
     saved_cursor: Option<isize>,
+    /// Undo-cursor position reached by Undo/Redo transactions, which advance
+    /// the document revision without appending to `entries`.
+    rev_cursors: HashMap<u64, isize>,
 }
 
 impl Default for UndoHistory {
@@ -56,6 +59,7 @@ impl UndoHistory {
             // Revision 0 (the loaded content) is the saved state: a buffer
             // freshly read from disk must not report modified.
             saved_cursor: Some(-1),
+            rev_cursors: HashMap::new(),
         }
     }
 
@@ -96,6 +100,13 @@ impl UndoHistory {
         let keep = (self.cursor + 1) as usize;
         if keep < self.entries.len() {
             self.entries.truncate(keep);
+            let keep_i = keep as isize;
+            if let Some(s) = self.saved_cursor
+                && s >= keep_i
+            {
+                self.saved_cursor = None;
+            }
+            self.rev_cursors.retain(|_, pos| *pos < keep_i);
         }
         let group = match self.open_group {
             Some(g) => g,
@@ -120,6 +131,14 @@ impl UndoHistory {
                 Some(_) => None,
                 None => None,
             };
+            self.rev_cursors.retain(|_, pos| {
+                if *pos > 0 {
+                    *pos -= 1;
+                    true
+                } else {
+                    false
+                }
+            });
         }
         self.cursor = self.entries.len() as isize - 1;
     }
@@ -163,13 +182,15 @@ impl UndoHistory {
     }
 
     /// Complete an undo: cursor moves in front of the undone range.
-    pub fn finish_undo(&mut self, start: usize) {
+    pub fn finish_undo(&mut self, start: usize, rev: u64) {
         self.cursor = start as isize - 1;
+        self.rev_cursors.insert(rev, self.cursor);
     }
 
     /// Complete a redo: cursor moves onto the redone range.
-    pub fn finish_redo(&mut self, end: usize) {
+    pub fn finish_redo(&mut self, end: usize, rev: u64) {
         self.cursor = end as isize;
+        self.rev_cursors.insert(rev, self.cursor);
     }
 
     pub fn clear(&mut self) {
@@ -177,6 +198,7 @@ impl UndoHistory {
         self.cursor = -1;
         self.open_group = None;
         self.saved_cursor = Some(-1);
+        self.rev_cursors.clear();
     }
 
     pub fn cursor_pos(&self) -> isize {
@@ -192,6 +214,9 @@ impl UndoHistory {
     pub fn cursor_for_revision(&self, rev: u64) -> Option<isize> {
         if rev == 0 {
             return Some(-1);
+        }
+        if let Some(&pos) = self.rev_cursors.get(&rev) {
+            return Some(pos);
         }
         self.entries
             .iter()
