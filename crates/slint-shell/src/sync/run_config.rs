@@ -6,6 +6,31 @@ use slint::{ModelRc, SharedString, VecModel};
 use crate::actions::run_config::NONE_CHOICE;
 use crate::{AppState, AppWindow, RunConfigItem, RunConfigOptionRow};
 
+fn toolchain_display(id: &str) -> String {
+    let suffix = id.split('.').nth(1).unwrap_or(id);
+    match suffix {
+        "cmake" => "CMake".to_string(),
+        "uv" => "uv".to_string(),
+        "node" => "npm".to_string(),
+        "pnpm" => "pnpm".to_string(),
+        "sbt" => "sbt".to_string(),
+        "scala-cli" => "Scala CLI".to_string(),
+        "toolchain" | "cli" => {
+            let lang = id.split('.').next().unwrap_or(id);
+            capitalize(lang)
+        }
+        other => capitalize(other),
+    }
+}
+
+fn capitalize(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+        None => String::new(),
+    }
+}
+
 pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     // ── Toolbar selector ─────────────────────────────────────────────────
     let names: Vec<SharedString> = state
@@ -65,7 +90,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
             }
         })
         .collect();
-    app.set_rc_items(ModelRc::new(VecModel::from(items)));
+    state.m_rc_items.set(items, |m| app.set_rc_items(m));
 
     let mut before_choices: Vec<SharedString> = vec![NONE_CHOICE.into()];
     for c in &state.editor.project_manager.run_configs.configs {
@@ -73,22 +98,37 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
             before_choices.push(c.name.as_str().into());
         }
     }
-    app.set_rc_before_choices(ModelRc::new(VecModel::from(before_choices)));
+    state
+        .m_rc_before
+        .set(before_choices, |m| app.set_rc_before_choices(m));
 
-    let mut tc_choices: Vec<SharedString> = vec![NONE_CHOICE.into()];
+    // Only offer toolchains detected in this project (plus the config's own
+    // toolchain if set), with human-readable labels instead of raw plugin ids.
+    let mut tc_labels: Vec<SharedString> = vec![NONE_CHOICE.into()];
+    let mut tc_values: Vec<SharedString> = vec![NONE_CHOICE.into()];
     let root = state.editor.project_manager.project.root.as_deref();
     if let Some(r) = root {
         for tc in state.editor.toolchains.detect_all(r) {
-            tc_choices.push(tc.id.as_str().into());
+            let val: SharedString = tc.id.as_str().into();
+            if !tc_values.contains(&val) {
+                tc_labels.push(toolchain_display(&tc.id).into());
+                tc_values.push(val);
+            }
         }
     }
-    for tc in state.editor.toolchains.list() {
-        let id: SharedString = tc.id.as_str().into();
-        if !tc_choices.contains(&id) {
-            tc_choices.push(id);
+    if let Some(cur_id) = dlg.toolchain.as_deref() {
+        let val: SharedString = cur_id.into();
+        if !tc_values.contains(&val) {
+            tc_labels.push(toolchain_display(cur_id).into());
+            tc_values.push(val);
         }
     }
-    app.set_rc_toolchain_choices(ModelRc::new(VecModel::from(tc_choices)));
+    state
+        .m_rc_toolchains
+        .set(tc_labels, |m| app.set_rc_toolchain_choices(m));
+    state
+        .m_rc_toolchain_values
+        .set(tc_values, |m| app.set_rc_toolchain_values(m));
 
     if dlg.needs_hydration {
         dlg.needs_hydration = false;
@@ -103,7 +143,12 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
                 .unwrap_or(NONE_CHOICE)
                 .into(),
         );
-        app.set_rc_edit_toolchain(dlg.toolchain.as_deref().unwrap_or(NONE_CHOICE).into());
+        let tc_display = dlg
+            .toolchain
+            .as_deref()
+            .map(toolchain_display)
+            .unwrap_or_else(|| NONE_CHOICE.to_string());
+        app.set_rc_edit_toolchain(tc_display.into());
         app.set_rc_edit_debuggable(dlg.debuggable);
     }
 
@@ -112,7 +157,9 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     app.set_rc_note_error(dlg.note_error);
 
     if !dlg.has_selection {
-        app.set_rc_option_rows(ModelRc::new(VecModel::from(Vec::<RunConfigOptionRow>::new())));
+        state
+            .m_rc_options
+            .set(Vec::new(), |m| app.set_rc_option_rows(m));
         app.set_rc_toolchain_label("".into());
         app.set_rc_preview("".into());
         return;
@@ -125,7 +172,11 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
         root,
         &state.editor.project_manager.project.language,
     );
-    app.set_rc_toolchain_label(tc.map(|t| t.id.as_str()).unwrap_or("").into());
+    app.set_rc_toolchain_label(
+        tc.map(|t| toolchain_display(&t.id))
+            .unwrap_or_default()
+            .into(),
+    );
 
     let opt_rows: Vec<RunConfigOptionRow> = specs
         .iter()
@@ -157,7 +208,9 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
             }
         })
         .collect();
-    app.set_rc_option_rows(ModelRc::new(VecModel::from(opt_rows)));
+    state
+        .m_rc_options
+        .set(opt_rows, |m| app.set_rc_option_rows(m));
 
     let (resolved_args, resolved_env) = draft.resolve_invocation(&specs);
     let preview = format_command_preview(&draft.command, &resolved_args, &resolved_env);

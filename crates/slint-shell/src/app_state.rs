@@ -228,6 +228,11 @@ pub(crate) struct AppState {
     pub(crate) m_db_columns: sync::ModelGate<DbGridColumn>,
     pub(crate) m_build_rows: sync::ModelGate<BuildToolRow>,
     pub(crate) m_toolbar_run_configs: sync::ModelGate<slint::SharedString>,
+    pub(crate) m_rc_items: sync::ModelGate<crate::RunConfigItem>,
+    pub(crate) m_rc_options: sync::ModelGate<crate::RunConfigOptionRow>,
+    pub(crate) m_rc_before: sync::ModelGate<slint::SharedString>,
+    pub(crate) m_rc_toolchains: sync::ModelGate<slint::SharedString>,
+    pub(crate) m_rc_toolchain_values: sync::ModelGate<slint::SharedString>,
     pub(crate) db_rows_cache: Vec<(String, String, Vec<DbCell>)>,
 }
 

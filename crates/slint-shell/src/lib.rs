@@ -247,6 +247,11 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         m_db_columns: sync::ModelGate::new(),
         m_build_rows: sync::ModelGate::new(),
         m_toolbar_run_configs: sync::ModelGate::new(),
+        m_rc_items: sync::ModelGate::new(),
+        m_rc_options: sync::ModelGate::new(),
+        m_rc_before: sync::ModelGate::new(),
+        m_rc_toolchains: sync::ModelGate::new(),
+        m_rc_toolchain_values: sync::ModelGate::new(),
         db_rows_cache: Vec::new(),
     }));
 

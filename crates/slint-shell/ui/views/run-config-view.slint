@@ -137,6 +137,7 @@ export component RunConfigView inherits Rectangle {
     in property <[RunConfigOptionRow]> option-rows;
     in property <[string]> before-choices;
     in property <[string]> toolchain-choices;
+    in property <[string]> toolchain-values;
     in property <string> toolchain-label: "";
     in property <string> preview: "";
     in property <string> note: "";
@@ -413,8 +414,10 @@ export component RunConfigView inherits Rectangle {
                             label: "Toolchain";
                             Picker {
                                 choices: root.toolchain-choices;
+                                choice-values: root.toolchain-values;
                                 current-value <=> root.edit-toolchain;
                                 min-w: 160px;
+                                changed-value(v) => { root.toolchain-changed(v); }
                                 changed(v) => { root.toolchain-changed(v); }
                             }
                         }
