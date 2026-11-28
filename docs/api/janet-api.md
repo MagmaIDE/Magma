@@ -1311,6 +1311,14 @@ Hand a major mode's syntax layer to the tree-sitter lane (or take it back).  A f
 
 Run a zero-arg Janet function as a background task. Result arrives via `task-result` event.
 
+### `(task/run name-or-id)` → task-id
+
+Launch a previously defined task by name or ID in the background.
+
+### `(task/run name program &opt args)` → task-id
+
+Define and immediately launch an ad-hoc background task under `name` executing `program` with optional `args` (array or tuple of strings) in the project root.
+
 ### `(task/cancel id)` → nil
 
 Cancel a background task.

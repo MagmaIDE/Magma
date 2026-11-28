@@ -215,6 +215,49 @@ fn task_run_unknown_name_errors() {
     assert_ne!(r, "ok", "task/run with unknown name must signal error");
 }
 
+#[test]
+fn task_run_adhoc_with_program_and_args_defines_and_launches() {
+    let _lock = helpers::acquire_janet_lock();
+    let mut ed = setup_background_editor();
+    ed.project_manager.project.root = Some(std::path::PathBuf::from("/tmp"));
+    scripting::init(&mut ed);
+    let _editor_scope = scripting::EditorScope::new(&mut ed);
+
+    let r = scripting::eval(
+        r#"(task/run "cargo test my_test" "echo" @["test" "my_test" "--" "--nocapture"])"#,
+    );
+    assert_eq!(r, "ok", "ad-hoc task/run with args must succeed");
+
+    let id = ed
+        .task_scheduler
+        .task_by_name("cargo test my_test")
+        .expect("ad-hoc task must be registered by name");
+    let task = ed.task_scheduler.tasks.get(&id).unwrap();
+    assert_eq!(task.command, "echo");
+    assert_eq!(task.args, vec!["test", "my_test", "--", "--nocapture"]);
+    assert_eq!(task.cwd, Some(std::path::PathBuf::from("/tmp")));
+    assert_eq!(task.status, TaskStatus::Running);
+}
+
+#[test]
+fn task_run_adhoc_accepts_tuple_args_and_two_arg_form() {
+    let _lock = helpers::acquire_janet_lock();
+    let mut ed = setup_background_editor();
+    scripting::init(&mut ed);
+    let _editor_scope = scripting::EditorScope::new(&mut ed);
+
+    let r1 = scripting::eval(r#"(task/run "tuple-task" "echo" ["hello" "world"])"#);
+    assert_eq!(r1, "ok", "ad-hoc task/run must accept tuple args");
+    let id1 = ed.task_scheduler.task_by_name("tuple-task").unwrap();
+    assert_eq!(ed.task_scheduler.tasks[&id1].args, vec!["hello", "world"]);
+
+    let r2 = scripting::eval(r#"(task/run "two-arg-task" "echo hi")"#);
+    assert_eq!(r2, "ok", "ad-hoc task/run must accept 2-arg form");
+    let id2 = ed.task_scheduler.task_by_name("two-arg-task").unwrap();
+    assert_eq!(ed.task_scheduler.tasks[&id2].command, "echo hi");
+    assert!(ed.task_scheduler.tasks[&id2].args.is_empty());
+}
+
 // ── task/detect-project ─────────────────────────────────────────────────────
 
 #[test]

@@ -113,23 +113,25 @@ pub(crate) mod conv {
         }
     }
 
-    /// Read a Janet array of strings/keywords into a Vec.  Non-string
-    /// elements are skipped.
+    /// Read a Janet array or tuple of strings/keywords into a Vec.
+    /// Non-string elements are skipped.
     pub unsafe fn get_str_array(argc: i32, argv: *mut Janet, i: i32) -> Option<Vec<String>> {
         unsafe {
             if i >= argc {
                 return None;
             }
             let v = *argv.add(i as usize);
-            if janet_checktype(v, JanetType_JANET_ARRAY) == 0 {
+            let (data, len) = if janet_checktype(v, JanetType_JANET_ARRAY) != 0 {
+                let arr = janet_unwrap_array(v);
+                ((*arr).data as *const Janet, (*arr).count as usize)
+            } else if janet_checktype(v, JanetType_JANET_TUPLE) != 0 {
+                (janet_unwrap_tuple(v), janet_length(v) as usize)
+            } else {
                 return None;
-            }
-            let arr = janet_unwrap_array(v);
-            let len = (*arr).count as usize;
+            };
             let mut out = Vec::with_capacity(len);
             for idx in 0..len {
-                let elem = *(*arr).data.add(idx);
-                let mut tmp_argv = elem;
+                let mut tmp_argv = *data.add(idx);
                 if let Some(s) = get_str(1, &mut tmp_argv, 0) {
                     out.push(s);
                 }

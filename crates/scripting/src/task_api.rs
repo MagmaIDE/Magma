@@ -3,6 +3,7 @@
 //! Registered C functions:
 //!   (task/define name command &opt deps)   → task-id
 //!   (task/run name-or-id)                  → task-id
+//!   (task/run name program &opt args)      → task-id
 //!   (task/cancel id)                       → nil
 //!   (task/on-complete id callback)         → nil
 //!   (task/status id)                       → keyword
@@ -86,6 +87,7 @@ unsafe extern "C-unwind" fn c_task_define(argc: i32, argv: *mut Janet) -> Janet 
 }
 
 /// (task/run name-or-id) → task-id
+/// (task/run name program &opt args) → task-id
 unsafe extern "C-unwind" fn c_task_run(argc: i32, argv: *mut Janet) -> Janet {
     if !super::extension_api::check_capability(&Capability::ProcessExecution) {
         conv::signal_err("task/run requires the ProcessExecution capability");
@@ -100,7 +102,27 @@ unsafe extern "C-unwind" fn c_task_run(argc: i32, argv: *mut Janet) -> Janet {
         };
 
         let first = *argv.add(0);
-        let result = if janet_checktype(first, JanetType_JANET_STRING) != 0
+        let result = if argc >= 2 {
+            let name = match conv::get_str(argc, argv, 0) {
+                Some(s) => s,
+                None => conv::signal_err("task/run: task name must be a string"),
+            };
+            let program = match conv::get_str(argc, argv, 1) {
+                Some(s) if !s.is_empty() => s,
+                _ => conv::signal_err("task/run: command must be a non-empty string"),
+            };
+            let args = conv::get_str_array(argc, argv, 2).unwrap_or_default();
+            let id = ed
+                .task_scheduler
+                .define(name, program, HashMap::new(), Vec::new());
+            if let Some(task) = ed.task_scheduler.tasks.get_mut(&id)
+                && task.status != kernel::task::TaskStatus::Running
+            {
+                task.args = args;
+                task.cwd = ed.project_manager.project.root.clone();
+            }
+            ed.task_scheduler.run_id(id, &bg).map(|_| id)
+        } else if janet_checktype(first, JanetType_JANET_STRING) != 0
             || janet_checktype(first, JanetType_JANET_KEYWORD) != 0
         {
             let name = conv::get_str(argc, argv, 0).unwrap_or_default();
