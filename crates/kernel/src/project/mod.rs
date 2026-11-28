@@ -206,15 +206,29 @@ impl ProjectManager {
     }
 
     /// Sync the project's current file list into the Semantic Engine's
-    /// `ProjectGraph` using the detected language as the file language.
+    /// `ProjectGraph`, tagging every file with its own language from the
+    /// registry's declared extensions.  The project's detected language
+    /// names its build system, not its files: a Cargo project's TOML,
+    /// Markdown, and Python files are not Rust.  Unknown files get `""`.
     ///
     /// Called after file indexing completes (`index::Event::ProjectIndexed`)
     /// so the Semantic Engine can route providers to newly indexed files.
-    pub fn sync_to_project_graph(&self, graph: &mut crate::semantic::project_graph::ProjectGraph) {
-        let lang = self.project.language.as_str();
+    /// A file already in the graph keeps its symbols; its language is
+    /// re-derived, so a plugin registered since the last walk re-tags it.
+    pub fn sync_to_project_graph(
+        &self,
+        graph: &mut crate::semantic::project_graph::ProjectGraph,
+        languages: &crate::semantic::language_registry::LanguageRegistry,
+    ) {
         for file_path in &self.project.files {
-            if !graph.files.contains_key(file_path.as_str()) {
-                graph.add_file(file_path, lang, vec![]);
+            let lang = languages.language_for_path(file_path).unwrap_or("");
+            match graph.files.get_mut(file_path.as_str()) {
+                Some(node) => {
+                    if node.language != lang {
+                        node.language = lang.to_string();
+                    }
+                }
+                None => graph.add_file(file_path, lang, vec![]),
             }
         }
     }

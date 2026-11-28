@@ -120,11 +120,44 @@ impl LanguageRegistry {
     pub fn count(&self) -> usize {
         self.languages.len()
     }
+
+    /// The language whose declared extensions cover `path`'s extension
+    /// (case-insensitive), or `None`.  Languages are consulted in name
+    /// order, so a contested extension resolves the same way every time.
+    pub fn language_for_path(&self, path: &str) -> Option<&str> {
+        let base = path.rsplit(['/', '\\']).next().unwrap_or(path);
+        let (_, ext) = base.rsplit_once('.')?;
+        if ext.is_empty() {
+            return None;
+        }
+        self.list()
+            .into_iter()
+            .find(|info| info.extensions.iter().any(|e| e.eq_ignore_ascii_case(ext)))
+            .map(|info| info.name.as_str())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn with_ext(name: &str, exts: &[&str]) -> LanguageInfo {
+        let mut info = LanguageInfo::new(name);
+        info.extensions = exts.iter().map(|e| e.to_string()).collect();
+        info
+    }
+
+    #[test]
+    fn language_for_path_matches_declared_extensions() {
+        let mut r = LanguageRegistry::new();
+        r.register(with_ext("rust", &["rs"]));
+        r.register(with_ext("toml", &["toml"]));
+        assert_eq!(r.language_for_path("/p/src/main.rs"), Some("rust"));
+        assert_eq!(r.language_for_path("Cargo.TOML"), Some("toml"));
+        assert_eq!(r.language_for_path("README"), None);
+        assert_eq!(r.language_for_path("notes.md"), None);
+        assert_eq!(r.language_for_path("dir.d/file"), None, "a dotted directory is not an extension");
+    }
 
     fn make_registry() -> LanguageRegistry {
         let mut r = LanguageRegistry::new();

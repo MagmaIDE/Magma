@@ -167,6 +167,18 @@ fn detect_prefers_saved_configs_over_defaults() {
 
 // ── sync_to_project_graph ─────────────────────────────────────────────────────
 
+use crate::kernel::semantic::language_registry::{LanguageInfo, LanguageRegistry};
+
+fn registry(langs: &[(&str, &[&str])]) -> LanguageRegistry {
+    let mut r = LanguageRegistry::new();
+    for (name, exts) in langs {
+        let mut info = LanguageInfo::new(*name);
+        info.extensions = exts.iter().map(|e| e.to_string()).collect();
+        r.register(info);
+    }
+    r
+}
+
 #[test]
 fn sync_adds_files_to_project_graph() {
     let mut pm = ProjectManager::default();
@@ -177,11 +189,46 @@ fn sync_adds_files_to_project_graph() {
     ];
 
     let mut graph = crate::kernel::semantic::project_graph::ProjectGraph::new();
-    pm.sync_to_project_graph(&mut graph);
+    pm.sync_to_project_graph(&mut graph, &registry(&[("rust", &["rs"])]));
 
     assert_eq!(graph.file_count(), 2);
     let node = graph.files.get("src/main.rs").unwrap();
     assert_eq!(node.language, "rust");
+}
+
+#[test]
+fn sync_tags_each_file_with_its_own_language_not_the_projects() {
+    let mut pm = ProjectManager::default();
+    pm.project.language = "rust".to_string();
+    pm.project.files = vec![
+        "src/main.rs".to_string(),
+        "Cargo.toml".to_string(),
+        "scripts/gen.py".to_string(),
+        "LICENSE".to_string(),
+    ];
+    let langs = registry(&[("rust", &["rs"]), ("toml", &["toml"]), ("python", &["py"])]);
+
+    let mut graph = crate::kernel::semantic::project_graph::ProjectGraph::new();
+    pm.sync_to_project_graph(&mut graph, &langs);
+
+    let lang = |p: &str| graph.files.get(p).unwrap().language.clone();
+    assert_eq!(lang("src/main.rs"), "rust");
+    assert_eq!(lang("Cargo.toml"), "toml");
+    assert_eq!(lang("scripts/gen.py"), "python");
+    assert_eq!(lang("LICENSE"), "", "unknown files are not the project language");
+}
+
+#[test]
+fn sync_retags_files_when_a_language_registers_later() {
+    let mut pm = ProjectManager::default();
+    pm.project.files = vec!["conf.toml".to_string()];
+    let mut graph = crate::kernel::semantic::project_graph::ProjectGraph::new();
+    pm.sync_to_project_graph(&mut graph, &registry(&[]));
+    assert_eq!(graph.files.get("conf.toml").unwrap().language, "");
+
+    pm.sync_to_project_graph(&mut graph, &registry(&[("toml", &["toml"])]));
+    assert_eq!(graph.files.get("conf.toml").unwrap().language, "toml");
+    assert_eq!(graph.file_count(), 1);
 }
 
 #[test]
@@ -191,8 +238,9 @@ fn sync_does_not_duplicate_files() {
     pm.project.files = vec!["src/main.rs".to_string()];
 
     let mut graph = crate::kernel::semantic::project_graph::ProjectGraph::new();
-    pm.sync_to_project_graph(&mut graph);
-    pm.sync_to_project_graph(&mut graph);
+    let langs = registry(&[("rust", &["rs"])]);
+    pm.sync_to_project_graph(&mut graph, &langs);
+    pm.sync_to_project_graph(&mut graph, &langs);
 
     assert_eq!(graph.file_count(), 1, "sync must not add duplicate entries");
 }
@@ -203,7 +251,7 @@ fn sync_without_language_uses_empty_string() {
     pm.project.files = vec!["README.md".to_string()];
 
     let mut graph = crate::kernel::semantic::project_graph::ProjectGraph::new();
-    pm.sync_to_project_graph(&mut graph);
+    pm.sync_to_project_graph(&mut graph, &registry(&[]));
 
     let node = graph.files.get("README.md").unwrap();
     assert_eq!(node.language, "");

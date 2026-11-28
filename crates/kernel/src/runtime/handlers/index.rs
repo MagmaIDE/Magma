@@ -89,7 +89,7 @@ fn handle_index_event(ed: &mut Editor, event: crate::index::Event) {
                 // itself only holds its own tail.
                 let full_files = ed.project_manager.project.files.clone();
                 ed.project_manager
-                    .sync_to_project_graph(&mut ed.semantic.project_graph);
+                    .sync_to_project_graph(&mut ed.semantic.project_graph, &ed.language_registry);
                 crate::index::reconcile_project_index(ed, &full_files, generation);
                 ed.events.emit_typed(
                     keys::events::FILE_INDEXED,
