@@ -19,6 +19,7 @@ pub mod notifications;
 pub mod offers;
 pub mod status_segment;
 pub mod picker;
+pub mod preview;
 pub mod hover_markdown;
 pub mod overlay;
 pub mod search;
@@ -314,6 +315,8 @@ pub struct Editor {
     pub toolchains: crate::toolchains::ToolchainRegistry,
     /// Plugin-registered content-aware framework detection rules.
     pub frameworks: crate::project::framework::FrameworkRegistry,
+    /// Custom non-text viewer registry and active preview sessions.
+    pub previews: preview::PreviewRegistry,
     /// Plugin-registered color themes (plugins/<family>/); the shell
     /// resolves the `gui-theme` option here.
     pub themes: themes::ThemeRegistry,
@@ -449,6 +452,7 @@ impl Editor {
             template_jobs: crate::templates::TemplateJobs::default(),
             toolchains: crate::toolchains::ToolchainRegistry::default(),
             frameworks: crate::project::framework::FrameworkRegistry::default(),
+            previews: preview::PreviewRegistry::default(),
             themes: themes::ThemeRegistry::default(),
             agent: AgentManager::new(),
             agent_connections: crate::agent::connections::AgentConnections::default(),

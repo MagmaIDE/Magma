@@ -1,0 +1,75 @@
+use kernel::state::preview::{
+    CustomViewerSpec, PreviewRegistry, ViewerKind, detect_dev_server_url, parse_csv_preview,
+    render_markdown_preview,
+};
+
+#[test]
+fn resolves_builtin_and_custom_viewers_by_extension() {
+    let mut reg = PreviewRegistry::default();
+    assert_eq!(reg.viewer_for_path("logo.svg").unwrap().kind, ViewerKind::Svg);
+    assert_eq!(reg.viewer_for_path("photo.PNG").unwrap().kind, ViewerKind::Image);
+    assert_eq!(reg.viewer_for_path("README.md").unwrap().kind, ViewerKind::Markdown);
+    assert_eq!(reg.viewer_for_path("data.csv").unwrap().kind, ViewerKind::Csv);
+    assert_eq!(reg.viewer_for_path("arch.excalidraw").unwrap().kind, ViewerKind::Diagram);
+    assert_eq!(reg.viewer_for_path("brand.tokens.json").unwrap().kind, ViewerKind::Design);
+    assert!(reg.viewer_for_path("main.rs").is_none());
+
+    reg.register(CustomViewerSpec {
+        id: "plugin.slint-preview".into(),
+        kind: ViewerKind::Design,
+        extensions: vec!["slint".into()],
+        title: "Slint Live Preview".into(),
+    })
+    .unwrap();
+    assert_eq!(
+        reg.viewer_for_path("ui/app.slint").unwrap().id,
+        "plugin.slint-preview"
+    );
+}
+
+#[test]
+fn preview_session_lifecycle_and_viewports() {
+    let mut reg = PreviewRegistry::default();
+    let id = reg.open_session(
+        ViewerKind::WebPreview,
+        "Vite App".into(),
+        None,
+        Some("http://localhost:5173".into()),
+        String::new(),
+    );
+    assert_eq!(reg.active_session, Some(id));
+    assert!(reg.set_viewport(id, "mobile"));
+    assert_eq!(reg.get(id).unwrap().viewport, "mobile");
+    assert!(!reg.set_viewport(id, "invalid-preset"));
+    assert!(reg.close_session(id));
+    assert!(reg.sessions().is_empty());
+    assert_eq!(reg.active_session, None);
+}
+
+#[test]
+fn detects_dev_server_urls_from_logs() {
+    assert_eq!(
+        detect_dev_server_url("  ➜  Local:   http://localhost:5173/"),
+        Some("http://localhost:5173".into())
+    );
+    assert_eq!(
+        detect_dev_server_url("Listening on http://127.0.0.1:8080 (ready)"),
+        Some("http://127.0.0.1:8080".into())
+    );
+    assert_eq!(detect_dev_server_url("Compiled 42 modules in 120ms"), None);
+}
+
+#[test]
+fn parses_csv_with_quotes_and_renders_markdown_with_mermaid() {
+    let csv = "name,role,note\n\"Ada, L.\",Engineer,\"Likes \"\"Rust\"\"\"\nBob,Designer,UI\n";
+    let parsed = parse_csv_preview(csv, 10);
+    assert_eq!(parsed.headers, vec!["name", "role", "note"]);
+    assert_eq!(parsed.rows.len(), 2);
+    assert_eq!(parsed.rows[0], vec!["Ada, L.", "Engineer", "Likes \"Rust\""]);
+
+    let md = "# Spec\n- item one\n```mermaid\ngraph TD;\n  A-->B;\n```\n";
+    let html = render_markdown_preview(md);
+    assert!(html.contains("<h1>Spec</h1>"), "html={html}");
+    assert!(html.contains("<li>item one</li>"), "html={html}");
+    assert!(html.contains("<div class=\"mermaid\">"), "html={html}");
+}

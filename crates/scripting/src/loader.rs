@@ -161,6 +161,7 @@ pub fn init_vm() {
         regs.extend(super::register_api::register());
         regs.extend(super::option_api::register());
         regs.extend(super::picker_api::register());
+        regs.extend(super::preview_api::register());
         regs.extend(super::notifications_api::register());
         regs.extend(super::status_api::register());
         regs.extend(super::plugin_query_api::register());
@@ -273,6 +274,10 @@ pub fn init_vm() {
     load_builtin(
         "builtins/frameworks.janet",
         include_str!("../../../builtins/frameworks.janet"),
+    );
+    load_builtin(
+        "builtins/preview.janet",
+        include_str!("../../../builtins/preview.janet"),
     );
     load_builtin(
         "builtins/treesitter.janet",

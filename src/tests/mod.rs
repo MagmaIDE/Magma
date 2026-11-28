@@ -31,6 +31,7 @@ mod mode_tests;
 mod multilsp_injections_tests;
 mod plugin_system_tests;
 mod plugin_templates_tests;
+mod preview_pane_tests;
 mod project_switch_tests;
 mod project_tree_tests;
 mod project_walk_tests;
