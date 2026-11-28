@@ -20,9 +20,9 @@ pub struct LspRegistry {
     starting: HashSet<String>,
     /// Restart attempts per language — reset when a server reaches Ready.
     restarts: HashMap<String, u32>,
-    /// Buffers with an attached server (buffer slab key → language id).
-    /// Recorded at didOpen; drives Rust-side completion/hover requests.
-    buffer_languages: HashMap<usize, String>,
+    /// Buffers with one or more attached servers (buffer slab key → ordered language ids).
+    /// First entry is the primary server; additional entries receive fanned-out sync/requests.
+    buffer_languages: HashMap<usize, Vec<String>>,
 }
 
 impl LspRegistry {
@@ -31,12 +31,75 @@ impl LspRegistry {
     }
 
     pub fn note_buffer_language(&mut self, buf_key: usize, language_id: &str) {
-        self.buffer_languages
-            .insert(buf_key, language_id.to_string());
+        self.attach_buffer_language(buf_key, language_id);
+    }
+
+    pub fn attach_buffer_language(&mut self, buf_key: usize, language_id: &str) {
+        let langs = self.buffer_languages.entry(buf_key).or_default();
+        if !langs.iter().any(|l| l == language_id) {
+            langs.push(language_id.to_string());
+        }
+    }
+
+    pub fn detach_buffer_language(&mut self, buf_key: usize, language_id: &str) {
+        if let Some(langs) = self.buffer_languages.get_mut(&buf_key) {
+            langs.retain(|l| l != language_id);
+            if langs.is_empty() {
+                self.buffer_languages.remove(&buf_key);
+            }
+        }
     }
 
     pub fn language_for_buffer(&self, buf_key: usize) -> Option<String> {
-        self.buffer_languages.get(&buf_key).cloned()
+        self.buffer_languages
+            .get(&buf_key)
+            .and_then(|v| v.first().cloned())
+    }
+
+    pub fn languages_for_buffer(&self, buf_key: usize) -> Vec<String> {
+        self.buffer_languages
+            .get(&buf_key)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn handles_for_buffer(&self, buf_key: usize) -> Vec<Arc<LspHandle>> {
+        let mut out = Vec::new();
+        let Some(langs) = self.buffer_languages.get(&buf_key) else {
+            return out;
+        };
+        for lang in langs {
+            if let Some(handle) = self.servers.get(lang)
+                && !out.iter().any(|existing| Arc::ptr_eq(existing, handle))
+            {
+                out.push(handle.clone());
+            }
+        }
+        out
+    }
+
+    pub fn fanout_did_open(&self, buf_key: usize, uri: &str, text: &str, version: u64) -> usize {
+        let handles = self.handles_for_buffer(buf_key);
+        for h in &handles {
+            h.did_open(uri, text, version);
+        }
+        handles.len()
+    }
+
+    pub fn fanout_did_change(&self, buf_key: usize, uri: &str, text: &str, version: u64) -> usize {
+        let handles = self.handles_for_buffer(buf_key);
+        for h in &handles {
+            h.did_change(uri, text, version);
+        }
+        handles.len()
+    }
+
+    pub fn fanout_did_close(&self, buf_key: usize, uri: &str) -> usize {
+        let handles = self.handles_for_buffer(buf_key);
+        for h in &handles {
+            h.did_close(uri);
+        }
+        handles.len()
     }
 
     pub fn insert(&mut self, language_id: &str, handle: Arc<LspHandle>) {

@@ -348,6 +348,8 @@ mod modality_api;
 #[cfg(feature = "janet")]
 mod mode_api;
 #[cfg(feature = "janet")]
+mod multilsp_api;
+#[cfg(feature = "janet")]
 mod net_http_api;
 #[cfg(feature = "janet")]
 mod net_tcp_api;

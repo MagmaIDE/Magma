@@ -28,6 +28,7 @@ mod indent_tests;
 mod insertable_tests;
 mod line_index_tests;
 mod mode_tests;
+mod multilsp_injections_tests;
 mod plugin_system_tests;
 mod plugin_templates_tests;
 mod project_switch_tests;

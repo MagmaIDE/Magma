@@ -227,6 +227,8 @@ pub struct Editor {
     /// revision its tree was parsed at.
     pub ts_trees: std::collections::HashMap<usize, crate::semantic::ts_registry::TsTreeState>,
     pub ts_languages: std::collections::HashMap<usize, String>,
+    /// Tree-sitter language injection queries (`injections.scm`), keyed by host language.
+    pub ts_injections: crate::semantic::ts_injections::InjectionRegistry,
     pub saved_layouts:
         std::collections::HashMap<String, (Vec<crate::render::view_tree::Pane>, usize)>,
     pub mark_ring: Vec<(String, usize)>,
@@ -387,6 +389,7 @@ impl Editor {
             frame_dirty: true,
             ts_trees: std::collections::HashMap::new(),
             ts_languages: std::collections::HashMap::new(),
+            ts_injections: crate::semantic::ts_injections::InjectionRegistry::default(),
             saved_layouts: std::collections::HashMap::new(),
             mark_ring: Vec::new(),
             font_changed: false,

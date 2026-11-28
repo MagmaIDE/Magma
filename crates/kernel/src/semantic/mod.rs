@@ -18,7 +18,7 @@
 
 pub use semantic::{
     engine, language_registry, lsp, lsp_proto, lsp_provider, project_graph, provider, symbol_index,
-    treesitter_provider, ts_registry,
+    treesitter_provider, ts_injections, ts_registry,
 };
 
 pub use semantic::{
