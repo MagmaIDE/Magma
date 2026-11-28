@@ -67,10 +67,13 @@ pub(crate) fn editor_grid(app: &AppWindow, cell_w: u32, cell_h: u32) -> (u32, u3
 // these estimates are the single source of truth for the pin hit-test, the
 // edge-flip math, and the rendered size.
 
-const CARD_W: f32 = 420.0;
-const LINE_H: f32 = 24.0;
-const CARD_CHROME: f32 = 66.0;
-const CARD_MAX_H: f32 = 440.0;
+const CARD_W: f32 = 440.0;
+/// Top padding + list bottom padding + footer rule and row; must match the
+/// `HoverCard` layout in `overlays.slint`.
+const CARD_CHROME: f32 = 12.0 + 8.0 + 1.0 + 30.0;
+const CARD_MAX_H: f32 = 460.0;
+/// Text column width inside the card (card width minus side padding).
+const CARD_TEXT_W: f32 = CARD_W - 28.0;
 /// View-edge margin and pointer→card gaps.
 const EDGE: f32 = 8.0;
 const GAP_X: f32 = 14.0;
@@ -92,9 +95,90 @@ pub(super) fn view_size(app: &AppWindow) -> (f32, f32) {
     (size.width as f32 / scale, size.height as f32 / scale)
 }
 
-pub(super) fn hover_card_geometry(line_count: usize) -> (f32, f32) {
-    let h = (line_count as f32 * LINE_H + CARD_CHROME).min(CARD_MAX_H);
-    (CARD_W, h)
+/// Rendered height of one hover line.  Prose wraps, so its height comes
+/// from an average-glyph-width estimate that errs tall: a little slack at the
+/// end of a paragraph is invisible, a clipped last line is not.
+fn hover_line_height(kind: &str, text: &str) -> f32 {
+    let wrapped = |char_w: f32, width: f32, line_h: f32| {
+        let chars = text.chars().count().max(1) as f32;
+        (chars * char_w / width).ceil().max(1.0) * line_h
+    };
+    match kind {
+        "gap" => 8.0,
+        "rule" => 9.0,
+        "code" => 18.0,
+        "heading" => wrapped(7.6, CARD_TEXT_W, 19.0) + 2.0,
+        "bullet" => wrapped(6.7, CARD_TEXT_W - 16.0, 17.0) + 2.0,
+        "muted" => wrapped(6.2, CARD_TEXT_W - 20.0, 16.0) + 4.0,
+        "error" | "warning" | "info" => wrapped(6.2, CARD_TEXT_W - 40.0, 16.0) + 14.0,
+        _ => wrapped(6.7, CARD_TEXT_W, 17.0) + 2.0,
+    }
+}
+
+/// Per-line heights plus, for code lines, whether each opens/closes its
+/// block (the block's rounded band gets inner padding at both ends).
+pub(super) fn hover_line_layout(lines: &[kernel::state::HoverLine]) -> Vec<(f32, bool, bool)> {
+    let is_code = |j: Option<usize>| j.and_then(|j| lines.get(j)).is_some_and(|l| l.kind == "code");
+    lines
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            let first = l.kind == "code" && !is_code(i.checked_sub(1));
+            let last = l.kind == "code" && !is_code(Some(i + 1));
+            let mut h = hover_line_height(&l.kind, &l.text);
+            if first {
+                h += 6.0;
+            }
+            if last {
+                h += 6.0;
+            }
+            (h, first, last)
+        })
+        .collect()
+}
+
+/// Monospace columns that fit the card's code band.
+const CODE_COLS: usize = 52;
+
+/// Hard-wrap long code lines (spans cannot wrap): break after the last
+/// `, ` or space that fits, continuing with a hanging indent.
+pub(super) fn wrap_code(lines: &[kernel::state::HoverLine]) -> Vec<kernel::state::HoverLine> {
+    let mut out = Vec::with_capacity(lines.len());
+    for l in lines {
+        if l.kind != "code" || l.text.chars().count() <= CODE_COLS {
+            out.push(l.clone());
+            continue;
+        }
+        let mut rest: String = l.text.clone();
+        let mut first = true;
+        while rest.chars().count() > CODE_COLS {
+            let limit = rest.char_indices().nth(CODE_COLS).map(|(i, _)| i).unwrap_or(rest.len());
+            let cut = rest[..limit]
+                .rfind(", ")
+                .map(|i| i + 2)
+                .or_else(|| rest[..limit].rfind(' ').map(|i| i + 1))
+                .filter(|&i| i > 8)
+                .unwrap_or(limit);
+            let (head, tail) = rest.split_at(cut);
+            out.push(kernel::state::HoverLine {
+                kind: "code".into(),
+                text: if first { head.trim_end().to_string() } else { format!("    {}", head.trim_end()) },
+            });
+            first = false;
+            rest = tail.to_string();
+        }
+        out.push(kernel::state::HoverLine {
+            kind: "code".into(),
+            text: if first { rest } else { format!("    {rest}") },
+        });
+    }
+    out
+}
+
+/// Card size for already-wrapped lines (see [`wrap_code`]).
+pub(super) fn hover_card_geometry(lines: &[kernel::state::HoverLine]) -> (f32, f32) {
+    let body: f32 = hover_line_layout(lines).iter().map(|(h, _, _)| h).sum();
+    (CARD_W, (body + CARD_CHROME).min(CARD_MAX_H))
 }
 
 /// Place the card below-right of the pointer, flipping over the opposite
@@ -198,10 +282,34 @@ mod tests {
         assert_eq!(y, 120.0);
     }
 
+    fn hl(kind: &str, text: &str) -> kernel::state::HoverLine {
+        kernel::state::HoverLine { kind: kind.into(), text: text.into() }
+    }
+
     #[test]
     fn geometry_grows_with_lines_and_caps() {
-        assert_eq!(hover_card_geometry(1), (420.0, 90.0));
-        assert_eq!(hover_card_geometry(100).1, 440.0);
+        assert_eq!(hover_card_geometry(&[hl("text", "short")]), (440.0, CARD_CHROME + 19.0));
+        let many: Vec<_> = (0..100).map(|_| hl("text", "line")).collect();
+        assert_eq!(hover_card_geometry(&many).1, 460.0);
+    }
+
+    #[test]
+    fn code_blocks_get_caps_only_at_their_ends() {
+        let lines = [hl("code", "a"), hl("code", "b"), hl("text", "x"), hl("code", "c")];
+        let layout = hover_line_layout(&lines);
+        assert_eq!(layout[0], (24.0, true, false));
+        assert_eq!(layout[1], (24.0, false, true));
+        assert_eq!(layout[3], (30.0, true, true));
+    }
+
+    #[test]
+    fn long_code_lines_wrap_at_a_separator() {
+        let sig = "pub fn render_frame(ed: &Editor, surface: &mut Surface) -> FrameStats";
+        let out = wrap_code(&[hl("code", sig)]);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].text, "pub fn render_frame(ed: &Editor,");
+        assert_eq!(out[1].text, "    surface: &mut Surface) -> FrameStats");
+        assert!(out.iter().all(|l| l.kind == "code"));
     }
 
     #[test]

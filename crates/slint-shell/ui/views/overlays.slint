@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MIcon, MIconRow } from "../components/icon.slint";
 import { ScrollView } from "std-widgets.slint";
 
 export struct CompletionEntry {
@@ -12,10 +13,16 @@ export struct HoverSpan {
     color: color,
 }
 
+// One presentation line of the hover card.  `height` is computed by the
+// shell (the same number drives card sizing and placement); `first`/`last`
+// mark the ends of a code block so its band gets rounded caps.
 export struct HoverLine {
     text: string,
     kind: string,
     spans: [HoverSpan],
+    height: length,
+    first: bool,
+    last: bool,
 }
 
 export component HoverCard inherits Rectangle {
@@ -29,128 +36,289 @@ export component HoverCard inherits Rectangle {
 
     x: root.hover-x;
     y: root.hover-y;
-    width: 420px;
+    width: 440px;
     height: root.hover-height;
     clip: true;
     background: Theme.surface-panel;
     border-radius: 8px;
     border-width: 1px;
     border-color: Theme.border;
-    drop-shadow-blur: 20px;
-    drop-shadow-color: #00000066;
-    drop-shadow-offset-y: 4px;
+    drop-shadow-blur: 22px;
+    drop-shadow-color: #00000055;
+    drop-shadow-offset-y: 6px;
 
     VerticalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        padding-top: 10px;
-        padding-bottom: 8px;
-        spacing: 6px;
-
+        // Chrome sizes mirror CARD_CHROME in sync/geometry.rs.
         ScrollView {
             vertical-stretch: 1;
             min-height: 24px;
+            horizontal-scrollbar-policy: always-off;
 
             VerticalLayout {
-                spacing: 4px;
+                padding-left: 14px;
+                padding-right: 14px;
+                padding-top: 12px;
+                padding-bottom: 8px;
+                spacing: 0px;
+
                 for line in root.hover-lines : Rectangle {
                     property <bool> diag: line.kind == "error" || line.kind == "warning" || line.kind == "info";
-                    property <bool> spanned: line.kind == "code" && line.spans.length > 0;
                     property <color> tint: line.kind == "error" ? Theme.danger
                         : line.kind == "warning" ? Theme.warning : Theme.accent;
-                    height: spanned ? Theme.font-ui + 14px : line-text.preferred-height + 8px;
-                    clip: true;
-                    background: line.kind == "code" ? Theme.surface
-                        : diag ? tint.with-alpha(0.10) : transparent;
-                    border-radius: line.kind == "code" || diag ? 6px : 0px;
-                    border-width: line.kind == "code" ? 1px : 0px;
-                    border-color: Theme.border;
+                    property <length> cap-top: line.first ? 6px : 0px;
+                    property <length> cap-bottom: line.last ? 6px : 0px;
 
-                    if line.kind == "code" || diag : Rectangle {
-                        x: 0px;
-                        width: 3px;
-                        background: line.kind == "code" ? Theme.accent : tint;
-                    }
+                    height: line.height;
+                    clip: line.kind == "code";
 
-                    if line.kind == "muted" || diag : Text {
-                        x: diag ? 10px : 0px;
-                        y: 4px;
-                        text: line.kind == "error" ? "\u{EA87}" : line.kind == "warning" ? "\u{EA6C}" : "\u{EA74}";
-                        color: diag ? tint : Theme.text-faint;
-                        font-family: "Symbols Nerd Font";
-                        font-size: Theme.font-small;
-                    }
-
-                    if spanned : HorizontalLayout {
-                        x: 10px;
-                        y: 0px;
+                    // ── Code: one band per block, rounded at its ends ──
+                    if line.kind == "code" : Rectangle {
+                        y: 0;
                         height: parent.height;
+                        background: Theme.surface;
+                        border-top-left-radius: line.first ? 6px : 0px;
+                        border-top-right-radius: line.first ? 6px : 0px;
+                        border-bottom-left-radius: line.last ? 6px : 0px;
+                        border-bottom-right-radius: line.last ? 6px : 0px;
+                    }
+                    if line.kind == "code" : HorizontalLayout {
+                        x: 10px;
+                        y: parent.cap-top;
+                        width: parent.width - 20px;
+                        height: 18px;
                         alignment: start;
                         for span in line.spans : Text {
                             text: span.text;
                             color: span.color;
-                            font-size: Theme.font-ui;
+                            font-size: Theme.font-small + 0.5px;
+                            font-family: Theme.font-mono;
+                            vertical-alignment: center;
+                        }
+                        if line.spans.length == 0 : Text {
+                            text: line.text;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-small + 0.5px;
                             font-family: Theme.font-mono;
                             vertical-alignment: center;
                         }
                     }
 
-                    line-text := Text {
-                        visible: !spanned;
-                        x: line.kind == "muted" ? 18px : diag ? 28px : line.kind == "code" ? 10px : 0px;
-                        y: 4px;
-                        width: parent.width - (line.kind == "muted" ? 18px : diag ? 36px : line.kind == "code" ? 18px : 0px);
+                    // ── Heading ──
+                    if line.kind == "heading" : Text {
+                        y: 2px;
+                        width: parent.width;
                         text: line.text;
-                        color: line.kind == "muted" ? Theme.text-secondary : Theme.text-primary;
-                        font-size: line.kind == "muted" || diag ? Theme.font-small
-                            : line.kind == "heading" ? 13px : Theme.font-ui;
-                        font-weight: line.kind == "heading" ? 700 : 400;
-                        font-family: line.kind == "code" ? Theme.font-mono : "";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 700;
                         wrap: word-wrap;
+                    }
+
+                    // ── Paragraph ──
+                    if line.kind == "text" : Text {
+                        y: 1px;
+                        width: parent.width;
+                        text: line.text;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-ui;
+                        wrap: word-wrap;
+                    }
+
+                    // ── Bullet ──
+                    if line.kind == "bullet" : Rectangle {
+                        x: 4px;
+                        y: 8px;
+                        width: 4px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: Theme.text-muted;
+                    }
+                    if line.kind == "bullet" : Text {
+                        x: 16px;
+                        y: 1px;
+                        width: parent.width - 16px;
+                        text: line.text;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-ui;
+                        wrap: word-wrap;
+                    }
+
+                    // ── Rule ──
+                    if line.kind == "rule" : Rectangle {
+                        y: (parent.height - 1px) / 2;
+                        height: 1px;
+                        background: Theme.border;
+                    }
+
+                    // ── Index hits / occurrence counts ──
+                    if line.kind == "muted" : MIcon {
+                        x: 0;
+                        y: 3px;
+                        width: 13px;
+                        height: 13px;
+                        name: "ui/call-stack";
+                        size: 13px;
+                        tint: Theme.text-faint;
+                    }
+                    if line.kind == "muted" : Text {
+                        x: 20px;
+                        y: 2px;
+                        width: parent.width - 20px;
+                        text: line.text;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+
+                    // ── Diagnostic ──
+                    if diag : Rectangle {
+                        y: 2px;
+                        height: parent.height - 4px;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: tint.transparentize(0.6);
+                        background: tint.transparentize(0.9);
+
+                        MIcon {
+                            x: 9px;
+                            y: 6px;
+                            width: 13px;
+                            height: 13px;
+                            name: line.kind == "error" ? "ui/error" : line.kind == "warning" ? "ui/warning" : "ui/info";
+                            size: 13px;
+                            tint: tint;
+                        }
+                        Text {
+                            x: 30px;
+                            y: 5px;
+                            width: parent.width - 40px;
+                            text: line.text;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-small;
+                            wrap: word-wrap;
+                        }
                     }
                 }
             }
         }
 
-        // Fixed on every axis: a layout shrinks a merely "preferred" height
-        // when the scrolled content is tall, which cropped this footer.
         Rectangle {
             height: 1px;
             vertical-stretch: 0;
             background: Theme.border;
         }
-        footer := HorizontalLayout {
-            height: 24px;
+        // Fixed on every axis: a layout shrinks a merely "preferred" height
+        // when the scrolled content is tall, which cropped this footer.
+        Rectangle {
+            height: 30px;
             vertical-stretch: 0;
-            alignment: end;
-            Rectangle {
-                width: gd-row.preferred-width + 16px;
-                border-radius: 4px;
-                background: gd-touch.has-hover ? Theme.fill : transparent;
-                gd-row := HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    spacing: 6px;
-                    Text {
-                        text: "Go to definition";
-                        color: gd-touch.has-hover ? Theme.accent : Theme.text-secondary;
-                        font-size: Theme.font-small;
-                        vertical-alignment: center;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 6px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                spacing: 6px;
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Rectangle {
+                    width: gd-row.preferred-width + 16px;
+                    border-radius: Theme.radius;
+                    background: gd-touch.has-hover ? Theme.fill : transparent;
+                    gd-row := HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 6px;
+                        Text {
+                            text: "Go to Definition";
+                            color: gd-touch.has-hover ? Theme.accent : Theme.text-secondary;
+                            font-size: Theme.font-small;
+                            vertical-alignment: center;
+                        }
+                        MIconRow {
+                            width: 12px;
+                            name: "ui/forward";
+                            size: 12px;
+                            tint: gd-touch.has-hover ? Theme.accent : Theme.text-muted;
+                        }
                     }
-                    Text {
-                        text: "\u{EA9C}";
-                        color: gd-touch.has-hover ? Theme.accent : Theme.text-secondary;
-                        font-family: "Symbols Nerd Font";
-                        font-size: Theme.font-small;
-                        vertical-alignment: center;
+                    gd-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.go-to-definition(); }
                     }
-                }
-                gd-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.go-to-definition(); }
                 }
             }
         }
+    }
+}
+
+// Kind badge: a tinted rounded letter, so entries scan by shape and color
+// before the label is read.
+component KindBadge inherits Rectangle {
+    in property <string> kind;
+
+    property <string> letter: kind == "fn" || kind == "function" ? "f"
+        : kind == "method" ? "m"
+        : kind == "ctor" ? "c"
+        : kind == "field" || kind == "prop" || kind == "member" ? "p"
+        : kind == "var" || kind == "variable" ? "v"
+        : kind == "const" || kind == "constant" ? "K"
+        : kind == "class" ? "C"
+        : kind == "struct" ? "S"
+        : kind == "enum" ? "E"
+        : kind == "iface" || kind == "trait" || kind == "interface" ? "I"
+        : kind == "mod" || kind == "module" ? "M"
+        : kind == "tparam" ? "T"
+        : kind == "kw" || kind == "keyword" ? "k"
+        : kind == "snip" || kind == "snippet" ? "s"
+        : "t";
+    property <color> tint: kind == "fn" || kind == "function" || kind == "method" || kind == "ctor" ? Theme.accent
+        : kind == "field" || kind == "prop" || kind == "member" || kind == "var" || kind == "variable" ? Theme.success
+        : kind == "class" || kind == "struct" || kind == "enum" || kind == "iface" || kind == "trait" || kind == "interface" || kind == "tparam" ? Theme.warning
+        : kind == "const" || kind == "constant" ? Theme.danger
+        : Theme.text-muted;
+
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background: root.tint.transparentize(0.82);
+
+    Text {
+        text: root.letter;
+        color: root.tint;
+        font-family: Theme.font-mono;
+        font-size: 10px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component KeyCap inherits HorizontalLayout {
+    in property <string> keys;
+    in property <string> label;
+    spacing: 4px;
+    Rectangle {
+        y: 5px;
+        width: cap.preferred-width + 8px;
+        height: 14px;
+        border-radius: 3px;
+        background: Theme.fill-muted;
+        cap := Text {
+            text: root.keys;
+            color: Theme.text-muted;
+            font-size: 9px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    Text {
+        text: root.label;
+        color: Theme.text-faint;
+        font-size: 10px;
+        vertical-alignment: center;
     }
 }
 
@@ -159,58 +327,148 @@ export component CompletionPopup inherits Rectangle {
     in property <length> completion-y: 0px;
     in property <[CompletionEntry]> completion-entries;
     in property <int> completion-selected: 0;
-    // Signature + documentation of the selected entry, pre-joined by the
-    // shell.  It renders in the side pane, never sizing the popup.
+    // The selected entry's signature and its Markdown-cleaned docs, split by
+    // the shell.  They render in the side pane, never sizing the list.
     in property <string> completion-info;
+    in property <string> completion-docs;
+    in property <int> completion-total: 0;
+
+    property <length> row-h: 24px;
+    property <length> list-w: 340px;
+    property <bool> has-docs: root.completion-info != "" || root.completion-docs != "";
 
     x: root.completion-x;
-    y: root.completion-y;
-    width: 560px;
+    y: root.completion-y + 2px;
+    width: root.list-w + (root.has-docs ? 320px : 0px);
     // The list decides the height — the docs pane must never push it.
-    height: (root.completion-entries.length * 18px + 8px).min(320px);
-    clip: true;
-    background: Theme.chrome;
-    border-radius: 6px;
-    border-width: 1px;
-    border-color: Theme.fill;
+    height: root.completion-entries.length * root.row-h + 8px + 24px;
 
-    HorizontalLayout {
-        // ── Item list ────────────────────────────────────────────────────
+    // ── Item list card ───────────────────────────────────────────────────
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.list-w;
+        height: parent.height;
+        background: Theme.surface-panel;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #00000055;
+        drop-shadow-offset-y: 4px;
+        clip: true;
+
         VerticalLayout {
-            width: 250px;
-            padding: 4px;
+            padding-top: 4px;
+            padding-bottom: 4px;
+            spacing: 0px;
+
             for entry[i] in root.completion-entries : Rectangle {
-                height: 18px;
-                background: i == root.completion-selected ? Theme.fill : transparent;
-                HorizontalLayout {
+                height: root.row-h;
+                property <bool> sel: i == root.completion-selected;
+
+                Rectangle {
                     x: 4px;
-                    spacing: 6px;
+                    width: parent.width - 8px;
+                    border-radius: Theme.radius;
+                    background: i == root.completion-selected ? Theme.selection : transparent;
+                }
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 12px;
+                    spacing: 8px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        KindBadge { kind: entry.kind; }
+                    }
                     Text {
                         text: entry.label;
                         color: i == root.completion-selected ? Theme.text-primary : Theme.text-secondary;
-                        font-size: 11px;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-small + 0.5px;
+                        font-weight: i == root.completion-selected ? 600 : 400;
                         vertical-alignment: center;
-                        horizontal-stretch: 1;
+                        overflow: elide;
+                        max-width: self.preferred-width;
                     }
                     Text {
-                        text: entry.kind;
-                        color: Theme.text-secondary;
-                        opacity: 0.6;
+                        horizontal-stretch: 1;
+                        text: entry.detail;
+                        color: Theme.text-faint;
                         font-size: 10px;
                         vertical-alignment: center;
-                        horizontal-stretch: 0;
+                        horizontal-alignment: right;
+                        overflow: elide;
                     }
                 }
             }
         }
-        // ── Divider + docs side pane ─────────────────────────────────────
-        Rectangle { width: 1px; background: Theme.fill; }
-        if root.completion-info != "" : VerticalLayout {
-            padding: 8px;
-            Text {
-                text: root.completion-info;
+
+        // Footer: position and the keys that drive the popup.
+        Rectangle {
+            y: parent.height - 24px;
+            height: 24px;
+            background: Theme.chrome;
+            Rectangle { y: 0; height: 1px; background: Theme.border; }
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 12px;
+                KeyCap { keys: "enter"; label: "insert"; }
+                KeyCap { keys: "↑↓"; label: "navigate"; }
+                KeyCap { keys: "esc"; label: "close"; }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                    text: root.completion-total + " items";
+                    color: Theme.text-faint;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    // ── Docs pane: signature band + documentation ────────────────────────
+    if root.has-docs : Rectangle {
+        x: root.list-w + 6px;
+        y: 0;
+        width: 314px;
+        height: min(parent.height, docs-col.preferred-height);
+        background: Theme.surface-panel;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #00000055;
+        drop-shadow-offset-y: 4px;
+        clip: true;
+
+        docs-col := VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            alignment: start;
+
+            if root.completion-info != "" : Rectangle {
+                height: sig.preferred-height + 12px;
+                border-radius: 6px;
+                background: Theme.surface;
+                sig := Text {
+                    x: 8px;
+                    y: 6px;
+                    width: parent.width - 16px;
+                    text: root.completion-info;
+                    color: Theme.text-primary;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+            }
+            if root.completion-docs != "" : Text {
+                text: root.completion-docs;
                 color: Theme.text-secondary;
-                font-size: 10px;
+                font-size: Theme.font-small;
                 wrap: word-wrap;
                 vertical-alignment: top;
             }
@@ -226,23 +484,27 @@ export component QuickfixMenu inherits Rectangle {
 
     x: root.quickfix-x;
     y: root.quickfix-y;
-    width: 260px;
-    height: (root.quickfix-items.length * 18px + 10px).min(240px);
-    background: Theme.chrome;
-    border-radius: 6px;
+    width: 300px;
+    height: (root.quickfix-items.length * 24px + 8px).min(264px);
+    background: Theme.surface-panel;
+    border-radius: 8px;
     border-width: 1px;
-    border-color: Theme.accent;
+    border-color: Theme.border;
+    drop-shadow-blur: 18px;
+    drop-shadow-color: #00000055;
+    drop-shadow-offset-y: 4px;
 
     VerticalLayout {
-        padding: 5px;
+        padding: 4px;
         for item[i] in root.quickfix-items : Rectangle {
-            height: 18px;
-            background: i == root.quickfix-selected ? Theme.fill : transparent;
+            height: 24px;
+            border-radius: Theme.radius;
+            background: i == root.quickfix-selected ? Theme.selection : transparent;
             Text {
                 x: 8px;
                 text: item;
                 color: i == root.quickfix-selected ? Theme.text-primary : Theme.text-secondary;
-                font-size: 11px;
+                font-size: Theme.font-small;
                 vertical-alignment: center;
             }
         }

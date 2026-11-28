@@ -54,6 +54,19 @@ fn parse_hover_markdown_strips_fences() {
     assert!(out.iter().all(|l| !l.text.contains("```")));
 }
 #[test]
+fn parse_hover_markdown_keeps_identifiers_and_joins_paragraphs() {
+    use crate::kernel::state::overlay::parse_hover_markdown;
+    let out = parse_hover_markdown(
+        "```rust\nfn render_frame(ed: &Editor)\n```\n---\nRenders **one** frame\ninto the `surface_grid`.\n\n- first item\n- [link](http://x) item",
+    );
+    let kinds: Vec<&str> = out.iter().map(|l| l.kind.as_str()).collect();
+    assert_eq!(kinds, ["code", "gap", "rule", "gap", "text", "gap", "bullet", "bullet"]);
+    assert_eq!(out[0].text, "fn render_frame(ed: &Editor)", "code keeps underscores verbatim");
+    assert_eq!(out[4].text, "Renders one frame into the surface_grid.");
+    assert_eq!(out[7].text, "link item");
+}
+
+#[test]
 fn test_hover_text_plain_and_null() {
     let result = json!({"contents": "plain string"});
     assert_eq!(lsp::extract_hover_text(Some(&result)), "plain string");

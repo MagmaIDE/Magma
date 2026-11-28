@@ -91,15 +91,25 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
                 .set(entries, |m| app.set_completion_entries(m));
             app.set_completion_selected((ed.completion.idx - start) as i32);
             let selected = ed.completion.items.get(ed.completion.idx);
-            let mut info = selected.map(|i| i.detail.clone()).unwrap_or_default();
-            let docs = selected.map(|i| i.docs.clone()).unwrap_or_default();
-            if !docs.is_empty() {
-                if !info.is_empty() {
-                    info.push('\n');
-                }
-                info.push_str(&docs);
-            }
-            app.set_completion_info(info.as_str().into());
+            let signature = selected.map(|i| i.detail.clone()).unwrap_or_default();
+            // Docs arrive as Markdown; the pane shows clean paragraphs.
+            let docs = selected
+                .map(|i| {
+                    kernel::state::hover_markdown::parse_hover_markdown(&i.docs)
+                        .into_iter()
+                        .filter(|l| l.kind != "rule")
+                        .map(|l| match l.kind.as_str() {
+                            "gap" => String::new(),
+                            "bullet" => format!("•  {}", l.text),
+                            _ => l.text,
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                })
+                .unwrap_or_default();
+            app.set_completion_info(signature.as_str().into());
+            app.set_completion_docs(docs.as_str().into());
+            app.set_completion_total(ed.completion.items.len() as i32);
         }
     }
 

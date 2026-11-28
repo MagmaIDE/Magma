@@ -2,7 +2,10 @@
 //! and viewport-aware placement — the card flips over the opposite edge
 //! instead of clipping against the window.
 
-use super::geometry::{count_word_occurrences, hover_card_geometry, hover_card_position, view_size};
+use super::geometry::{
+    count_word_occurrences, hover_card_geometry, hover_card_position, hover_line_layout, view_size,
+    wrap_code,
+};
 use crate::{AppState, AppWindow};
 
 /// The card appears after this much pointer rest on one word.
@@ -49,7 +52,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
         // pointer rests on whitespace away from the card.
         let mut skip_update = false;
         if let Some(card) = ed.hover.clone() {
-            let (cw, ch) = hover_card_geometry(card.lines.len());
+            let (cw, ch) = hover_card_geometry(&wrap_code(&card.lines));
             let (cx, cy) = hover_card_position(card.px, card.py, cw, ch, view_w, view_h);
             let over_card = state.last_px >= cx
                 && state.last_px <= cx + cw
@@ -144,16 +147,18 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
             .unwrap_or(false);
         app.set_hover_visible(show);
         if let Some(card) = &ed.hover {
-            let (cw, ch) = hover_card_geometry(card.lines.len());
+            let wrapped = wrap_code(&card.lines);
+            let (cw, ch) = hover_card_geometry(&wrapped);
             let (x, y) = hover_card_position(card.px, card.py, cw, ch, view_w, view_h);
             app.set_hover_x(x);
             app.set_hover_y(y);
             app.set_hover_height(ch);
             let theme_fg = ed.theme_color("fg");
-            let lines: Vec<crate::HoverLine> = card
-                .lines
+            let layout = hover_line_layout(&wrapped);
+            let lines: Vec<crate::HoverLine> = wrapped
                 .iter()
-                .map(|l| {
+                .zip(layout)
+                .map(|(l, (height, first, last))| {
                     let spans = if l.kind == "code" {
                         let ranges = kernel::semantic::fallback_syntax::highlight_snippet(
                             ed,
@@ -179,6 +184,9 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
                         text: l.text.as_str().into(),
                         kind: l.kind.as_str().into(),
                         spans: slint::ModelRc::from(std::rc::Rc::new(slint::VecModel::from(spans))),
+                        height,
+                        first,
+                        last,
                     }
                 })
                 .collect();
@@ -322,3 +330,4 @@ fn build_card(
         lines,
     }
 }
+
