@@ -79,6 +79,17 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     }
     {
         let state = Rc::clone(&state);
+        app.on_preview_copy_code(move |code| {
+            let mut s = state.borrow_mut();
+            s.editor.clipboard.set_text(code.as_str());
+            s.editor.show_message(
+                kernel::state::MessageKind::Info,
+                "Copied code block to clipboard",
+            );
+        });
+    }
+    {
+        let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_test_discover(move || {
             let mut s = state.borrow_mut();

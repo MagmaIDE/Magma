@@ -23,7 +23,7 @@ import { ProgressStrip, ProgressTask } from "components/progress-strip.slint";
 import { StatusBar, StatusSegment } from "components/status-bar.slint";
 import { NotificationStack, NotificationCard } from "components/notification-stack.slint";
 import { EditorView } from "components/editor-view.slint";
-import { PreviewPane, PreviewModeBar, MarkdownBlockRow } from "components/preview-pane.slint";
+import { PreviewPane, PreviewModeBar, MarkdownBlockRow, MarkdownLinkRow } from "components/preview-pane.slint";
 import { DiffBar } from "components/diff-bar.slint";
 import { FindBar } from "components/find-bar.slint";
 import { BottomBar, BottomDock, FindRow, GitHistoryRow, OutputLine, ProblemRow, TestRow } from "components/bottom-dock.slint";
@@ -457,6 +457,7 @@ export component AppWindow inherits Window {
     callback preview-set-mode(string);
     callback preview-set-viewport(string);
     callback preview-open-external(string);
+    callback preview-copy-code(string);
     callback terminal-new();
     callback terminal-focus(int);
     callback terminal-close(int);
@@ -909,6 +910,7 @@ export component AppWindow inherits Window {
                             close => { root.preview-close(); }
                             set-viewport(p) => { root.preview-set-viewport(p); }
                             open-external(u) => { root.preview-open-external(u); }
+                            copy-code(c) => { root.preview-copy-code(c); }
                         }
                         }
 

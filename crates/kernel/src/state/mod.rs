@@ -22,6 +22,7 @@ pub mod offers;
 pub mod status_segment;
 pub mod picker;
 pub mod preview;
+pub mod preview_md;
 pub mod hover_markdown;
 pub mod overlay;
 pub mod search;

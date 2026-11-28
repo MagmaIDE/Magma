@@ -95,4 +95,18 @@ fn parses_csv_with_quotes_and_renders_markdown_with_mermaid() {
     assert_eq!(tbl_blocks[0].cells, vec!["Name", "Role"]);
     assert_eq!(tbl_blocks[1].kind, "table-row");
     assert_eq!(tbl_blocks[1].cells, vec!["Ada", "Eng"]);
+
+    let rich = parse_markdown_blocks(
+        "> [!TIP]\n> Check https://example.com/docs\n\n- [x] Done\n- [ ] Todo\n\n1. First step\n",
+    );
+    assert_eq!(rich[0].kind, "callout");
+    assert_eq!(rich[0].lang, "tip");
+    assert_eq!(rich[0].links.len(), 1);
+    assert_eq!(rich[0].links[0].url, "https://example.com/docs");
+    assert_eq!(rich[1].kind, "task");
+    assert_eq!(rich[1].level, 1);
+    assert_eq!(rich[2].kind, "task");
+    assert_eq!(rich[2].level, 0);
+    assert_eq!(rich[3].kind, "ordered");
+    assert_eq!(rich[3].lang, "1.");
 }

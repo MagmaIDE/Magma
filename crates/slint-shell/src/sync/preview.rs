@@ -12,7 +12,7 @@ use kernel::state::preview::{
 };
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::{AppState, AppWindow, MarkdownBlockRow, TestRow};
+use crate::{AppState, AppWindow, MarkdownBlockRow, MarkdownLinkRow, TestRow};
 
 thread_local! {
     /// Signature of the last projected preview content so `refresh()` does not
@@ -180,12 +180,21 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
                 .into_iter()
                 .map(|b| {
                     let cells: Vec<SharedString> = b.cells.into_iter().map(Into::into).collect();
+                    let links: Vec<MarkdownLinkRow> = b
+                        .links
+                        .into_iter()
+                        .map(|l| MarkdownLinkRow {
+                            label: l.label.into(),
+                            url: l.url.into(),
+                        })
+                        .collect();
                     MarkdownBlockRow {
                         kind: b.kind.into(),
                         level: b.level as i32,
                         lang: b.lang.into(),
                         text: b.text.into(),
                         cells: ModelRc::new(VecModel::from(cells)),
+                        links: ModelRc::new(VecModel::from(links)),
                     }
                 })
                 .collect();
