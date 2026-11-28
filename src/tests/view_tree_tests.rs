@@ -113,6 +113,17 @@ fn editor_view_kind_is_editor() {
     assert_eq!(v.kind(), ViewKind::Editor);
 }
 
+#[test]
+fn collect_tabs_deduplicates_split_panes_showing_same_buffer() {
+    let mut ed = helpers::make_editor();
+    let focused = ed.view_tree.focused_window().unwrap();
+    let second = ed.view_tree.split_horizontal(focused).unwrap();
+    ed.view_tree.focus(second);
+    let tabs = crate::kernel::render::tabs::collect_tabs(&ed);
+    assert_eq!(tabs.len(), 1, "splitting a buffer must not duplicate its tab");
+    assert_eq!(tabs[0].window_id, second, "active split owns the tab handle");
+}
+
 // ── render_frame with ViewTree ─────────────────────────────────────────────
 
 #[test]

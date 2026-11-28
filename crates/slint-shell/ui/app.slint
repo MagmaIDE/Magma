@@ -91,11 +91,19 @@ export component AppWindow inherits Window {
     in property <[SplitPaneOverlay]> split-panes;
     in property <length> focused-pane-x: 0px;
     in property <length> focused-pane-width: 0px;
+    in property <bool> split-drop-visible: false;
+    in property <length> split-drop-x: 0px;
+    in property <length> split-drop-y: 0px;
+    in property <length> split-drop-width: 0px;
+    in property <length> split-drop-height: 0px;
+    in property <string> split-drop-label: "";
     in property <[string]> breadcrumbs;
     in property <bool> breadcrumb-enabled: true;
 
     out property <length> editor-view-width: editor-pane.view-width;
     out property <length> editor-view-height: editor-pane.view-height;
+    out property <length> editor-abs-x: editor-pane.absolute-position.x;
+    out property <length> editor-abs-y: editor-pane.absolute-position.y;
 
     // ── Left dock ────────────────────────────────────────────────────────
     in property <int> active-rail: 0;
@@ -420,6 +428,8 @@ export component AppWindow inherits Window {
     callback ime-committed(string);
     callback tab-clicked(int);
     callback tab-closed(int);
+    callback tab-drag-moved(int, length, length);
+    callback tab-drag-ended(int, length, length);
     callback tree-clicked(string);
     callback tree-toolbar(string);
     callback tree-filter-edited();
@@ -931,6 +941,8 @@ export component AppWindow inherits Window {
                         selected(i) => { root.tab-clicked(i); }
                         closed(i) => { root.tab-closed(i); }
                         context-menu(i, x, y) => { root.tab-context(i, x, y); }
+                        tab-drag-moved(i, x, y) => { root.tab-drag-moved(i, x, y); }
+                        tab-drag-ended(i, x, y) => { root.tab-drag-ended(i, x, y); }
                         split-requested => { root.command("window-vsplit"); }
                         split-down-requested => { root.command("window-split"); }
                     }
@@ -1023,6 +1035,12 @@ export component AppWindow inherits Window {
                         split-panes: root.split-panes;
                         focused-pane-x: root.focused-pane-x;
                         focused-pane-width: root.focused-pane-width;
+                        split-drop-visible: root.split-drop-visible;
+                        split-drop-x: root.split-drop-x;
+                        split-drop-y: root.split-drop-y;
+                        split-drop-width: root.split-drop-width;
+                        split-drop-height: root.split-drop-height;
+                        split-drop-label: root.split-drop-label;
                         scrollbar-dragged(f) => { root.scrollbar-dragged(f); }
                         pane-scrollbar-dragged(id, f) => { root.pane-scrollbar-dragged(id, f); }
                         key(text, ctrl, shift, alt, meta) => {

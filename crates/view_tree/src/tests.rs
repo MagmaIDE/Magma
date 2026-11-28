@@ -121,3 +121,36 @@ fn restore_reattaches_panes_and_focus() {
     assert_eq!(t.len(), 2);
     assert_eq!(t.focused_window(), Some(b));
 }
+
+#[test]
+fn nested_mixed_splits_preserve_sibling_orientation() {
+    let mut t = ViewTree::new();
+    t.resize(100, 41); // usable height = 40
+    let a = t.focused_window().unwrap();
+    let b = t.split_horizontal(a).unwrap();
+    let c = t.split_vertical(b).unwrap();
+
+    let pa = t.pane(a).unwrap();
+    let pb = t.pane(b).unwrap();
+    let pc = t.pane(c).unwrap();
+
+    // Pane A remains full-height on the left; B and C stack on the right.
+    assert_eq!((pa.x, pa.y, pa.width, pa.height), (0, 0, 50, 40));
+    assert_eq!((pb.x, pb.y, pb.width, pb.height), (50, 0, 50, 20));
+    assert_eq!((pc.x, pc.y, pc.width, pc.height), (50, 20, 50, 20));
+
+    // Closing C collapses the right split back to full-height B.
+    t.close(c);
+    let pb = t.pane(b).unwrap();
+    assert_eq!((pb.x, pb.y, pb.width, pb.height), (50, 0, 50, 40));
+}
+
+#[test]
+fn split_before_places_new_pane_left_or_top() {
+    let mut t = ViewTree::new();
+    t.resize(100, 41);
+    let a = t.focused_window().unwrap();
+    let left = t.split_pane(a, SplitDirection::Horizontal, true).unwrap();
+    assert_eq!(t.pane(left).unwrap().x, 0);
+    assert_eq!(t.pane(a).unwrap().x, 50);
+}

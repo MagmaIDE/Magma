@@ -71,17 +71,15 @@ pub(super) fn register(editor: &mut Editor) {
 
     cmds.register_fn(
         "window-split",
-        "Split window horizontally (ctrl-w s)",
+        "Split window down / horizontally (ctrl-w s)",
         vec![],
         |editor, _args| {
             if let Some(win) = editor.view_tree.focused_window() {
                 let existing_buf = editor.view_tree.buffer(win);
-                if let Some(new_id) = editor.view_tree.split_horizontal(win)
+                if let Some(new_id) = editor.view_tree.split_vertical(win)
                     && let Some(new_win) = editor.view_tree.window_mut(new_id)
                 {
                     new_win.buffer_id = existing_buf;
-                    // A split showing the same buffer gets its own view
-                    // fork: independent cursor/scroll (docs/core-redesign.md §3).
                     if let Some(buf) = existing_buf {
                         editor.fork_view_for_window(new_id, buf);
                     }
@@ -94,17 +92,15 @@ pub(super) fn register(editor: &mut Editor) {
 
     cmds.register_fn(
         "window-vsplit",
-        "Split window vertically (ctrl-w v)",
+        "Split window right / vertically (ctrl-w v)",
         vec![],
         |editor, _args| {
             if let Some(win) = editor.view_tree.focused_window() {
                 let existing_buf = editor.view_tree.buffer(win);
-                if let Some(new_id) = editor.view_tree.split_vertical(win)
+                if let Some(new_id) = editor.view_tree.split_horizontal(win)
                     && let Some(new_win) = editor.view_tree.window_mut(new_id)
                 {
                     new_win.buffer_id = existing_buf;
-                    // A split showing the same buffer gets its own view
-                    // fork: independent cursor/scroll (docs/core-redesign.md §3).
                     if let Some(buf) = existing_buf {
                         editor.fork_view_for_window(new_id, buf);
                     }

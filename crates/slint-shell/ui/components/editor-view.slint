@@ -37,6 +37,12 @@ export component EditorView inherits Rectangle {
     in property <[SplitPaneOverlay]> split-panes;
     in property <length> focused-pane-x: 0px;
     in property <length> focused-pane-width: 0px;
+    in property <bool> split-drop-visible: false;
+    in property <length> split-drop-x: 0px;
+    in property <length> split-drop-y: 0px;
+    in property <length> split-drop-width: 0px;
+    in property <length> split-drop-height: 0px;
+    in property <string> split-drop-label: "";
     callback scrollbar-dragged(float);
     callback pane-scrollbar-dragged(int, float);
 
@@ -188,6 +194,38 @@ export component EditorView inherits Rectangle {
         font-size: Theme.font-ui;
         horizontal-alignment: center;
         vertical-alignment: center;
+    }
+
+    // ── Drag-and-drop tab split target highlight ─────────────────────────
+    if root.split-drop-visible : Rectangle {
+        x: root.split-drop-x;
+        y: root.split-drop-y;
+        width: root.split-drop-width;
+        height: root.split-drop-height;
+        background: Theme.accent.transparentize(0.82);
+        border-width: 2px;
+        border-color: Theme.accent;
+        border-radius: Theme.radius;
+
+        if root.split-drop-label != "" : Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            height: 24px;
+            width: drop-lbl.preferred-width + 18px;
+            border-radius: Theme.radius-pill;
+            background: Theme.chrome;
+            border-width: 1px;
+            border-color: Theme.accent;
+
+            drop-lbl := Text {
+                text: root.split-drop-label;
+                color: Theme.text-primary;
+                font-size: Theme.font-small;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
     }
 
     // Thin caret, drawn as an overlay: a grid-stamped caret can only color

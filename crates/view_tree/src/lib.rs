@@ -7,10 +7,12 @@
 //! markers.  Rendering, input routing, and buffer ownership stay in the
 //! editor.
 
+mod layout;
 #[cfg(test)]
 mod tests;
 
 use id::WindowId;
+use layout::SplitNode;
 
 /// Direction of a split.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,12 +102,13 @@ impl Pane {
 /// non-feature until the recursive layout pass lands.
 pub struct ViewTree {
     panes: Vec<Pane>,
+    split_root: Option<SplitNode>,
     focused: usize,
     next_id: u64,
     term_width: u16,
     term_height: u16,
-    /// Axis the current split group tiles along; the newest split wins.
-    layout_axis: SplitDirection,
+    /// Axis of the most recent split (kept for inspection/tests).
+    pub(crate) layout_axis: SplitDirection,
 }
 
 impl Default for ViewTree {
@@ -119,6 +122,7 @@ impl ViewTree {
         let pane = Pane::new(WindowId(1));
         ViewTree {
             panes: vec![pane],
+            split_root: Some(SplitNode::Leaf(WindowId(1))),
             focused: 0,
             next_id: 2,
             term_width: 80,
@@ -127,12 +131,7 @@ impl ViewTree {
         }
     }
 
-    /// Recompute pane geometry from weights.
-    ///
-    /// Tab panes stack: every `Tab` pane covers the full editor area and
-    /// only the focused one renders.  Split panes tile along one axis among
-    /// themselves.  Mixed Tab+Split overlaps — a documented non-feature
-    /// until the recursive layout pass lands.
+    /// Recompute pane geometry from the recursive split tree.
     fn redistribute(&mut self) {
         let tw = self.term_width;
         let th = self.term_height.saturating_sub(1);
@@ -149,84 +148,96 @@ impl ViewTree {
             pane.width = tw;
             pane.height = th;
         }
-        let split: Vec<usize> = self
-            .panes
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.layout != LayoutConstraint::Tab)
-            .map(|(i, _)| i)
-            .collect();
-        if split.is_empty() {
-            return;
-        }
-        if split.len() == 1 {
-            let p = &mut self.panes[split[0]];
-            p.x = 0;
-            p.y = 0;
-            p.width = tw;
-            p.height = th;
-            return;
-        }
-        let total: f32 = split.iter().map(|&i| self.panes[i].weight.max(0.01)).sum();
-        let n = split.len();
-        match self.layout_axis {
-            SplitDirection::Vertical => {
-                let mut y: u16 = 0;
-                for (k, &i) in split.iter().enumerate() {
-                    let pane = &mut self.panes[i];
-                    let frac = pane.weight.max(0.01) / total;
-                    let win_h = if k == n - 1 {
-                        th.saturating_sub(y)
-                    } else {
-                        ((frac * th as f32) as u16).max(1)
-                    };
-                    pane.x = 0;
-                    pane.y = y;
-                    pane.width = tw;
-                    pane.height = win_h;
-                    y += win_h;
-                }
-            }
-            SplitDirection::Horizontal => {
-                let mut x: u16 = 0;
-                for (k, &i) in split.iter().enumerate() {
-                    let pane = &mut self.panes[i];
-                    let frac = pane.weight.max(0.01) / total;
-                    let win_w = if k == n - 1 {
-                        tw.saturating_sub(x)
-                    } else {
-                        ((frac * tw as f32) as u16).max(1)
-                    };
-                    pane.x = x;
-                    pane.y = 0;
-                    pane.width = win_w;
-                    pane.height = th;
-                    x += win_w;
-                }
-            }
+        if let Some(root) = &self.split_root {
+            root.layout(0, 0, tw, th, &mut self.panes);
         }
     }
 
-    fn add_pane(&mut self, buf_id: Option<usize>, constraint: LayoutConstraint) -> WindowId {
+    /// Split `target_id` along `direction` (`Horizontal` = left|right,
+    /// `Vertical` = top/bottom). When `before` is true, the new pane sits on
+    /// the left/top; otherwise on the right/bottom.
+    pub fn split_pane(
+        &mut self,
+        target_id: WindowId,
+        direction: SplitDirection,
+        before: bool,
+    ) -> Option<WindowId> {
+        let target = if self.pane(target_id).is_some() {
+            target_id
+        } else {
+            self.focused_window()?
+        };
+        let buf_id = self.buffer(target);
+        if let Some(p) = self.pane_mut(target)
+            && p.layout == LayoutConstraint::Tab
+        {
+            p.layout = LayoutConstraint::Split(direction);
+        }
         let new_id = WindowId(self.next_id);
         self.next_id += 1;
-        let count = (self.panes.len() + 1) as f32;
-        let equal_weight = 1.0 / count;
-        for p in &mut self.panes {
-            p.weight = equal_weight;
-        }
         let mut new_pane = Pane::new(new_id);
         new_pane.buffer_id = buf_id;
-        new_pane.weight = equal_weight;
-        new_pane.layout = constraint;
+        new_pane.weight = 0.5;
+        new_pane.layout = LayoutConstraint::Split(direction);
+        if let Some(p) = self.pane_mut(target) {
+            p.weight = 0.5;
+        }
         self.panes.push(new_pane);
+
+        match &mut self.split_root {
+            Some(root) if root.contains(target) => {
+                root.split_leaf(target, new_id, direction, before);
+            }
+            Some(root) => {
+                // Target was a Tab pane not yet in the split tree: attach it.
+                let old = root.clone();
+                let pair = if before {
+                    SplitNode::Split {
+                        direction,
+                        ratio: 0.5,
+                        first: Box::new(SplitNode::Leaf(new_id)),
+                        second: Box::new(SplitNode::Leaf(target)),
+                    }
+                } else {
+                    SplitNode::Split {
+                        direction,
+                        ratio: 0.5,
+                        first: Box::new(SplitNode::Leaf(target)),
+                        second: Box::new(SplitNode::Leaf(new_id)),
+                    }
+                };
+                *root = SplitNode::Split {
+                    direction,
+                    ratio: 0.5,
+                    first: Box::new(old),
+                    second: Box::new(pair),
+                };
+            }
+            None => {
+                let (first, second) = if before {
+                    (SplitNode::Leaf(new_id), SplitNode::Leaf(target))
+                } else {
+                    (SplitNode::Leaf(target), SplitNode::Leaf(new_id))
+                };
+                self.split_root = Some(SplitNode::Split {
+                    direction,
+                    ratio: 0.5,
+                    first: Box::new(first),
+                    second: Box::new(second),
+                });
+            }
+        }
+        self.layout_axis = direction;
         self.redistribute();
-        new_id
+        Some(new_id)
     }
 
     pub fn resize_weighted(&mut self, id: WindowId, w_weight: f32) {
         if let Some(p) = self.pane_mut(id) {
             p.weight = w_weight.clamp(0.01, 1.0);
+        }
+        if let Some(root) = &mut self.split_root {
+            root.update_ratio_for(id, &self.panes);
         }
         self.redistribute();
     }
@@ -236,8 +247,10 @@ impl ViewTree {
     }
 
     pub fn restore(&mut self, panes: Vec<Pane>, focused_idx: usize) {
+        self.split_root = SplitNode::from_panes(&panes);
         self.panes = panes;
         self.focused = focused_idx.min(self.panes.len().saturating_sub(1));
+        self.redistribute();
     }
 
     pub fn focused_window(&self) -> Option<WindowId> {
@@ -282,6 +295,9 @@ impl ViewTree {
         }
         if let Some(idx) = self.panes.iter().position(|p| p.id == id) {
             self.panes.remove(idx);
+            if let Some(root) = self.split_root.take() {
+                self.split_root = root.remove_leaf(id);
+            }
             if self.focused >= idx && self.focused > 0 {
                 self.focused -= 1;
             }
@@ -302,16 +318,12 @@ impl ViewTree {
         }
     }
 
-    pub fn split_horizontal(&mut self, _id: WindowId) -> Option<WindowId> {
-        self.layout_axis = SplitDirection::Horizontal;
-        let buf_id = self.focused_window().and_then(|id| self.buffer(id));
-        Some(self.add_pane(buf_id, LayoutConstraint::Split(SplitDirection::Horizontal)))
+    pub fn split_horizontal(&mut self, id: WindowId) -> Option<WindowId> {
+        self.split_pane(id, SplitDirection::Horizontal, false)
     }
 
-    pub fn split_vertical(&mut self, _id: WindowId) -> Option<WindowId> {
-        self.layout_axis = SplitDirection::Vertical;
-        let buf_id = self.focused_window().and_then(|id| self.buffer(id));
-        Some(self.add_pane(buf_id, LayoutConstraint::Split(SplitDirection::Vertical)))
+    pub fn split_vertical(&mut self, id: WindowId) -> Option<WindowId> {
+        self.split_pane(id, SplitDirection::Vertical, false)
     }
 
     /// Open a new tab: a `Tab`-layout pane showing `buf_id`, stacked over

@@ -17,8 +17,12 @@ component Tab inherits Rectangle {
     callback selected();
     callback closed();
     callback context-menu(length, length);
+    callback drag-moved(length, length);
+    callback drag-ended(length, length);
 
     property <bool> hot: touch.has-hover || close-touch.has-hover;
+    property <bool> dragging: false;
+    property <bool> suppress-click: false;
     property <bool> has-icon: item.icon-path != "" || item.icon != "";
     property <length> pad: 12px;
 
@@ -59,13 +63,40 @@ component Tab inherits Rectangle {
     touch := TouchArea {
         width: root.width - 24px;
         height: root.height;
-        mouse-cursor: pointer;
-        clicked => { root.selected(); }
+        mouse-cursor: root.dragging ? grabbing : pointer;
+        clicked => {
+            if (root.suppress-click) {
+                root.suppress-click = false;
+            } else {
+                root.selected();
+            }
+        }
+
+        moved => {
+            if (self.pressed) {
+                if (!root.dragging && (abs(self.mouse-x - self.pressed-x) > 8px || abs(self.mouse-y - self.pressed-y) > 8px)) {
+                    root.dragging = true;
+                    root.suppress-click = true;
+                }
+                if (root.dragging) {
+                    root.drag-moved(self.absolute-position.x + self.mouse-x,
+                                    self.absolute-position.y + self.mouse-y);
+                }
+            }
+        }
 
         pointer-event(event) => {
-            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
-                root.context-menu(self.absolute-position.x + self.mouse-x,
-                                  self.absolute-position.y + self.mouse-y);
+            if (event.kind == PointerEventKind.down) {
+                root.suppress-click = false;
+                if (event.button == PointerEventButton.right) {
+                    root.context-menu(self.absolute-position.x + self.mouse-x,
+                                      self.absolute-position.y + self.mouse-y);
+                }
+            }
+            if (event.kind == PointerEventKind.up && root.dragging) {
+                root.dragging = false;
+                root.drag-ended(self.absolute-position.x + self.mouse-x,
+                                self.absolute-position.y + self.mouse-y);
             }
         }
     }
@@ -147,6 +178,8 @@ export component TabStrip inherits Rectangle {
     callback selected(int);
     callback closed(int);
     callback context-menu(int, length, length);
+    callback tab-drag-moved(int, length, length);
+    callback tab-drag-ended(int, length, length);
     callback split-requested();
     callback split-down-requested();
 
@@ -179,6 +212,8 @@ export component TabStrip inherits Rectangle {
                 selected => { root.selected(i); }
                 closed => { root.closed(i); }
                 context-menu(x, y) => { root.context-menu(i, x, y); }
+                drag-moved(x, y) => { root.tab-drag-moved(i, x, y); }
+                drag-ended(x, y) => { root.tab-drag-ended(i, x, y); }
             }
         }
     }
@@ -199,7 +234,7 @@ export component TabStrip inherits Rectangle {
             MIcon {
                 width: 100%;
                 height: 100%;
-                name: "ui/split";
+                name: "ui/split-right";
                 size: 14px;
                 tint: split-touch.has-hover ? Theme.text-primary : Theme.text-faint;
             }
@@ -221,7 +256,7 @@ export component TabStrip inherits Rectangle {
             MIcon {
                 width: 100%;
                 height: 100%;
-                name: "ui/layout";
+                name: "ui/split-down";
                 size: 14px;
                 tint: split-down-touch.has-hover ? Theme.text-primary : Theme.text-faint;
             }

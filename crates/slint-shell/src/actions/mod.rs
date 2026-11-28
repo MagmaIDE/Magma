@@ -24,6 +24,7 @@ pub(crate) mod picker;
 mod preview;
 pub(crate) mod run_config;
 pub(crate) mod settings;
+mod split_dnd;
 mod tree;
 
 use std::cell::RefCell;
@@ -39,6 +40,7 @@ use crate::{AppState, sync::refresh};
 
 pub(crate) fn install(app: &crate::AppWindow, state: Rc<RefCell<AppState>>) {
     editor::install(&app, Rc::clone(&state));
+    split_dnd::install(&app, Rc::clone(&state));
     tree::install(&app, Rc::clone(&state));
     dock::install(&app, Rc::clone(&state));
     db::install(&app, Rc::clone(&state));

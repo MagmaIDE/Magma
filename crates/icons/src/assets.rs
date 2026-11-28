@@ -61,6 +61,8 @@ pub static ASSETS: &[(&str, &str)] = &[
     ("ui/settings", include_str!("../../../assets/icons/ui/settings.svg")),
     ("ui/source-control", include_str!("../../../assets/icons/ui/source-control.svg")),
     ("ui/split", include_str!("../../../assets/icons/ui/split.svg")),
+    ("ui/split-down", include_str!("../../../assets/icons/ui/split-down.svg")),
+    ("ui/split-right", include_str!("../../../assets/icons/ui/split-right.svg")),
     ("ui/step-into", include_str!("../../../assets/icons/ui/step-into.svg")),
     ("ui/step-out", include_str!("../../../assets/icons/ui/step-out.svg")),
     ("ui/step-over", include_str!("../../../assets/icons/ui/step-over.svg")),

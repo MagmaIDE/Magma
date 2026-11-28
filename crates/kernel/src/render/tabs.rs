@@ -20,51 +20,62 @@ pub struct TabModel {
 
 pub fn collect_tabs(editor: &Editor) -> Vec<TabModel> {
     let diff = editor.vc.diff_view.as_ref();
-    editor
-        .view_tree
-        .panes()
-        .iter()
-        .filter_map(|pane| {
-            let buf_id = pane.buffer_id?;
-            if let Some(view) = diff
-                && pane.id == view.right
-            {
-                return None;
-            }
-            if let Some(view) = diff
-                && pane.id == view.left
-            {
-                let short = view.path.rsplit('/').next().unwrap_or(&view.path);
-                return Some(TabModel {
-                    label: format!("{short}:HEAD->TREE"),
-                    window_id: pane.id,
-                    modified: false,
-                    closable: true,
-                    icon: Some(IconKind::tinted("ui/diff", "diff-add")),
-                });
-            }
-            let (label, modified) = editor
-                .buffers
-                .get(buf_id)
-                .map(|arc| {
-                    let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
-                    (buf.name.clone(), buf.modified())
-                })
-                .unwrap_or_else(|| ("?".to_string(), false));
-            let short = display_label(&label);
-            let icon = (!label.starts_with('*'))
-                .then(|| editor.icons.lookup(&short))
-                .flatten()
-                .cloned();
-            Some(TabModel {
-                label: short,
+    let focused = editor.view_tree.focused_window();
+    let mut out: Vec<TabModel> = Vec::new();
+    let mut buf_to_tab_idx: std::collections::HashMap<usize, usize> =
+        std::collections::HashMap::new();
+
+    for pane in editor.view_tree.panes() {
+        let Some(buf_id) = pane.buffer_id else {
+            continue;
+        };
+        if let Some(view) = diff
+            && pane.id == view.right
+        {
+            continue;
+        }
+        if let Some(view) = diff
+            && pane.id == view.left
+        {
+            let short = view.path.rsplit('/').next().unwrap_or(&view.path);
+            out.push(TabModel {
+                label: format!("{short}:HEAD->TREE"),
                 window_id: pane.id,
-                modified,
+                modified: false,
                 closable: true,
-                icon,
+                icon: Some(IconKind::tinted("ui/diff", "diff-add")),
+            });
+            continue;
+        }
+        if let Some(&existing_idx) = buf_to_tab_idx.get(&buf_id) {
+            if focused == Some(pane.id) {
+                out[existing_idx].window_id = pane.id;
+            }
+            continue;
+        }
+        let (label, modified) = editor
+            .buffers
+            .get(buf_id)
+            .map(|arc| {
+                let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+                (buf.name.clone(), buf.modified())
             })
-        })
-        .collect()
+            .unwrap_or_else(|| ("?".to_string(), false));
+        let short = display_label(&label);
+        let icon = (!label.starts_with('*'))
+            .then(|| editor.icons.lookup(&short))
+            .flatten()
+            .cloned();
+        buf_to_tab_idx.insert(buf_id, out.len());
+        out.push(TabModel {
+            label: short,
+            window_id: pane.id,
+            modified,
+            closable: true,
+            icon,
+        });
+    }
+    out
 }
 
 /// The user-facing name of a buffer: internal names (`*make*(# make)`,
