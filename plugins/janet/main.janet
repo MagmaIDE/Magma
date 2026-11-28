@@ -25,14 +25,15 @@
   (fn [&]
     (when-let [buf (buffer/current)]
       (if-let [path (buffer/path buf)]
-        (task/run (string "janet " path) "janet" @[path])
+        (if-let [bin (toolchain/find-extended "janet")]
+          (task/run (string "janet " path) bin @[path])
+          (task/run (string "magma --janet " path) (editor/exe-path) @["--janet" path]))
         (editor/echo "Save buffer to a file before running" "error")))))
 
 (command/define "janet-doctor"
   (fn [&]
-    (def tools ["janet" "jpm" "janet-lsp" "janet-format"])
-    (def parts @[])
-    (each t tools
+    (def parts @[(string "jlsp:" (if (editor/exe-path) "ok" "missing"))])
+    (each t ["janet" "jpm" "janet-format"]
       (array/push parts (string t ":" (if (toolchain/find-extended t) "ok" "missing"))))
     (editor/echo (string "Janet doctor — " (string/join parts "  ")))))
 
