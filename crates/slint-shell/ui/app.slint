@@ -25,7 +25,7 @@ import { DebugFrameRow, DebugVarRow, DebugWatchRow, DebugBpRow, ConsoleRow } fro
 import { ProgressTask } from "components/progress-strip.slint";
 import { StatusBar, StatusSegment } from "components/status-bar.slint";
 import { NotificationStack, NotificationCard } from "components/notification-stack.slint";
-import { EditorView } from "components/editor-view.slint";
+import { EditorView, SplitPaneOverlay } from "components/editor-view.slint";
 import { EditorEmptyState } from "components/editor-empty-state.slint";
 import { PreviewPane, PreviewModeBar, MarkdownBlockRow, MarkdownLinkRow } from "components/preview-pane.slint";
 import { DiffBar } from "components/diff-bar.slint";
@@ -87,6 +87,9 @@ export component AppWindow inherits Window {
     in property <bool> caret-visible: false;
     in property <color> caret-color;
     in property <length> cursor-y: 0px;
+    in property <[SplitPaneOverlay]> split-panes;
+    in property <length> focused-pane-x: 0px;
+    in property <length> focused-pane-width: 0px;
     in property <[string]> breadcrumbs;
     in property <bool> breadcrumb-enabled: true;
 
@@ -1011,6 +1014,9 @@ export component AppWindow inherits Window {
                         scrollbar-visible: root.scrollbar-visible;
                         scrollbar-size: root.scrollbar-size;
                         scrollbar-pos: root.scrollbar-pos;
+                        split-panes: root.split-panes;
+                        focused-pane-x: root.focused-pane-x;
+                        focused-pane-width: root.focused-pane-width;
                         scrollbar-dragged(f) => { root.scrollbar-dragged(f); }
                         key(text, ctrl, shift, alt, meta) => {
                             root.key(text, ctrl, shift, alt, meta);

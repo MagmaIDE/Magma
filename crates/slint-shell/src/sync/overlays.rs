@@ -201,6 +201,46 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
         app.set_caret_visible(has_buffer && focused && in_view && state.caret_blink_on);
         let (cr, cg, cb) = ed.theme_color("cursor");
         app.set_caret_color(slint::Color::from_rgb_u8(cr, cg, cb));
+
+        // ── Split pane dividers & focus chrome ───────────────────────────
+        let panes = kernel::render::frame::frame_panes(ed);
+        let focused_win = ed.view_tree.focused_window();
+        if panes.len() > 1 {
+            let overlays: Vec<crate::SplitPaneOverlay> = panes
+                .iter()
+                .map(|(p, area)| {
+                    let title = p
+                        .buffer_id
+                        .and_then(|bid| ed.buffers.get(bid))
+                        .map(|a| a.lock().unwrap_or_else(|e| e.into_inner()).name.clone())
+                        .unwrap_or_default();
+                    crate::SplitPaneOverlay {
+                        x: area.x as f32 * row_w,
+                        y: area.y as f32 * row_h,
+                        width: area.width as f32 * row_w,
+                        height: area.height as f32 * row_h,
+                        focused: focused_win == Some(p.id),
+                        title: title.into(),
+                        has_left_divider: area.x > 0,
+                        has_top_divider: area.y > 0,
+                    }
+                })
+                .collect();
+            app.set_split_panes(slint::ModelRc::new(slint::VecModel::from(overlays)));
+            if let Some((_, area)) = panes.iter().find(|(p, _)| focused_win == Some(p.id)) {
+                app.set_focused_pane_x(area.x as f32 * row_w);
+                app.set_focused_pane_width(area.width as f32 * row_w);
+            } else {
+                app.set_focused_pane_x(0.0);
+                app.set_focused_pane_width(0.0);
+            }
+        } else {
+            app.set_split_panes(slint::ModelRc::new(slint::VecModel::from(
+                Vec::<crate::SplitPaneOverlay>::new(),
+            )));
+            app.set_focused_pane_x(0.0);
+            app.set_focused_pane_width(0.0);
+        }
     }
     super::scrollbar::sync(app, state);
 }

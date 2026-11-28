@@ -1,5 +1,16 @@
 import { Theme } from "../theme.slint";
 
+export struct SplitPaneOverlay {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    focused: bool,
+    title: string,
+    has-left-divider: bool,
+    has-top-divider: bool,
+}
+
 export component EditorView inherits Rectangle {
     in property <image> pane;
     in property <length> pane-width: 0px;
@@ -19,6 +30,9 @@ export component EditorView inherits Rectangle {
     in property <bool> scrollbar-visible: false;
     in property <float> scrollbar-size: 1;
     in property <float> scrollbar-pos: 0;
+    in property <[SplitPaneOverlay]> split-panes;
+    in property <length> focused-pane-x: 0px;
+    in property <length> focused-pane-width: 0px;
     callback scrollbar-dragged(float);
 
     out property <length> view-width: self.width;
@@ -89,11 +103,78 @@ export component EditorView inherits Rectangle {
     // so the band is a faint overlay; it ignores the blink so it never
     // flickers with the caret.
     if root.pane-message == "" && root.enabled : Rectangle {
-        x: 0;
+        x: root.focused-pane-width > 0px ? root.focused-pane-x : 0px;
         y: root.cursor-y;
-        width: root.width - (root.scrollbar-visible ? 12px : 0px) - (root.minimap-visible ? 90px : 0px);
+        width: root.focused-pane-width > 0px
+            ? root.focused-pane-width
+            : root.width - (root.scrollbar-visible ? 12px : 0px) - (root.minimap-visible ? 90px : 0px);
         height: root.cursor-height;
         background: Theme.text-primary.transparentize(0.955);
+    }
+
+    // ── Split pane chrome: crisp dividers, active accent, inactive veil ──
+    for sp in root.split-panes : Rectangle {
+        x: sp.x;
+        y: sp.y;
+        width: sp.width;
+        height: sp.height;
+        clip: true;
+
+        // Subtle veil dims inactive split panes so the focused pane stands out.
+        if !sp.focused : Rectangle {
+            width: 100%;
+            height: 100%;
+            background: Theme.chrome.transparentize(0.68);
+        }
+
+        // Crisp 2px vertical/horizontal dividers between split panes.
+        if sp.has-left-divider : Rectangle {
+            x: 0;
+            y: 0;
+            width: 2px;
+            height: 100%;
+            background: Theme.border;
+        }
+        if sp.has-top-divider : Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 2px;
+            background: Theme.border;
+        }
+
+        // Focused pane top accent strip.
+        if sp.focused : Rectangle {
+            x: sp.has-left-divider ? 2px : 0px;
+            y: sp.has-top-divider ? 2px : 0px;
+            width: parent.width - (sp.has-left-divider ? 2px : 0px);
+            height: 2px;
+            background: Theme.accent;
+        }
+
+        // Compact filename pill in the top-right corner of each split pane.
+        if sp.title != "" : Rectangle {
+            x: parent.width - self.width - 10px;
+            y: (sp.has-top-divider ? 2px : 0px) + 6px;
+            height: 18px;
+            width: min(parent.width - 20px, sp-lbl.preferred-width + 12px);
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: sp.focused ? Theme.accent.transparentize(0.55) : Theme.border;
+            background: sp.focused ? Theme.accent.transparentize(0.84) : Theme.chrome.transparentize(0.12);
+
+            sp-lbl := Text {
+                x: 6px;
+                width: parent.width - 12px;
+                height: parent.height;
+                text: sp.title;
+                color: sp.focused ? Theme.text-primary : Theme.text-muted;
+                font-size: 10px;
+                font-weight: sp.focused ? 600 : 400;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
     }
 
     if root.pane-message != "" : Text {
