@@ -210,7 +210,11 @@ export component OutputView inherits Rectangle {
             width: parent.width - steps-w;
             height: parent.height;
 
-            changed content-height => {
+            // React to model length rather than `content-height`: scrolling a
+            // virtualized ListView with variable-height rows re-estimates
+            // `content-height`, which would otherwise loop `changed` callbacks.
+            property <int> line-count: root.lines.length;
+            changed line-count => {
                 if root.follow && self.content-height > self.visible-height {
                     self.content-y = self.visible-height - self.content-height;
                 }
