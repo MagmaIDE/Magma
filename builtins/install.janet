@@ -99,10 +99,12 @@
                 "This project needs it; the download is pinned by the plugin manifest's checksum.")))
 
 (defn install/offer-enable
-  "Ask the user to enable a discovered plugin."
+  "Ask the user to enable a discovered plugin — once: a plugin already
+   offered (pending, accepted, or declined) is never asked again this
+   session, so the project-language and per-file triggers cannot stack."
   [id name body]
   (def key (string "plugin/" id))
-  (unless (= (get *offered* key) :declined)
+  (when (nil? (get *offered* key))
     (put *offered* key {:state :pending :name name})
     (offer/post "plugin" id (string "Enable " name "?") body)))
 

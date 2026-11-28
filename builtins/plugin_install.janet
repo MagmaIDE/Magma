@@ -96,16 +96,44 @@
 # project language has no loaded plugin yet, offer the discovered one
 # that declares it — nothing loads until the user accepts.
 
-(defn- plugin-offer-resolve [name accepted?]
+(defn plugin/relight-buffers
+  "Activate the major mode an open buffer's path calls for when the
+   buffer does not carry it yet — a file opened before its language
+   plugin loaded stays in fundamental-mode otherwise, with no LSP, folds,
+   or run markers — then refocus every buffer so LSP attach runs."
+  []
+  # buffer/list yields descriptors; :slab is the buffer id.
+  (def ids (map |(get $ :slab) (buffer/list)))
+  (each buf-id ids
+    (def path (or (buffer/path buf-id) ""))
+    (when-let [mode (and (> (length path) 0) (mode-for-path path))]
+      (when (and (get *major-modes* mode)
+                 (not (= mode (try (buffer/major-mode buf-id) ([_] nil)))))
+        (activate-mode mode buf-id))))
+  (each buf-id ids
+    (event/emit "buffer-focused" {"buffer-id" (string buf-id)})))
+
+(defn- plugin-offer-resolve
+  "Answer a plugin offer.  `id` names one plugin or a comma-joined set
+   (the project-wide language offer); each member's answer is remembered
+   so no other trigger re-asks it."
+  [id accepted?]
+  (def names (filter |(> (length $) 0) (string/split "," id)))
+  (each n names
+    (put *offered* (string "plugin/" n) (if accepted? :accepted :declined)))
   (when accepted?
-    (when (= :ok (plugin/enable name))
-      (editor/log-message (string "[plugin] enabled by offer: " name))
-      # Re-light the project: detection and LSP attach for markers, and
-      # open buffers refocus so their modes activate.
+    (var any-loaded false)
+    (each n names
+      (if (= :ok (plugin/enable n))
+        (do (set any-loaded true)
+            (editor/log-message (string "[plugin] enabled by offer: " n)))
+        (editor/warn (string "[plugin] could not enable " n))))
+    (when any-loaded
+      # Re-light the project: detection and LSP attach for markers, then
+      # modes and LSP for buffers already open.
       (when (> (length *active-root*) 0)
         (event/emit "project-opened" {"root" *active-root*}))
-      (each buf-id (buffer/list)
-        (event/emit "buffer-focused" {"buffer-id" (string buf-id)})))))
+      (plugin/relight-buffers))))
 
 (install/set-plugin-resolver plugin-offer-resolve)
 
