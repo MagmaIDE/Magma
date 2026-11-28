@@ -181,12 +181,12 @@ fn walk_w3c_tokens(
 
 fn parse_css_tokens(text: &str) -> Vec<DesignToken> {
     let mut out = Vec::new();
-    for line in text.lines() {
-        let trimmed = line.trim();
+    for segment in text.split(['\n', ';', '{', '}']) {
+        let trimmed = segment.trim();
         if let Some(rest) = trimmed.strip_prefix("--")
             && let Some((name, val_part)) = rest.split_once(':')
         {
-            let value = val_part.trim().trim_end_matches(';').trim().to_string();
+            let value = val_part.trim().to_string();
             let token_type = if value.starts_with('#') || value.starts_with("rgb") {
                 "color"
             } else if value.ends_with("px") || value.ends_with("rem") || value.ends_with("em") {

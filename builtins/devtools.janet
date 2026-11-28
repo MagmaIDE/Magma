@@ -7,7 +7,7 @@
       (editor/log-message "HTTP: no active buffer")
       (do
         (def raw (buffer/slice buf 0 (buffer/len buf)))
-        (def line (buffer/cursor-line buf))
+        (def line (buffer/line-of buf (buffer/cursor buf)))
         (def req (http/request-at-line raw line))
         (if (nil? req)
           (editor/log-message "HTTP: no request found at cursor")
