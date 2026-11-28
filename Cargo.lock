@@ -3713,6 +3713,7 @@ dependencies = [
  "row_layout",
  "run_config",
  "scheduler",
+ "scripting",
  "semantic",
  "serde",
  "serde_json",

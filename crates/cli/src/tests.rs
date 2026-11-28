@@ -95,3 +95,15 @@ fn server_and_connect_take_optional_addresses() {
         Command::Connect { addr: "host:1".into() }
     );
 }
+
+#[test]
+fn janet_mode_forwards_script_and_remaining_args() {
+    assert_eq!(
+        parse(args(&["--janet", "lsp/main.janet", "--stdio", "--help"])).unwrap(),
+        Command::Janet {
+            script: "lsp/main.janet".into(),
+            args: vec!["--stdio".into(), "--help".into()],
+        }
+    );
+    assert!(parse(args(&["--janet"])).is_err());
+}

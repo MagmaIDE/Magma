@@ -612,6 +612,7 @@ pub fn load_file(_path: &str) -> Result<(), String> {
 }
 
 pub mod null_runtime;
+pub mod standalone;
 
 use kernel::script_runtime::ScriptRuntime;
 

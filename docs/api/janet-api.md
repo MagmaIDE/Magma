@@ -273,6 +273,10 @@ Return the current mode name: `"NORMAL"`, `"INSERT"`, `"VISUAL"`, etc.
 
 Return a table with mode details: `:name`, and `:anchor`/`:selection-kind` when a selection is active.
 
+### `(editor/exe-path)` → string or nil
+
+Return the absolute path to the running Magma executable, or nil if unavailable.
+
 ### `(editor/mode-name)` → string
 
 Return the current mode name string.

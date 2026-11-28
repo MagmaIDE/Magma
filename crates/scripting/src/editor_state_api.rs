@@ -29,6 +29,13 @@ unsafe extern "C-unwind" fn c_editor_mode_detail(_argc: i32, _argv: *mut Janet) 
     })
 }
 
+unsafe extern "C-unwind" fn c_editor_exe_path(_argc: i32, _argv: *mut Janet) -> Janet {
+    match std::env::current_exe() {
+        Ok(p) => conv::string(&p.to_string_lossy()),
+        Err(_) => conv::nil(),
+    }
+}
+
 pub fn register() -> Vec<JanetReg> {
     vec![
         JanetReg {
@@ -42,6 +49,12 @@ pub fn register() -> Vec<JanetReg> {
                 c_editor_mode_detail as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
             ),
             documentation: c"Return a table with mode details".as_ptr() as *const _,
+        },
+        JanetReg {
+            name: c"editor/exe-path".as_ptr() as *const _,
+            cfun: Some(c_editor_exe_path as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
+            documentation: c"Return the path to the running magma executable, or nil".as_ptr()
+                as *const _,
         },
     ]
 }

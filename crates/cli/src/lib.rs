@@ -27,6 +27,7 @@ OPTIONS:
                              showing the welcome window
         --server [ADDR]      Run headless, serving clients (default 127.0.0.1:7890)
         --connect [ADDR]     Connect to a running server (token in MAGMA_SERVER_TOKEN)
+        --janet <SCRIPT>     Run a Janet script with the bundled Janet runtime
         --                   Treat every following argument as a path
 
 ENVIRONMENT:
@@ -40,6 +41,7 @@ pub enum Command {
     Version,
     Server { addr: String },
     Connect { addr: String },
+    Janet { script: String, args: Vec<String> },
 }
 
 pub const DEFAULT_ADDR: &str = "127.0.0.1:7890";
@@ -97,6 +99,15 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, String>
                     Command::Server { addr }
                 } else {
                     Command::Connect { addr }
+                });
+            }
+            "--janet" => {
+                let script = args
+                    .next()
+                    .ok_or_else(|| "--janet requires a script path".to_string())?;
+                return Ok(Command::Janet {
+                    script,
+                    args: args.collect(),
                 });
             }
             "--log-level" => {

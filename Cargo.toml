@@ -79,6 +79,7 @@ net = { path = "crates/net" }
 clipboard = { path = "crates/clipboard" }
 kernel = { path = "crates/kernel" }
 cli = { path = "crates/cli" }
+scripting = { path = "crates/scripting" }
 ui = { path = "crates/slint-shell", default-features = false }
 agent = { path = "crates/agent" }
 anyhow = "1.0"
@@ -150,7 +151,7 @@ harness = false
 
 [features]
 default = ["janet"]
-janet = ["ui/janet"]
+janet = ["ui/janet", "scripting/janet"]
 
 # Carries the one-line MSVC fix the upstream crate has not released
 # (see vendor/evil-janet/README.md).

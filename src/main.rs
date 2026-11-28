@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     logging::install_panic_hook();
-    if !matches!(command, Command::Help | Command::Version) {
+    if !matches!(command, Command::Help | Command::Version | Command::Janet { .. }) {
         let log_path = kernel::state::persist::state_dir().join("magma.log");
         if let Err(e) = logging::init_file(&log_path) {
             eprintln!("magma: cannot open log file {}: {e}", log_path.display());
@@ -26,6 +26,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Command::Version => {
             println!("{}", cli::version_line());
+            Ok(())
+        }
+        Command::Janet { script, args } => {
+            if let Err(e) = scripting::standalone::run_script(&script, &args) {
+                eprintln!("magma --janet: {e}");
+                std::process::exit(1);
+            }
             Ok(())
         }
         Command::Connect { addr } => {
