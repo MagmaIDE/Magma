@@ -15,14 +15,10 @@
           (do
             (def kind (get viewer :kind "markdown"))
             (def raw (buffer/slice buf 0 (buffer/len buf)))
-            (def content
-              (if (= kind "markdown")
-                (preview/render-markdown raw)
-                raw))
             (def id (preview/open {:kind kind
                                    :title (string (get viewer :title "Preview") " — " (buffer/name buf))
                                    :path path
-                                   :content content}))
+                                   :content raw}))
             (editor/log-message (string "Opened preview #" id " (" kind ")"))))))))
 
 (command/define "preview-web"

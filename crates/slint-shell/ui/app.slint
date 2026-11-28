@@ -23,7 +23,7 @@ import { ProgressStrip, ProgressTask } from "components/progress-strip.slint";
 import { StatusBar, StatusSegment } from "components/status-bar.slint";
 import { NotificationStack, NotificationCard } from "components/notification-stack.slint";
 import { EditorView } from "components/editor-view.slint";
-import { PreviewPane, PreviewModeBar } from "components/preview-pane.slint";
+import { PreviewPane, PreviewModeBar, MarkdownBlockRow } from "components/preview-pane.slint";
 import { DiffBar } from "components/diff-bar.slint";
 import { FindBar } from "components/find-bar.slint";
 import { BottomBar, BottomDock, FindRow, GitHistoryRow, OutputLine, ProblemRow, TestRow } from "components/bottom-dock.slint";
@@ -231,6 +231,7 @@ export component AppWindow inherits Window {
     in property <bool> preview-has-image: false;
     in property <[string]> preview-csv-headers;
     in property <[[string]]> preview-csv-rows;
+    in property <[MarkdownBlockRow]> preview-md-blocks;
     in property <length> dock-height: 240px;
     in property <bool> output-follow: true;
     in property <[GitHistoryRow]> git-history;
@@ -904,6 +905,7 @@ export component AppWindow inherits Window {
                             has-image: root.preview-has-image;
                             csv-headers: root.preview-csv-headers;
                             csv-rows: root.preview-csv-rows;
+                            md-blocks: root.preview-md-blocks;
                             close => { root.preview-close(); }
                             set-viewport(p) => { root.preview-set-viewport(p); }
                             open-external(u) => { root.preview-open-external(u); }

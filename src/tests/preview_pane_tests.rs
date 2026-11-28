@@ -1,6 +1,6 @@
 use kernel::state::preview::{
     CustomViewerSpec, PreviewMode, PreviewRegistry, ViewerKind, detect_dev_server_url,
-    parse_csv_preview, render_markdown_preview,
+    parse_csv_preview, parse_markdown_blocks, render_markdown_preview,
 };
 
 #[test]
@@ -76,4 +76,16 @@ fn parses_csv_with_quotes_and_renders_markdown_with_mermaid() {
     assert!(html.contains("<h1>Spec</h1>"), "html={html}");
     assert!(html.contains("<li>item one</li>"), "html={html}");
     assert!(html.contains("<div class=\"mermaid\">"), "html={html}");
+
+    let blocks = parse_markdown_blocks("# Title\n\nHello **world** with [link](https://x.io)\n\n> quote\n\n- bullet\n\n---\n\n```rust\nfn main() {}\n```\n");
+    assert_eq!(blocks[0].kind, "heading");
+    assert_eq!(blocks[0].level, 1);
+    assert_eq!(blocks[0].text, "Title");
+    assert_eq!(blocks[1].kind, "paragraph");
+    assert_eq!(blocks[1].text, "Hello world with link");
+    assert_eq!(blocks[2].kind, "quote");
+    assert_eq!(blocks[3].kind, "bullet");
+    assert_eq!(blocks[4].kind, "rule");
+    assert_eq!(blocks[5].kind, "code");
+    assert_eq!(blocks[5].lang, "rust");
 }

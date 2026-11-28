@@ -1,6 +1,13 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 
+export struct MarkdownBlockRow {
+    kind: string,   // heading | paragraph | code | mermaid | bullet | quote | rule
+    level: int,
+    lang: string,
+    text: string,
+}
+
 component ModePill inherits Rectangle {
     in property <string> label;
     in property <bool> active: false;
@@ -71,6 +78,7 @@ export component PreviewPane inherits Rectangle {
     in property <bool> has-image: false;
     in property <[string]> csv-headers;
     in property <[[string]]> csv-rows;
+    in property <[MarkdownBlockRow]> md-blocks;
 
     callback close();
     callback set-viewport(string);
@@ -278,7 +286,116 @@ export component PreviewPane inherits Rectangle {
                 }
             }
 
-            if !root.has-image && root.kind != "csv" && root.kind != "web" : ScrollView {
+            if !root.has-image && root.kind == "markdown" : ScrollView {
+                width: 100%;
+                height: 100%;
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 10px;
+                    alignment: start;
+
+                    for blk in root.md-blocks : VerticalLayout {
+                        spacing: 4px;
+
+                        if blk.kind == "heading" : VerticalLayout {
+                            spacing: 6px;
+                            padding-top: blk.level <= 2 ? 6px : 2px;
+                            Text {
+                                text: blk.text;
+                                color: Theme.text-primary;
+                                font-size: blk.level == 1 ? 22px
+                                    : blk.level == 2 ? 18px
+                                    : blk.level == 3 ? 15px : 13px;
+                                font-weight: 700;
+                                wrap: word-wrap;
+                            }
+                            if blk.level <= 2 : Rectangle {
+                                height: 1px;
+                                background: Theme.border;
+                            }
+                        }
+
+                        if blk.kind == "paragraph" : Text {
+                            text: blk.text;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-ui;
+                            wrap: word-wrap;
+                        }
+
+                        if blk.kind == "bullet" : HorizontalLayout {
+                            spacing: 8px;
+                            padding-left: 8px;
+                            Text {
+                                text: "•";
+                                color: Theme.accent;
+                                font-size: Theme.font-ui;
+                                font-weight: 700;
+                                width: 10px;
+                            }
+                            Text {
+                                text: blk.text;
+                                color: Theme.text-primary;
+                                font-size: Theme.font-ui;
+                                horizontal-stretch: 1;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        if blk.kind == "quote" : Rectangle {
+                            background: Theme.fill;
+                            border-radius: 3px;
+                            HorizontalLayout {
+                                Rectangle {
+                                    width: 3px;
+                                    background: Theme.accent;
+                                }
+                                VerticalLayout {
+                                    padding: 8px;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: blk.text;
+                                        color: Theme.text-secondary;
+                                        font-size: Theme.font-ui;
+                                        font-italic: true;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+
+                        if blk.kind == "code" || blk.kind == "mermaid" : Rectangle {
+                            background: Theme.surface;
+                            border-radius: Theme.radius;
+                            border-width: 1px;
+                            border-color: blk.kind == "mermaid" ? Theme.accent.transparentize(0.5) : Theme.border;
+                            VerticalLayout {
+                                padding: 10px;
+                                spacing: 6px;
+                                if blk.lang != "" : Text {
+                                    text: blk.lang;
+                                    color: Theme.accent;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: blk.text;
+                                    color: Theme.text-primary;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.font-small;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+
+                        if blk.kind == "rule" : Rectangle {
+                            height: 1px;
+                            background: Theme.border;
+                        }
+                    }
+                }
+            }
+
+            if !root.has-image && root.kind != "csv" && root.kind != "web" && root.kind != "markdown" : ScrollView {
                 width: 100%;
                 height: 100%;
                 VerticalLayout {

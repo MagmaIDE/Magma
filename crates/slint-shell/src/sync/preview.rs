@@ -5,11 +5,11 @@ use std::path::Path;
 
 use kernel::state::Editor;
 use kernel::state::preview::{
-    PreviewMode, ViewerKind, parse_csv_preview, render_markdown_preview,
+    PreviewMode, ViewerKind, parse_csv_preview, parse_markdown_blocks,
 };
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::{AppState, AppWindow, TestRow};
+use crate::{AppState, AppWindow, MarkdownBlockRow, TestRow};
 
 fn current_buffer_info(ed: &Editor) -> Option<(String, String, String)> {
     let win_id = ed.view_tree.focused_window()?;
@@ -29,11 +29,7 @@ pub(crate) fn sync_current_buffer_preview(ed: &mut Editor) -> bool {
     let Some(viewer) = ed.previews.viewer_for_path(&path).cloned() else {
         return false;
     };
-    let content = if viewer.kind == ViewerKind::Markdown {
-        render_markdown_preview(&raw)
-    } else {
-        raw
-    };
+    let content = raw;
     let title = format!("{} — {}", viewer.title, name);
     if let Some(id) = ed.previews.active_session
         && let Some(session) = ed.previews.get_mut(id)
@@ -132,12 +128,31 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
             app.set_preview_csv_rows(ModelRc::new(VecModel::from(rows)));
             app.set_preview_body_text("".into());
         }
+        ViewerKind::Markdown => {
+            app.set_preview_has_image(false);
+            app.set_preview_csv_headers(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
+            app.set_preview_csv_rows(ModelRc::new(VecModel::from(
+                Vec::<ModelRc<SharedString>>::new(),
+            )));
+            let blocks: Vec<MarkdownBlockRow> = parse_markdown_blocks(&session.content)
+                .into_iter()
+                .map(|b| MarkdownBlockRow {
+                    kind: b.kind.into(),
+                    level: b.level as i32,
+                    lang: b.lang.into(),
+                    text: b.text.into(),
+                })
+                .collect();
+            app.set_preview_md_blocks(ModelRc::new(VecModel::from(blocks)));
+            app.set_preview_body_text("".into());
+        }
         _ => {
             app.set_preview_has_image(false);
             app.set_preview_csv_headers(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
             app.set_preview_csv_rows(ModelRc::new(VecModel::from(
                 Vec::<ModelRc<SharedString>>::new(),
             )));
+            app.set_preview_md_blocks(ModelRc::new(VecModel::from(Vec::<MarkdownBlockRow>::new())));
             app.set_preview_body_text(session.content.as_str().into());
         }
     }

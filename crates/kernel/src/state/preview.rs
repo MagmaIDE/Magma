@@ -69,6 +69,15 @@ pub struct CsvPreview {
     pub rows: Vec<Vec<String>>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarkdownBlock {
+    /// `"heading"`, `"paragraph"`, `"code"`, `"mermaid"`, `"bullet"`, `"quote"`, `"rule"`.
+    pub kind: String,
+    pub level: u8,
+    pub lang: String,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PreviewMode {
     #[default]
@@ -377,4 +386,168 @@ fn escape_html(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
+}
+
+/// Parse Markdown into structured blocks for native Slint rendering (headings,
+/// paragraphs, fenced code / Mermaid blocks, lists, blockquotes, rules).
+pub fn parse_markdown_blocks(md: &str) -> Vec<MarkdownBlock> {
+    let mut blocks = Vec::new();
+    let mut in_code: Option<String> = None;
+    let mut code_buf = String::new();
+    let mut para_buf = String::new();
+
+    let flush_para = |para: &mut String, out: &mut Vec<MarkdownBlock>| {
+        if !para.trim().is_empty() {
+            out.push(MarkdownBlock {
+                kind: "paragraph".into(),
+                level: 0,
+                lang: String::new(),
+                text: clean_inline_markdown(para.trim()),
+            });
+            para.clear();
+        }
+    };
+
+    for line in md.lines() {
+        let trimmed = line.trim_start();
+        if let Some(lang) = &in_code {
+            if trimmed.starts_with("```") {
+                let kind = if lang == "mermaid" { "mermaid" } else { "code" };
+                blocks.push(MarkdownBlock {
+                    kind: kind.into(),
+                    level: 0,
+                    lang: lang.clone(),
+                    text: code_buf.trim_end().to_string(),
+                });
+                code_buf.clear();
+                in_code = None;
+            } else {
+                if !code_buf.is_empty() {
+                    code_buf.push('\n');
+                }
+                code_buf.push_str(line);
+            }
+            continue;
+        }
+
+        if let Some(rest) = trimmed.strip_prefix("```") {
+            flush_para(&mut para_buf, &mut blocks);
+            in_code = Some(rest.trim().to_ascii_lowercase());
+            continue;
+        }
+
+        let t = trimmed.trim_end();
+        if t.is_empty() {
+            flush_para(&mut para_buf, &mut blocks);
+            continue;
+        }
+
+        if matches!(t, "---" | "***" | "___")
+            || (t.len() >= 3 && (t.bytes().all(|b| b == b'-') || t.bytes().all(|b| b == b'*')))
+        {
+            flush_para(&mut para_buf, &mut blocks);
+            blocks.push(MarkdownBlock {
+                kind: "rule".into(),
+                level: 0,
+                lang: String::new(),
+                text: String::new(),
+            });
+            continue;
+        }
+
+        let hashes = t.bytes().take_while(|&b| b == b'#').count();
+        if (1..=6).contains(&hashes) && t.as_bytes().get(hashes) == Some(&b' ') {
+            flush_para(&mut para_buf, &mut blocks);
+            blocks.push(MarkdownBlock {
+                kind: "heading".into(),
+                level: hashes as u8,
+                lang: String::new(),
+                text: clean_inline_markdown(t[hashes + 1..].trim()),
+            });
+            continue;
+        }
+
+        if let Some(quote) = t.strip_prefix("> ").or_else(|| (t == ">").then_some("")) {
+            flush_para(&mut para_buf, &mut blocks);
+            blocks.push(MarkdownBlock {
+                kind: "quote".into(),
+                level: 0,
+                lang: String::new(),
+                text: clean_inline_markdown(quote.trim()),
+            });
+            continue;
+        }
+
+        if let Some(item) = t
+            .strip_prefix("- ")
+            .or_else(|| t.strip_prefix("* "))
+            .or_else(|| t.strip_prefix("+ "))
+        {
+            flush_para(&mut para_buf, &mut blocks);
+            blocks.push(MarkdownBlock {
+                kind: "bullet".into(),
+                level: 0,
+                lang: String::new(),
+                text: clean_inline_markdown(item.trim()),
+            });
+            continue;
+        }
+
+        if !para_buf.is_empty() {
+            para_buf.push(' ');
+        }
+        para_buf.push_str(t);
+    }
+
+    if let Some(lang) = in_code {
+        let kind = if lang == "mermaid" { "mermaid" } else { "code" };
+        blocks.push(MarkdownBlock {
+            kind: kind.into(),
+            level: 0,
+            lang,
+            text: code_buf.trim_end().to_string(),
+        });
+    }
+    flush_para(&mut para_buf, &mut blocks);
+    blocks
+}
+
+fn clean_inline_markdown(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let chars: Vec<char> = input.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        // Inline links: [label](url) -> label
+        if chars[i] == '['
+            && let Some(close_br) = chars[i + 1..].iter().position(|&c| c == ']')
+        {
+            let br_idx = i + 1 + close_br;
+            if br_idx + 1 < chars.len()
+                && chars[br_idx + 1] == '('
+                && let Some(close_p) = chars[br_idx + 2..].iter().position(|&c| c == ')')
+            {
+                for &c in &chars[i + 1..br_idx] {
+                    out.push(c);
+                }
+                i = br_idx + 2 + close_p + 1;
+                continue;
+            }
+        }
+        // Strip ** / __ / ~~ / ` markers while preserving inner text
+        if i + 1 < chars.len()
+            && ((chars[i] == '*' && chars[i + 1] == '*')
+                || (chars[i] == '_' && chars[i + 1] == '_')
+                || (chars[i] == '~' && chars[i + 1] == '~'))
+        {
+            i += 2;
+            continue;
+        }
+        if chars[i] == '`' {
+            i += 1;
+            continue;
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
 }
