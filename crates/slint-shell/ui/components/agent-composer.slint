@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MIcon, MIconRow } from "icon.slint";
 import { ScrollView } from "std-widgets.slint";
 
 export struct PickerChoice {
@@ -14,17 +15,15 @@ component ChoiceButton inherits Rectangle {
     in property <bool> accent-tint: false;
     callback open();
 
-    height: 24px;
-    border-radius: 5px;
-    border-width: 1px;
-    border-color: touch.has-hover ? Theme.selection : Theme.border;
+    height: 26px;
+    border-radius: 13px;
     background: touch.pressed ? Theme.fill-muted
         : (touch.has-hover ? Theme.fill
-        : (root.accent-tint ? Theme.accent.transparentize(0.88) : Theme.surface));
+        : (root.accent-tint ? Theme.accent.transparentize(0.86) : transparent));
 
     HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 5px;
+        padding-left: 8px;
+        padding-right: 6px;
         spacing: 4px;
         alignment: start;
 
@@ -45,12 +44,10 @@ component ChoiceButton inherits Rectangle {
             overflow: elide;
         }
 
-        Text {
-            text: "\u{EA62}";
-            font-family: "Symbols Nerd Font";
-            color: Theme.text-muted;
-            font-size: 9px;
-            vertical-alignment: center;
+        MIconRow {
+            name: "ui/chevron-down";
+            size: 11px;
+            tint: Theme.text-muted;
         }
     }
 
@@ -157,12 +154,10 @@ component UpPopup inherits PopupWindow {
                                 }
                             }
 
-                            if choice.id == root.current-id : Text {
-                                text: "\u{EAB2}";
-                                color: Theme.accent;
-                                font-family: "Symbols Nerd Font";
-                                font-size: 11px;
-                                vertical-alignment: center;
+                            if choice.id == root.current-id : MIconRow {
+                                name: "ui/check";
+                                size: 12px;
+                                tint: Theme.accent;
                             }
                         }
 
@@ -252,17 +247,15 @@ export component AgentComposer inherits Rectangle {
 
     vertical-stretch: 0;
     height: composer-col.preferred-height;
-    background: Theme.chrome;
-
-    Rectangle { y: 0; height: 1px; background: Theme.border; }
+    background: Theme.surface-panel;
 
     composer-col := VerticalLayout {
         alignment: start;
         padding-left: 10px;
         padding-right: 10px;
-        padding-top: 10px;
-        padding-bottom: 10px;
-        spacing: 8px;
+        padding-top: 6px;
+        padding-bottom: 8px;
+        spacing: 6px;
 
         // ── Inline @ mention autocomplete panel ──────────────────────────
         if root.mentions.length > 0 : Rectangle {
@@ -291,354 +284,370 @@ export component AgentComposer inherits Rectangle {
             }
         }
 
-        // ── Single-row horizontally scrollable context strip ─────────────
-        HorizontalLayout {
-            spacing: 6px;
-            alignment: start;
+        // ── Composer card: attachments, prompt, and one toolbar ──────────
+        // Everything that shapes the next message lives inside a single
+        // bordered card (focus ring on the whole card), so the eye reads
+        // "what I'm sending" as one object; the send button anchors the
+        // bottom-right corner.
+        card := Rectangle {
+            vertical-stretch: 0;
+            height: card-col.preferred-height;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: prompt-input.has-focus ? Theme.accent.transparentize(0.2) : Theme.border;
+            background: Theme.surface;
 
-            Rectangle {
-                width: add-text.preferred-width + 14px;
-                height: 20px;
-                border-radius: Theme.radius;
-                background: add-touch.has-hover ? Theme.fill : Theme.fill-muted;
-                border-width: 1px;
-                border-color: Theme.border;
-                add-text := Text {
-                    text: "+ Context";
-                    color: Theme.text-secondary;
-                    font-size: 10px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                add-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { attach-popup.show(); }
-                }
+            card-col := VerticalLayout {
+                alignment: start;
+                padding: 8px;
+                padding-bottom: 6px;
+                spacing: 6px;
 
-                attach-popup := PopupWindow {
-                    x: 0;
-                    y: -146px;
-                    width: 196px;
-                    height: 140px;
-                    close-policy: close-on-click-outside;
+                if root.attachments.length > 0 : ScrollView {
+                    height: 22px;
+                    vertical-scrollbar-policy: always-off;
+                    horizontal-scrollbar-policy: as-needed;
 
-                    Rectangle {
-                        background: Theme.chrome;
-                        border-radius: Theme.radius;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        drop-shadow-blur: 10px;
-                        drop-shadow-color: #00000066;
-                        drop-shadow-offset-y: -3px;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        alignment: start;
 
-                        VerticalLayout {
-                            padding: 4px;
-                            spacing: 1px;
+                        for att[a] in root.attachments : Rectangle {
+                            height: 20px;
+                            width: min(att-text.preferred-width + 40px, 180px);
+                            border-radius: 10px;
+                            background: Theme.fill-muted;
+                            border-width: 1px;
+                            border-color: Theme.border;
 
-                            ContextMenuItem {
-                                label: "Active buffer";
-                                picked => { attach-popup.close(); root.attach-active-buffer(); }
-                            }
-                            ContextMenuItem {
-                                label: "Current selection";
-                                hint: "@selection";
-                                picked => { attach-popup.close(); root.attach-selection(); }
-                            }
-                            ContextMenuItem {
-                                label: "Active diagnostics";
-                                hint: "@diagnostics";
-                                picked => { attach-popup.close(); root.attach-diagnostics(); }
-                            }
-                            ContextMenuItem {
-                                label: "Git diff";
-                                hint: "@git-diff";
-                                picked => { attach-popup.close(); root.attach-git-diff(); }
-                            }
-                            ContextMenuItem {
-                                label: "Attach file…";
-                                picked => { attach-popup.close(); root.attach-file(); }
-                            }
-                        }
-                    }
-                }
-            }
+                            HorizontalLayout {
+                                padding-left: 7px;
+                                padding-right: 5px;
+                                spacing: 4px;
+                                alignment: start;
 
-            if root.attachments.length > 0 : ScrollView {
-                horizontal-stretch: 1;
-                height: 22px;
-                vertical-scrollbar-policy: always-off;
-                horizontal-scrollbar-policy: as-needed;
-
-                HorizontalLayout {
-                    spacing: 4px;
-                    alignment: start;
-
-                    for att[a] in root.attachments : Rectangle {
-                        height: 20px;
-                        width: min(att-text.preferred-width + 24px, 160px);
-                        border-radius: Theme.radius;
-                        background: Theme.fill-muted;
-                        border-width: 1px;
-                        border-color: Theme.border;
-
-                        HorizontalLayout {
-                            padding-left: 6px;
-                            padding-right: 4px;
-                            spacing: 4px;
-                            alignment: start;
-
-                            att-text := Text {
-                                horizontal-stretch: 1;
-                                text: att;
-                                color: Theme.text-secondary;
-                                font-family: Theme.font-mono;
-                                font-size: 10px;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-
-                            Text {
-                                width: 12px;
-                                text: "✕";
-                                color: att-x.has-hover ? Theme.danger : Theme.text-faint;
-                                font-size: 9px;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                                att-x := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.attach-remove(a); }
+                                MIconRow {
+                                    width: 11px;
+                                    name: "ui/file";
+                                    size: 10px;
+                                    tint: Theme.text-faint;
+                                }
+                                att-text := Text {
+                                    horizontal-stretch: 1;
+                                    text: att;
+                                    color: Theme.text-secondary;
+                                    font-family: Theme.font-mono;
+                                    font-size: 10px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                MIconRow {
+                                    width: 12px;
+                                    name: "ui/close";
+                                    size: 10px;
+                                    tint: att-x.has-hover ? Theme.danger : Theme.text-faint;
+                                    att-x := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.attach-remove(a); }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
 
-        // ── Multiline prompt ─────────────────────────────────────────────
-        Rectangle {
-            vertical-stretch: 0;
-            height: min(max(prompt-input.preferred-height + 18px, 48px), 160px);
-            border-radius: 6px;
-            border-width: 1px;
-            border-color: prompt-input.has-focus ? Theme.accent : Theme.border;
-            background: Theme.surface;
-            clip: true;
+                // ── Multiline prompt (borderless; the card is the frame) ──
+                Rectangle {
+                    vertical-stretch: 0;
+                    height: min(max(prompt-input.preferred-height + 8px, 40px), 160px);
+                    clip: true;
 
-            prompt-input := TextInput {
-                x: 10px;
-                y: 9px;
-                width: parent.width - 20px;
-                height: parent.height - 18px;
-                text <=> root.prompt;
-                color: Theme.text-primary;
-                font-size: Theme.font-ui;
-                wrap: word-wrap;
-                single-line: false;
+                    prompt-input := TextInput {
+                        x: 4px;
+                        y: 4px;
+                        width: parent.width - 8px;
+                        height: parent.height - 8px;
+                        text <=> root.prompt;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-ui;
+                        wrap: word-wrap;
+                        single-line: false;
 
-                key-pressed(e) => {
-                    if e.text == "\n" && !e.modifiers.shift {
-                        root.submit();
-                        accept
-                    } else {
-                        reject
+                        key-pressed(e) => {
+                            if e.text == "\n" && !e.modifiers.shift {
+                                root.submit();
+                                accept
+                            } else {
+                                reject
+                            }
+                        }
+                    }
+
+                    if root.prompt == "" && !prompt-input.has-focus : Text {
+                        x: 4px;
+                        y: 4px;
+                        width: parent.width - 8px;
+                        text: root.send-blocked-reason != ""
+                            ? root.send-blocked-reason
+                            : "Ask anything — @ for context, / for commands…";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-ui;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // ── Toolbar: context · mode · provider · model · effort · send
+                // Every control is 26px tall: a fixed-height child of a
+                // layout is top-aligned, so equal heights keep one baseline.
+                HorizontalLayout {
+                    height: 26px;
+                    spacing: 4px;
+                    alignment: start;
+
+                    add-btn := Rectangle {
+                        width: 26px;
+                        height: 26px;
+                        border-radius: 13px;
+                        background: add-touch.has-hover ? Theme.fill : transparent;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        MIcon {
+                            width: 100%;
+                            height: 100%;
+                            name: "ui/plus";
+                            size: 14px;
+                            tint: Theme.text-secondary;
+                        }
+                        add-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { attach-popup.show(); }
+                        }
+
+                        attach-popup := PopupWindow {
+                            x: 0;
+                            y: -146px;
+                            width: 196px;
+                            height: 140px;
+                            close-policy: close-on-click-outside;
+
+                            Rectangle {
+                                background: Theme.chrome;
+                                border-radius: Theme.radius;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                drop-shadow-blur: 10px;
+                                drop-shadow-color: #00000066;
+                                drop-shadow-offset-y: -3px;
+
+                                VerticalLayout {
+                                    padding: 4px;
+                                    spacing: 1px;
+
+                                    ContextMenuItem {
+                                        label: "Active buffer";
+                                        picked => { attach-popup.close(); root.attach-active-buffer(); }
+                                    }
+                                    ContextMenuItem {
+                                        label: "Current selection";
+                                        hint: "@selection";
+                                        picked => { attach-popup.close(); root.attach-selection(); }
+                                    }
+                                    ContextMenuItem {
+                                        label: "Active diagnostics";
+                                        hint: "@diagnostics";
+                                        picked => { attach-popup.close(); root.attach-diagnostics(); }
+                                    }
+                                    ContextMenuItem {
+                                        label: "Git diff";
+                                        hint: "@git-diff";
+                                        picked => { attach-popup.close(); root.attach-git-diff(); }
+                                    }
+                                    ContextMenuItem {
+                                        label: "Attach file…";
+                                        picked => { attach-popup.close(); root.attach-file(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Mode switcher: Ask | Plan | Agent
+                    ChoiceButton {
+                        width: 62px;
+                        accent-tint: true;
+                        label: root.mode == "ask" ? "Ask" : (root.mode == "plan" ? "Plan" : "Agent");
+                        open => { mode-popup.show(); }
+
+                        mode-popup := UpPopup {
+                            searchable: false;
+                            choices: [
+                                { id: "agent", label: "Agent", hint: "Read, edit files & run commands" },
+                                { id: "plan", label: "Plan", hint: "Explore & propose a step-by-step plan" },
+                                { id: "ask", label: "Ask", hint: "Read-only answers without edits" },
+                            ];
+                            current-id: root.mode;
+                            popup-width: 215px;
+                            selected(id) => {
+                                mode-popup.close();
+                                root.mode-changed(id);
+                            }
+                            dismiss => { mode-popup.close(); }
+                        }
+                    }
+
+                    // Provider picker
+                    // min-width keeps the provider name legible in a narrow
+                    // dock; the model picker absorbs the squeeze instead.
+                    ChoiceButton {
+                        min-width: 84px;
+                        max-width: 110px;
+                        label: root.provider.label;
+                        open => { provider-popup.show(); }
+
+                        provider-popup := UpPopup {
+                            searchable: false;
+                            choices: root.provider-choices;
+                            current-id: root.provider.id;
+                            popup-width: 200px;
+                            selected(id) => {
+                                provider-popup.close();
+                                root.provider-selected(id);
+                            }
+                            dismiss => { provider-popup.close(); }
+                        }
+                    }
+
+                    // Model picker (flexible width, searchable)
+                    ChoiceButton {
+                        horizontal-stretch: 1;
+                        label: root.model.label;
+                        enabled: root.model-choices.length > 0;
+                        open => { model-popup.show(); }
+
+                        model-popup := UpPopup {
+                            searchable: true;
+                            choices: root.model-choices;
+                            current-id: root.model.id;
+                            popup-width: 250px;
+                            search <=> root.model-search;
+                            selected(id) => {
+                                model-popup.close();
+                                root.model-changed(id);
+                            }
+                            dismiss => { model-popup.close(); }
+                        }
+                    }
+
+                    // Reasoning effort (when supported)
+                    ChoiceButton {
+                        visible: root.reasoning-supported;
+                        width: root.reasoning-supported ? 66px : 0px;
+                        label: root.reasoning-label;
+                        open => { reasoning-popup.show(); }
+
+                        reasoning-popup := UpPopup {
+                            searchable: false;
+                            choices: root.reasoning-choices;
+                            current-id: root.reasoning-label;
+                            popup-width: 150px;
+                            selected(id) => {
+                                reasoning-popup.close();
+                                root.reasoning-changed(id);
+                            }
+                            dismiss => { reasoning-popup.close(); }
+                        }
+                    }
+
+                    // Queue a follow-up while a turn is running
+                    if root.running && root.prompt != "" : Rectangle {
+                        width: q-lbl.preferred-width + 16px;
+                        height: 26px;
+                        border-radius: 13px;
+                        background: q-touch.has-hover ? Theme.fill : Theme.fill-muted;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        q-lbl := Text {
+                            text: root.queued-count > 0 ? ("Queue · " + root.queued-count) : "Queue";
+                            color: Theme.text-primary;
+                            font-size: 10px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        q-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.submit(); }
+                        }
+                    }
+
+                    // Send / Stop: one round button, always bottom-right
+                    Rectangle {
+                        property <bool> can-send: root.send-enabled && root.prompt != "";
+                        width: 26px;
+                        height: 26px;
+                        border-radius: 13px;
+                        background: root.running
+                            ? (stop-touch.has-hover ? Theme.danger.darker(0.15) : Theme.danger)
+                            : (!self.can-send
+                                ? Theme.fill-muted
+                                : (send-touch.has-hover ? Theme.accent.darker(0.1) : Theme.accent));
+
+                        MIcon {
+                            width: 100%;
+                            height: 100%;
+                            name: root.running ? "ui/stop" : "ui/send";
+                            size: root.running ? 11px : 14px;
+                            tint: root.running || parent.can-send ? white : Theme.text-faint;
+                        }
+
+                        stop-touch := TouchArea {
+                            visible: root.running;
+                            enabled: root.running;
+                            mouse-cursor: pointer;
+                            clicked => { root.stop(); }
+                        }
+                        send-touch := TouchArea {
+                            visible: !root.running;
+                            enabled: parent.can-send;
+                            mouse-cursor: self.enabled ? pointer : default;
+                            clicked => { root.submit(); }
+                        }
                     }
                 }
             }
-
-            if root.prompt == "" && !prompt-input.has-focus : Text {
-                x: 10px;
-                y: 9px;
-                width: parent.width - 20px;
-                text: root.send-blocked-reason != ""
-                    ? root.send-blocked-reason
-                    : "Ask anything — @ for context, / for commands…";
-                color: Theme.text-faint;
-                font-size: Theme.font-ui;
-                wrap: word-wrap;
-            }
         }
 
-        // ── Compact Responsive Toolbar ───────────────────────────────────
+        // ── Status line: budget / usage, compaction ─────────────────────
         HorizontalLayout {
-            spacing: 6px;
-            alignment: start;
-
-            // Mode switcher: Ask | Plan | Agent
-            ChoiceButton {
-                width: 62px;
-                accent-tint: true;
-                label: root.mode == "ask" ? "Ask" : (root.mode == "plan" ? "Plan" : "Agent");
-                open => { mode-popup.show(); }
-
-                mode-popup := UpPopup {
-                    searchable: false;
-                    choices: [
-                        { id: "agent", label: "Agent", hint: "Read, edit files & run commands" },
-                        { id: "plan", label: "Plan", hint: "Explore & propose a step-by-step plan" },
-                        { id: "ask", label: "Ask", hint: "Read-only answers without edits" },
-                    ];
-                    current-id: root.mode;
-                    popup-width: 215px;
-                    selected(id) => {
-                        mode-popup.close();
-                        root.mode-changed(id);
-                    }
-                    dismiss => { mode-popup.close(); }
-                }
-            }
-
-            // Provider picker
-            ChoiceButton {
-                max-width: 96px;
-                label: root.provider.label;
-                open => { provider-popup.show(); }
-
-                provider-popup := UpPopup {
-                    searchable: false;
-                    choices: root.provider-choices;
-                    current-id: root.provider.id;
-                    popup-width: 200px;
-                    selected(id) => {
-                        provider-popup.close();
-                        root.provider-selected(id);
-                    }
-                    dismiss => { provider-popup.close(); }
-                }
-            }
-
-            // Model picker (flexible width, searchable)
-            ChoiceButton {
-                horizontal-stretch: 1;
-                label: root.model.label;
-                enabled: root.model-choices.length > 0;
-                open => { model-popup.show(); }
-
-                model-popup := UpPopup {
-                    searchable: true;
-                    choices: root.model-choices;
-                    current-id: root.model.id;
-                    popup-width: 250px;
-                    search <=> root.model-search;
-                    selected(id) => {
-                        model-popup.close();
-                        root.model-changed(id);
-                    }
-                    dismiss => { model-popup.close(); }
-                }
-            }
-
-            // Reasoning picker (when supported)
-            ChoiceButton {
-                visible: root.reasoning-supported;
-                width: root.reasoning-supported ? 64px : 0px;
-                label: root.reasoning-label;
-                open => { reasoning-popup.show(); }
-
-                reasoning-popup := UpPopup {
-                    searchable: false;
-                    choices: root.reasoning-choices;
-                    current-id: root.reasoning-label;
-                    popup-width: 150px;
-                    selected(id) => {
-                        reasoning-popup.close();
-                        root.reasoning-changed(id);
-                    }
-                    dismiss => { reasoning-popup.close(); }
-                }
-            }
-        }
-
-        // ── Bottom Action Row ────────────────────────────────────────────
-        HorizontalLayout {
+            height: 16px;
+            padding-left: 4px;
+            padding-right: 4px;
             spacing: 8px;
-            alignment: end;
+            alignment: start;
 
             Text {
                 horizontal-stretch: 1;
                 text: root.usage-label != ""
                     ? root.usage-label
-                    : (root.turns-left + "/" + root.turns-total + " turns");
+                    : (root.turns-left + " of " + root.turns-total + " turns left");
                 color: Theme.text-faint;
                 font-size: 10px;
-                font-family: Theme.font-mono;
                 vertical-alignment: center;
                 overflow: elide;
             }
 
-            if root.usage-label != "" : Rectangle {
-                width: cmp-lbl.preferred-width + 12px;
-                height: 22px;
-                y: 2px;
-                border-radius: 4px;
-                background: cmp-t.has-hover ? Theme.fill : Theme.fill-muted;
-                border-width: 1px;
-                border-color: Theme.border;
-                cmp-lbl := Text {
-                    text: "Compact";
-                    color: Theme.text-muted;
-                    font-size: 10px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
+            if root.usage-label != "" : Text {
+                text: "Compact";
+                color: cmp-t.has-hover ? Theme.accent : Theme.text-muted;
+                font-size: 10px;
+                vertical-alignment: center;
                 cmp-t := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { root.compact-session(); }
                 }
             }
 
-            if root.running && root.prompt != "" : Rectangle {
-                width: q-lbl.preferred-width + 14px;
-                height: 26px;
-                border-radius: 5px;
-                background: q-touch.has-hover ? Theme.accent.darker(0.1) : Theme.accent;
-                q-lbl := Text {
-                    text: root.queued-count > 0 ? ("Queue (" + root.queued-count + ")") : "Queue";
-                    color: white;
-                    font-size: Theme.font-small;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                q-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.submit(); }
-                }
-            }
-
-            Rectangle {
-                width: root.running ? 72px : 64px;
-                height: 26px;
-                border-radius: 5px;
-                background: root.running
-                    ? (stop-touch.has-hover ? Theme.danger.darker(0.15) : Theme.danger)
-                    : (!root.send-enabled || root.prompt == ""
-                        ? Theme.fill-muted
-                        : (send-touch.has-hover ? Theme.accent.darker(0.1) : Theme.accent));
-
-                Text {
-                    text: root.running ? "■ Stop" : "Send";
-                    color: root.running ? white
-                        : (!root.send-enabled || root.prompt == "" ? Theme.text-faint : white);
-                    font-size: Theme.font-small;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-
-                stop-touch := TouchArea {
-                    visible: root.running;
-                    enabled: root.running;
-                    mouse-cursor: pointer;
-                    clicked => { root.stop(); }
-                }
-                send-touch := TouchArea {
-                    visible: !root.running;
-                    enabled: root.send-enabled && root.prompt != "";
-                    mouse-cursor: self.enabled ? pointer : default;
-                    clicked => { root.submit(); }
-                }
-            }
         }
     }
 

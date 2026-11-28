@@ -4,6 +4,7 @@
 //! the shell's `refresh` a straight assignment pass.
 
 mod agent;
+pub(crate) mod agent_error;
 pub(crate) mod agent_markdown;
 mod agent_panel;
 mod db;

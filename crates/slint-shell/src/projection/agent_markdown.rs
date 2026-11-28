@@ -378,7 +378,12 @@ pub fn project_session_entries(
         push_markdown_blocks(&mut out, result, "result", 9_000);
     }
     if let Some(error) = &session.error {
-        out.push(make_entry("error", error, "", "", "error", "", false, -1));
+        // text = headline, detail = provider message, elapsed = HTTP badge,
+        // output = raw payload revealed by the card's Details toggle.
+        let e = super::agent_error::humanize(error);
+        let idx = super::agent_error::ERROR_ENTRY_IDX;
+        let open = expanded.contains(&(session.id, idx as usize));
+        out.push(make_entry("error", &e.title, &e.message, &e.raw, "error", &e.badge, open, idx));
     }
     out
 }

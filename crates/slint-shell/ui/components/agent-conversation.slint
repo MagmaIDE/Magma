@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MIcon, MIconRow } from "icon.slint";
 import { ScrollView } from "std-widgets.slint";
 import { ToolbarIcon as IconButton } from "button.slint";
 import { AgentComposer, PickerChoice } from "agent-composer.slint";
@@ -49,24 +50,20 @@ export struct AgentDiffLine {
     text: string,
 }
 
-component StatusGlyph inherits Text {
+component StatusGlyph inherits MIconRow {
     in property <string> status;
-    width: 13px;
-    font-size: 11px;
-    font-family: "Symbols Nerd Font";
-    vertical-alignment: center;
-    horizontal-alignment: center;
-    text: root.status == "ok" || root.status == "completed" ? "\u{EAB2}"
-        : root.status == "error" || root.status == "failed" ? "\u{EA87}"
-        : root.status == "declined" ? "\u{EABD}"
-        : root.status == "running" ? "\u{EB19}"
-        : root.status == "pending" || root.status == "waiting-approval" ? "\u{F03E4}"
-        : "\u{F0130}";
-    color: root.status == "ok" || root.status == "completed" ? Theme.success
+    size: 13px;
+    tint: root.status == "ok" || root.status == "completed" ? Theme.success
         : root.status == "error" || root.status == "failed" ? Theme.danger
         : root.status == "declined" || root.status == "pending" || root.status == "waiting-approval" ? Theme.warning
         : root.status == "running" ? Theme.accent
         : Theme.text-faint;
+    name: root.status == "ok" || root.status == "completed" ? "ui/check"
+        : root.status == "error" || root.status == "failed" ? "ui/error"
+        : root.status == "declined" ? "ui/close"
+        : root.status == "running" ? "ui/sync"
+        : root.status == "pending" || root.status == "waiting-approval" ? "ui/clock"
+        : "ui/dot";
 }
 
 component EntryRow inherits Rectangle {
@@ -74,6 +71,7 @@ component EntryRow inherits Rectangle {
     callback toggle(int);
     callback copy-code(int);
     callback insert-code(int);
+    callback manage-providers();
 
     vertical-stretch: 0;
     height: row-body.preferred-height;
@@ -82,42 +80,57 @@ component EntryRow inherits Rectangle {
         alignment: start;
         spacing: 6px;
 
-        // ── User prompt: clean rounded card with accent spine ───────────
-        if entry.kind == "user" : Rectangle {
+        // ── User prompt: right-aligned bubble sized to its text ─────────
+        // The bubble hugs short prompts and caps at the row width minus a
+        // left gutter, so turns read as a conversation at a glance.
+        if entry.kind == "user" : VerticalLayout {
             vertical-stretch: 0;
-            height: user-col.preferred-height + 18px;
-            border-radius: 6px;
-            background: Theme.fill-muted;
-            border-width: 1px;
-            border-color: Theme.border;
+            alignment: start;
+            spacing: 4px;
+            padding-left: 36px;
+            padding-top: 4px;
 
-            HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 12px;
-                padding-top: 9px;
-                padding-bottom: 9px;
-                spacing: 8px;
-                alignment: start;
+            if entry.detail != "" : HorizontalLayout {
+                spacing: 4px;
+                alignment: end;
+                MIconRow {
+                    width: 12px;
+                    name: "ui/file";
+                    size: 11px;
+                    tint: Theme.text-faint;
+                }
+                Text {
+                    text: entry.detail;
+                    color: Theme.text-faint;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
 
-                Rectangle {
-                    width: 2px;
-                    border-radius: 1px;
-                    background: Theme.accent;
+            user-row := Rectangle {
+                vertical-stretch: 0;
+                height: bubble.height;
+                // natural (unwrapped) width of the prompt, used to hug it
+                user-measure := Text {
+                    visible: false;
+                    text: entry.text;
+                    font-size: Theme.font-ui;
                 }
 
-                user-col := VerticalLayout {
-                    spacing: 4px;
-                    horizontal-stretch: 1;
-                    alignment: start;
+                bubble := Rectangle {
+                    x: parent.width - self.width;
+                    width: min(parent.width, user-measure.preferred-width + 26px);
+                    height: user-txt.preferred-height + 16px;
+                    border-radius: 10px;
+                    background: Theme.accent.transparentize(0.84);
+                    border-width: 1px;
+                    border-color: Theme.accent.transparentize(0.7);
 
-                    if entry.detail != "" : Text {
-                        text: "\u{EA7B} " + entry.detail;
-                        color: Theme.text-faint;
-                        font-size: 10px;
-                        overflow: elide;
-                    }
-
-                    Text {
+                    user-txt := Text {
+                        x: 12px;
+                        y: 8px;
+                        width: parent.width - 24px;
                         text: entry.text;
                         color: Theme.text-primary;
                         font-size: Theme.font-ui;
@@ -137,7 +150,7 @@ component EntryRow inherits Rectangle {
                 y: 2px;
                 width: parent.width - 4px;
                 text: entry.text;
-                color: Theme.text-secondary;
+                color: Theme.text-primary;
                 font-size: Theme.font-ui;
                 wrap: word-wrap;
                 vertical-alignment: top;
@@ -299,13 +312,11 @@ component EntryRow inherits Rectangle {
                     spacing: 6px;
                     alignment: start;
 
-                    Text {
+                    MIconRow {
                         width: 10px;
-                        text: entry.expanded ? "\u{EA62}" : "\u{EA61}";
-                        font-family: "Symbols Nerd Font";
-                        color: Theme.text-faint;
-                        font-size: 10px;
-                        vertical-alignment: center;
+                        name: entry.expanded ? "ui/chevron-down" : "ui/chevron-right";
+                        size: 11px;
+                        tint: Theme.text-faint;
                     }
                     Text {
                         text: entry.detail;
@@ -369,13 +380,11 @@ component EntryRow inherits Rectangle {
                     spacing: 6px;
                     alignment: start;
 
-                    Text {
+                    MIconRow {
                         width: 10px;
-                        text: entry.expanded ? "\u{EA62}" : "\u{EA61}";
-                        font-family: "Symbols Nerd Font";
-                        color: Theme.text-faint;
-                        font-size: 10px;
-                        vertical-alignment: center;
+                        name: entry.expanded ? "ui/chevron-down" : "ui/chevron-right";
+                        size: 11px;
+                        tint: Theme.text-faint;
                     }
                     StatusGlyph { status: "ok"; }
                     Text {
@@ -442,14 +451,12 @@ component EntryRow inherits Rectangle {
                     spacing: 6px;
                     alignment: start;
 
-                    Text {
+                    MIconRow {
                         width: 10px;
-                        text: entry.expanded ? "\u{EA62}"
-                            : (entry.output != "" ? "\u{EA61}" : "");
-                        font-family: "Symbols Nerd Font";
-                        color: Theme.text-faint;
-                        font-size: 10px;
-                        vertical-alignment: center;
+                        name: entry.expanded ? "ui/chevron-down"
+                            : (entry.output != "" ? "ui/chevron-right" : "");
+                        size: 11px;
+                        tint: Theme.text-faint;
                     }
 
                     StatusGlyph { status: entry.status; }
@@ -569,33 +576,146 @@ component EntryRow inherits Rectangle {
             }
         }
 
-        // ── Error ────────────────────────────────────────────────────────
+        // ── Error card: headline + provider message + actions ───────────
+        // text = headline, detail = message (soft-broken so long URLs wrap),
+        // elapsed = "HTTP 429" badge, output = raw payload behind Details.
+        // Every Text sits in a plain Rectangle with an explicit width: a
+        // wrapped Text inside a layout reports its longest word as its
+        // minimum width and would push the card past the panel edge.
         if entry.kind == "error" : Rectangle {
             vertical-stretch: 0;
-            height: err-text.preferred-height + 16px;
-            border-radius: 6px;
-            background: Theme.danger.transparentize(0.92);
+            height: err-col.preferred-height;
+            border-radius: 8px;
+            background: Theme.danger.transparentize(0.93);
             border-width: 1px;
-            border-color: Theme.danger.transparentize(0.5);
+            border-color: Theme.danger.transparentize(0.6);
+            clip: true;
 
-            HorizontalLayout {
-                padding: 8px;
-                padding-left: 10px;
-                spacing: 8px;
+            err-col := VerticalLayout {
+                alignment: start;
+                padding: 12px;
+                spacing: 6px;
 
-                Text {
-                    width: 12px;
-                    text: "✕";
-                    color: Theme.danger;
-                    font-size: 10px;
-                    vertical-alignment: top;
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    MIconRow {
+                        width: 16px;
+                        name: "ui/error";
+                        size: 15px;
+                        tint: Theme.danger;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: entry.text;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-ui;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if entry.elapsed != "" : Rectangle {
+                        width: badge-txt.preferred-width + 12px;
+                        border-radius: 4px;
+                        background: Theme.danger.transparentize(0.82);
+                        badge-txt := Text {
+                            text: entry.elapsed;
+                            color: Theme.danger;
+                            font-family: Theme.font-mono;
+                            font-size: 9px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
                 }
-                err-text := Text {
-                    text: entry.text;
-                    color: Theme.danger;
-                    font-size: Theme.font-small;
-                    wrap: word-wrap;
-                    vertical-alignment: top;
+
+                if entry.detail != "" : Rectangle {
+                    vertical-stretch: 0;
+                    height: err-msg.preferred-height;
+                    err-msg := Text {
+                        x: 24px;
+                        width: parent.width - 24px;
+                        text: entry.detail;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                        vertical-alignment: top;
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-top: 2px;
+                    spacing: 4px;
+                    alignment: start;
+
+                    if entry.output != "" : Rectangle {
+                        width: det-lbl.preferred-width + 30px;
+                        height: 22px;
+                        border-radius: 4px;
+                        background: det-t.has-hover ? Theme.danger.transparentize(0.85) : transparent;
+                        HorizontalLayout {
+                            padding-left: 4px;
+                            spacing: 4px;
+                            alignment: start;
+                            MIconRow {
+                                width: 12px;
+                                name: entry.expanded ? "ui/chevron-down" : "ui/chevron-right";
+                                size: 11px;
+                                tint: Theme.text-muted;
+                            }
+                            det-lbl := Text {
+                                text: entry.expanded ? "Hide details" : "Details";
+                                color: Theme.text-muted;
+                                font-size: Theme.font-small;
+                                vertical-alignment: center;
+                            }
+                        }
+                        det-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle(entry.idx); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: prov-lbl.preferred-width + 16px;
+                        height: 22px;
+                        border-radius: 4px;
+                        background: prov-t.has-hover ? Theme.danger.transparentize(0.85) : transparent;
+                        prov-lbl := Text {
+                            text: "Switch provider";
+                            color: Theme.accent;
+                            font-size: Theme.font-small;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        prov-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.manage-providers(); }
+                        }
+                    }
+                }
+
+                if entry.expanded && entry.output != "" : Rectangle {
+                    vertical-stretch: 0;
+                    height: raw-txt.preferred-height + 16px;
+                    border-radius: 5px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    raw-txt := Text {
+                        x: 8px;
+                        y: 8px;
+                        width: parent.width - 16px;
+                        text: entry.output;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: 10px;
+                        wrap: char-wrap;
+                        vertical-alignment: top;
+                    }
                 }
             }
         }
@@ -618,12 +738,10 @@ component SuggestionRow inherits Rectangle {
         spacing: 8px;
         alignment: start;
 
-        Text {
-            text: "\u{EA61}";
-            font-family: "Symbols Nerd Font";
-            color: Theme.accent;
-            font-size: 10px;
-            vertical-alignment: center;
+        MIconRow {
+            name: "ui/terminal";
+            size: 12px;
+            tint: Theme.accent;
         }
         Text {
             horizontal-stretch: 1;
@@ -765,14 +883,11 @@ export component AgentConversation inherits Rectangle {
                         if root.active-session-status != "" : StatusGlyph {
                             status: root.active-session-status;
                         }
-                        if root.active-session-status == "" : Text {
+                        if root.active-session-status == "" : MIconRow {
                             width: 13px;
-                            text: "\u{EC20}";
-                            font-family: "Symbols Nerd Font";
-                            font-size: 12px;
-                            color: Theme.accent;
-                            vertical-alignment: center;
-                            horizontal-alignment: center;
+                            name: "ui/agent";
+                            size: 13px;
+                            tint: Theme.accent;
                         }
 
                         Text {
@@ -785,12 +900,10 @@ export component AgentConversation inherits Rectangle {
                             overflow: elide;
                         }
 
-                        if root.sessions.length > 0 : Text {
-                            text: "\u{EA62}";
-                            font-family: "Symbols Nerd Font";
-                            color: Theme.text-muted;
-                            font-size: 10px;
-                            vertical-alignment: center;
+                        if root.sessions.length > 0 : MIconRow {
+                            name: "ui/chevron-down";
+                            size: 11px;
+                            tint: Theme.text-muted;
                         }
                     }
 
@@ -888,12 +1001,10 @@ export component AgentConversation inherits Rectangle {
                                                     y: 8px;
                                                     border-radius: 2px;
                                                     background: del-t.has-hover ? Theme.danger.transparentize(0.8) : transparent;
-                                                    Text {
-                                                        text: "✕";
-                                                        color: del-t.has-hover ? Theme.danger : Theme.text-faint;
-                                                        font-size: 9px;
-                                                        horizontal-alignment: center;
-                                                        vertical-alignment: center;
+                                                    MIcon {
+                                                        name: "ui/close";
+                                                        size: 10px;
+                                                        tint: del-t.has-hover ? Theme.danger : Theme.text-faint;
                                                     }
                                                     del-t := TouchArea {
                                                         mouse-cursor: pointer;
@@ -920,15 +1031,13 @@ export component AgentConversation inherits Rectangle {
 
                 IconButton {
                     y: (parent.height - self.height) / 2;
-                    glyph: "\u{EA60}";
-                    symbol: true;
+                    glyph: "ui/plus";
                     clicked => { root.new-conversation(); }
                 }
 
                 IconButton {
                     y: (parent.height - self.height) / 2;
-                    glyph: "\u{F0493}";
-                    symbol: true;
+                    glyph: "ui/plugins";
                     clicked => { root.manage-providers(); }
                 }
             }
@@ -960,12 +1069,10 @@ export component AgentConversation inherits Rectangle {
                         padding-left: 8px;
                         padding-right: 8px;
 
-                        Text {
-                            text: "\u{EC20}";
-                            color: Theme.accent;
-                            font-family: "Symbols Nerd Font";
-                            font-size: 26px;
-                            horizontal-alignment: center;
+                        MIconRow {
+                            name: "ui/agent";
+                            size: 30px;
+                            tint: Theme.accent;
                         }
                         Text {
                             text: "Magma Agent";
@@ -1005,6 +1112,7 @@ export component AgentConversation inherits Rectangle {
                         toggle(idx) => { root.toggle-expanded(idx); }
                         copy-code(idx) => { root.copy-code(idx); }
                         insert-code(idx) => { root.insert-code(idx); }
+                        manage-providers => { root.manage-providers(); }
                     }
 
                     if root.can-execute-plan : Rectangle {
@@ -1012,7 +1120,7 @@ export component AgentConversation inherits Rectangle {
                         border-radius: 5px;
                         background: exec-t.has-hover ? Theme.accent.darker(0.1) : Theme.accent;
                         Text {
-                            text: "Execute Plan →";
+                            text: "Execute Plan";
                             color: white;
                             font-size: Theme.font-small;
                             font-weight: 600;
@@ -1030,7 +1138,7 @@ export component AgentConversation inherits Rectangle {
                         border-radius: 5px;
                         background: cont-t.has-hover ? Theme.accent.darker(0.1) : Theme.accent;
                         Text {
-                            text: "Continue (+20 turns) →";
+                            text: "Continue (+20 turns)";
                             color: white;
                             font-size: Theme.font-small;
                             font-weight: 600;
@@ -1061,12 +1169,20 @@ export component AgentConversation inherits Rectangle {
                 drop-shadow-blur: 8px;
                 drop-shadow-color: #00000044;
 
-                Text {
-                    text: "↓ latest";
-                    color: Theme.text-primary;
-                    font-size: 10px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 3px;
+                    MIconRow {
+                        name: "ui/chevron-down";
+                        size: 10px;
+                        tint: Theme.text-primary;
+                    }
+                    Text {
+                        text: "latest";
+                        color: Theme.text-primary;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                    }
                 }
 
                 TouchArea {
@@ -1105,13 +1221,11 @@ export component AgentConversation inherits Rectangle {
                             spacing: 6px;
                             alignment: start;
 
-                            Text {
+                            MIconRow {
                                 width: 14px;
-                                text: "\u{F03E4}";
-                                font-family: "Symbols Nerd Font";
-                                color: Theme.warning;
-                                font-size: 12px;
-                                vertical-alignment: center;
+                                name: "ui/clock";
+                                size: 14px;
+                                tint: Theme.warning;
                             }
                             Text {
                                 horizontal-stretch: 1;
@@ -1308,21 +1422,17 @@ export component AgentConversation inherits Rectangle {
                                 spacing: 8px;
                                 alignment: start;
 
-                                Text {
+                                MIconRow {
                                     width: 10px;
-                                    text: root.files-expanded ? "\u{EA62}" : "\u{EA61}";
-                                    font-family: "Symbols Nerd Font";
-                                    color: Theme.text-muted;
-                                    font-size: 10px;
-                                    vertical-alignment: center;
+                                    name: root.files-expanded ? "ui/chevron-down" : "ui/chevron-right";
+                                    size: 11px;
+                                    tint: Theme.text-muted;
                                 }
 
-                                Text {
-                                    text: "\u{EA7B}";
-                                    font-family: "Symbols Nerd Font";
-                                    color: root.changed-count > 0 ? Theme.accent : Theme.text-muted;
-                                    font-size: 11px;
-                                    vertical-alignment: center;
+                                MIconRow {
+                                    name: "ui/file";
+                                    size: 13px;
+                                    tint: root.changed-count > 0 ? Theme.accent : Theme.text-muted;
                                 }
 
                                 Text {

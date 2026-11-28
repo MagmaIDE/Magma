@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MIcon, MIconRow } from "icon.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Field } from "controls.slint";
 
@@ -51,22 +52,26 @@ component CardRow inherits Rectangle {
         spacing: 8px;
         alignment: start;
 
-        if root.card.logo.width > 0 : Image {
+        // A fixed-height child of a layout is top-aligned in its cell, so the
+        // logo sits in a stretching 20px column and centers itself; `contain`
+        // keeps non-square marks at their aspect instead of stretching them.
+        if root.card.logo.width > 0 : Rectangle {
             width: 20px;
-            height: 20px;
-            source: root.card.logo;
-            colorize: Theme.text-primary;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+            Image {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 18px;
+                height: 18px;
+                source: root.card.logo;
+                colorize: Theme.text-primary;
+                image-fit: contain;
+            }
         }
-        if root.card.logo.width <= 0 : Text {
+        if root.card.logo.width <= 0 && root.card.glyph != "" : MIconRow {
             width: 20px;
-            text: root.card.glyph;
-            color: Theme.text-secondary;
-            font-family: "Symbols Nerd Font";
-            font-size: 14px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+            name: root.card.glyph;
+            size: 16px;
+            tint: Theme.text-secondary;
         }
 
         VerticalLayout {
@@ -180,12 +185,12 @@ component AuthPanel inherits Rectangle {
             y: 2px;
             border-radius: Theme.radius;
             background: back-touch.has-hover ? Theme.fill : transparent;
-            Text {
-                text: "←";
-                color: Theme.text-secondary;
-                font-size: 14px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            MIcon {
+                width: 100%;
+                height: 100%;
+                name: "ui/back";
+                size: 15px;
+                tint: Theme.text-secondary;
             }
             back-touch := TouchArea {
                 mouse-cursor: pointer;
@@ -202,17 +207,15 @@ component AuthPanel inherits Rectangle {
                 alignment: start;
                 if root.auth.provider-logo.width > 0 : Image {
                     width: 16px;
-                    height: 16px;
                     source: root.auth.provider-logo;
                     colorize: Theme.text-primary;
+                    image-fit: contain;
                     vertical-alignment: center;
                 }
-                if root.auth.provider-logo.width <= 0 : Text {
-                    text: root.auth.provider-glyph;
-                    color: Theme.text-secondary;
-                    font-family: "Symbols Nerd Font";
-                    font-size: 15px;
-                    vertical-alignment: center;
+                if root.auth.provider-logo.width <= 0 && root.auth.provider-glyph != "" : MIconRow {
+                    name: root.auth.provider-glyph;
+                    size: 16px;
+                    tint: Theme.text-secondary;
                 }
                 Text {
                     text: "Connect to " + root.auth.provider-name;
