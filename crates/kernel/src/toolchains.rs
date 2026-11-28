@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use crate::run_config::RunConfig;
+use crate::run_config::{RunConfig, RunOptionSpec};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolchainAction {
@@ -58,6 +58,9 @@ pub struct ToolchainInfo {
     pub owner: String,
     /// Where to fetch the toolchain from when its program is missing.
     pub install: Option<ToolchainInstall>,
+    /// Typed run-config options declared by this toolchain to customize its
+    /// build and run actions.
+    pub options: Vec<RunOptionSpec>,
 }
 
 impl ToolchainInfo {
@@ -332,6 +335,9 @@ pub fn merge_run_configs(
 ) {
     for (name, action) in &toolchain.actions {
         if let Some(existing) = configs.iter_mut().find(|c| &c.name == name) {
+            if existing.toolchain.is_none() {
+                existing.toolchain = Some(toolchain.id.clone());
+            }
             if !saved_from_disk {
                 if action.debuggable {
                     existing.debuggable = true;
@@ -350,6 +356,8 @@ pub fn merge_run_configs(
             env: action.env.clone(),
             build_before_run: action.build_before_run.clone(),
             debuggable: action.debuggable,
+            toolchain: Some(toolchain.id.clone()),
+            options: HashMap::new(),
         });
     }
 }

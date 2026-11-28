@@ -160,6 +160,8 @@ fn s4_run_project_reports_output_and_exit() {
         env: Default::default(),
         build_before_run: None,
         debuggable: true,
+        toolchain: None,
+        options: Default::default(),
     });
 
     execute_command_line(&mut ed, "run-config run").unwrap();
@@ -191,6 +193,8 @@ fn s5_debug_config_launches_the_configured_program() {
         env: Default::default(),
         build_before_run: None,
         debuggable: true,
+        toolchain: None,
+        options: Default::default(),
     });
     // debug-config resolves the adapter from the language's candidates and
     // launches the config's program as the debuggee.

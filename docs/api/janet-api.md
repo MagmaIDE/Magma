@@ -1646,16 +1646,21 @@ the gaps) and an active config is selected automatically.  Actions are
 structured program/argument lists, never shell strings, and may declare
 `:cwd`, `:env`, `:debuggable`, and `:build-before` (naming another action to
 complete first).  Re-registering the same id from the same plugin replaces
-the entry; another plugin claiming the id is an error.  An optional
+the entry; another plugin claiming the id is an error.  An optional `:options` array declares typed run-configuration customization
+fields (`:key`, `:label`, `:description`, `:kind` in `"bool"` / `"enum"` /
+`"str"` / `"int"`, `:default`, `:choices`, `:omit-default`, `:actions`, and
+`:apply` as `{:flag ...}`, `{:flag-value ...}`, `{:prefix ...}`, `{:env ...}`,
+`:positional`, or `:split-args`) that parameterize matching actions when a run
+configuration launches.  An optional
 `:install` pin (`{:url :sha256 :format :bin}`) lets the editor fetch the
 toolchain when its program is missing; landed binaries are found through the
 task PATH.
 
-### `(toolchain/registered)` → `[{:id :language :detect :actions :lifecycle :debug-adapter :install :plugin} …]`
+### `(toolchain/registered)` → `[{:id :language :detect :actions :lifecycle :debug-adapter :install :options :plugin} …]`
 
 All registered toolchains with their detection markers, declared actions,
-ordered lifecycle phase names, debug adapter declaration, and install pin
-(nil when absent).
+ordered lifecycle phase names, debug adapter declaration, run-config option
+schemas, and install pin (nil when absent).
 
 Return an array of line numbers (integers) for all breakpoints set in `file`.
 
@@ -2279,14 +2284,25 @@ manifest and enables the plugin again.
 
 ## run-config/ — Run Configuration Contribution
 
-### `(run-config/register name command &opt args cwd debuggable build-before)` → `:ok`
+### `(run-config/register name command &opt args cwd debuggable build-before toolchain options)` → `:ok`
 
 Add or replace a named run configuration: the program to spawn, its argument
 array, an optional working directory (nil resolves to the project root),
-whether a debug session can launch from it, and an optional dependency on
-another configuration that must complete first.  Language plugins contribute
+whether a debug session can launch from it, an optional dependency on
+another configuration that must complete first, an optional toolchain id, and
+an optional table of option key → value overrides.  Language plugins contribute
 their build/test/run definitions through this — the editor does not
 hard-code per-language commands.
+
+### `(run-config/set-option name key value)` → `:ok`
+
+Set or clear (when `value` is nil or empty) a single option override on a named
+run configuration.
+
+### `(run-config/get name)` → `{:name :command :args :cwd :debuggable :build-before :toolchain :options}` or nil
+
+Return a table describing a named run configuration, or nil if no configuration
+with that name exists.
 
 ## template/ — Project Templates
 

@@ -23,7 +23,13 @@
                            "run"       {:program "cmake" :args ["--build" "build" "--target" "run"] :debuggable true}
                            "clean"     {:program "cmake" :args ["--build" "build" "--target" "clean"]}
                            "lint"      {:program "clang-tidy" :args ["-p" "build"]}
-                           "format"    {:program "clang-format" :args ["-i" "-style=file" "--fallback-style=LLVM"]}}}
+                           "format"    {:program "clang-format" :args ["-i" "-style=file" "--fallback-style=LLVM"]}}
+                 :options [{:key "build-type" :label "Build type" :description "CMake build configuration" :kind "enum" :default "Debug" :choices ["Debug" "Release" "RelWithDebInfo" "MinSizeRel"] :omit-default true :apply {:prefix "-DCMAKE_BUILD_TYPE="} :actions ["configure"]}
+                           {:key "generator" :label "Generator" :description "CMake build system generator (-G, e.g. Ninja)" :kind "str" :apply {:flag-value "-G"} :actions ["configure"]}
+                           {:key "target" :label "Build target" :description "Specific CMake target to build (--target)" :kind "str" :apply {:flag-value "--target"} :actions ["build"]}
+                           {:key "jobs" :label "Parallel jobs" :description "Number of concurrent build jobs (-j, 0 = default)" :kind "int" :default "0" :omit-default true :apply {:prefix "-j"} :actions ["build"]}
+                           {:key "test-filter" :label "Test regex" :description "Run CTest tests matching regex (-R)" :kind "str" :apply {:flag-value "-R"} :actions ["test"]}
+                           {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to cmake/ctest" :kind "str" :apply :split-args}]}
                 {:id "c.meson"
                  :language "c"
                  :detect ["meson.build"]
@@ -32,7 +38,10 @@
                  :actions {"configure" {:program "meson" :args ["setup" "build"]}
                            "build"     {:program "meson" :args ["compile" "-C" "build"]}
                            "test"      {:program "meson" :args ["test" "-C" "build"]}
-                           "clean"     {:program "meson" :args ["compile" "-C" "build" "--clean"]}}}
+                           "clean"     {:program "meson" :args ["compile" "-C" "build" "--clean"]}}
+                 :options [{:key "build-type" :label "Build type" :description "Meson build type (--buildtype)" :kind "enum" :default "debug" :choices ["debug" "debugoptimized" "release" "minsize"] :omit-default true :apply {:prefix "--buildtype="} :actions ["configure"]}
+                           {:key "jobs" :label "Parallel jobs" :description "Concurrent compile jobs (-j, 0 = default)" :kind "int" :default "0" :omit-default true :apply {:prefix "-j"} :actions ["build"]}
+                           {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to meson" :kind "str" :apply :split-args}]}
                 {:id "c.makefile"
                  :language "c"
                  :detect ["Makefile"]
@@ -42,5 +51,8 @@
                            "test"  {:program "make" :args ["test"]}
                            "run"   {:program "make" :args ["run"] :debuggable true}
                            "clean" {:program "make" :args ["clean"]}
-                           "lint"  {:program "clang-tidy" :args []}}}]
+                           "lint"  {:program "clang-tidy" :args []}}
+                 :options [{:key "jobs" :label "Parallel jobs" :description "Concurrent make jobs (-j, 0 = default)" :kind "int" :default "0" :omit-default true :apply {:prefix "-j"} :actions ["build" "test"]}
+                           {:key "target" :label "Make target" :description "Specific Makefile target" :kind "str" :apply :positional :actions ["build"]}
+                           {:key "extra-args" :label "Extra arguments" :description "Additional flags or variables (e.g. CFLAGS=-O2)" :kind "str" :apply :split-args}]}]
    :capabilities [:process-execution :editor-access]})

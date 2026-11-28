@@ -124,6 +124,8 @@ fn build_run_config(s: &AppState, tc_id: &str, action_name: &str) -> Option<(Run
         env: action.env.clone(),
         build_before_run: action.build_before_run.clone(),
         debuggable: action.debuggable,
+        toolchain: Some(tc.id.clone()),
+        options: HashMap::new(),
     };
     Some((cfg, tc.debug_adapter.clone()))
 }

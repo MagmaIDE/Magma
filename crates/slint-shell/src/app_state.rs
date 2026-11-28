@@ -11,7 +11,7 @@ use kernel::runtime::BackgroundEvent;
 use kernel::state::Editor;
 use kernel::workspace::WorkspaceRuntime;
 
-use crate::actions::picker;
+use crate::actions::{picker, run_config};
 use crate::sync;
 use crate::{BuildToolRow, CompletionEntry, DbCell, DbGridColumn, DbTreeRow, FindRow, GitHistoryRow, HoverLine, LanguageItem, MenuItem, OutputLine, ProblemRow, ProgressTask, TabItem, TemplateItem, TreeItem, WelcomeWindow};
 use crate::context;
@@ -113,6 +113,8 @@ pub(crate) struct AppState {
     pub(crate) db_tree_filter_active: bool,
     /// The open data-source dialog (None while closed).
     pub(crate) db_dialog: Option<DbDialog>,
+    /// The open Run Configurations dialog (None while closed).
+    pub(crate) run_config_dialog: Option<run_config::RunConfigDialog>,
     pub(crate) debug_expanded: HashSet<i64>,
     /// The scope reference those expansions belong to; a new stop resets.
     pub(crate) debug_scope_seen: Option<i64>,
@@ -225,6 +227,7 @@ pub(crate) struct AppState {
     pub(crate) m_db_tree: sync::ModelGate<DbTreeRow>,
     pub(crate) m_db_columns: sync::ModelGate<DbGridColumn>,
     pub(crate) m_build_rows: sync::ModelGate<BuildToolRow>,
+    pub(crate) m_toolbar_run_configs: sync::ModelGate<slint::SharedString>,
     pub(crate) db_rows_cache: Vec<(String, String, Vec<DbCell>)>,
 }
 

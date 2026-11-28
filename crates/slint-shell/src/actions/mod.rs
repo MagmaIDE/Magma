@@ -21,6 +21,7 @@ pub(crate) mod find_bar;
 pub(crate) mod fonts;
 mod navigation;
 pub(crate) mod picker;
+pub(crate) mod run_config;
 mod settings;
 mod tree;
 
@@ -41,6 +42,7 @@ pub(crate) fn install(app: &crate::AppWindow, state: Rc<RefCell<AppState>>) {
     dock::install(&app, Rc::clone(&state));
     db::install(&app, Rc::clone(&state));
     build_tools::install(&app, Rc::clone(&state));
+    run_config::install(&app, Rc::clone(&state));
     debug::install(&app, Rc::clone(&state));
     agent::install(&app, Rc::clone(&state));
     settings::install(&app, Rc::clone(&state));

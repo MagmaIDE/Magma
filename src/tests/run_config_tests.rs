@@ -22,6 +22,8 @@ fn make_config(name: &str, command: &str, args: &[&str]) -> RunConfig {
         env: Default::default(),
         build_before_run: None,
         debuggable: false,
+        toolchain: None,
+        options: Default::default(),
     }
 }
 
@@ -405,4 +407,79 @@ fn failing_cargo_build_lands_as_clickable_diagnostics() {
     assert!(entry.filename.ends_with("src/main.rs"), "entry points at the source: {}", entry.filename);
     assert_eq!(entry.line, 1);
     assert!(!entry.message.is_empty());
+}
+
+#[test]
+fn launch_with_toolchains_applies_configured_options_to_spawned_task() {
+    let (_rt, bg, mut rx) = bg_pair();
+    let root = temp_root("options_launch");
+
+    let mut actions = std::collections::BTreeMap::new();
+    actions.insert(
+        "run".to_string(),
+        crate::kernel::toolchains::ToolchainAction {
+            program: "/usr/bin/env".to_string(),
+            args: vec![],
+            cwd: None,
+            env: Default::default(),
+            build_before_run: None,
+            debuggable: false,
+        },
+    );
+    let tc = crate::kernel::toolchains::ToolchainInfo {
+        id: "test.tc".to_string(),
+        language: "testlang".to_string(),
+        detect_markers: vec!["marker".to_string()],
+        actions,
+        lifecycle: vec![],
+        debug_adapter: None,
+        install: None,
+        options: vec![
+            crate::kernel::run_config::RunOptionSpec {
+                key: "greeting".into(),
+                label: "Greeting".into(),
+                description: String::new(),
+                kind: crate::kernel::run_config::RunOptionKind::Str,
+                default: String::new(),
+                choices: vec![],
+                apply: crate::kernel::run_config::OptionApply::Env("MAGMA_TEST_OPT".into()),
+                actions: vec!["run".into()],
+                omit_default: false,
+            },
+            crate::kernel::run_config::RunOptionSpec {
+                key: "extra".into(),
+                label: "Extra".into(),
+                description: String::new(),
+                kind: crate::kernel::run_config::RunOptionKind::Str,
+                default: String::new(),
+                choices: vec![],
+                apply: crate::kernel::run_config::OptionApply::SplitArgs,
+                actions: vec!["run".into()],
+                omit_default: false,
+            },
+        ],
+        owner: "test".to_string(),
+    };
+
+    let mut cfg = make_config("run", "/bin/sh", &["-c", "echo $MAGMA_TEST_OPT $1", "_"]);
+    cfg.toolchain = Some("test.tc".into());
+    cfg.options.insert("greeting".into(), "hello-opt".into());
+    cfg.options.insert("extra".into(), "world-arg".into());
+
+    let mut mgr = RunConfigManager::default();
+    mgr.upsert(cfg);
+    let mut sched = crate::kernel::task::TaskScheduler::new();
+    let id = mgr
+        .launch_with_toolchains("run", &[tc], "testlang", &mut sched, &bg, &root)
+        .unwrap();
+
+    let completions = wait_for_completions(&mut rx, None, 1);
+    assert_eq!(completions.len(), 1, "task {id} must complete");
+    let (code, stdout) = &completions[0];
+    assert_eq!(*code, 0);
+    assert!(
+        stdout.contains("hello-opt world-arg"),
+        "spawned task must receive resolved env and args, got: {stdout:?}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }

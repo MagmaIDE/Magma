@@ -63,6 +63,8 @@ pub fn menu_items(title: &'static str) -> Vec<MenuItem> {
             ("Debug", "debug-config"),
             ("Stop", "stop-config"),
             ("", ""),
+            ("Edit Configurations…", "dialog:run-configs"),
+            ("", ""),
             ("Refresh Version Control", "vc-refresh"),
         ],
     };

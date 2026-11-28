@@ -12,6 +12,7 @@ mod hover;
 mod hover_spans;
 mod overlays;
 mod render;
+mod run_config;
 pub(crate) mod scrollbar;
 pub(crate) mod terminal;
 mod tool_windows;
@@ -327,6 +328,7 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
 
     agent::sync(&app, state);
     build_tools::sync(&app, state);
+    run_config::sync(&app, state);
     tool_windows::sync_commit(&app, &mut state.editor, &state.message);
     tool_windows::sync_debug(&app, state);
     db::sync(&app, state);

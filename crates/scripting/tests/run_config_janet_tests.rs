@@ -177,6 +177,8 @@ fn run_config_launches_the_named_config_process() {
                 env: Default::default(),
                 build_before_run: None,
                 debuggable: false,
+                toolchain: None,
+                options: Default::default(),
             });
 
         let r = scripting::eval_result(r#"(editor/run-command "run-config" "test")"#);
@@ -214,6 +216,8 @@ fn dbg_start_launches_the_active_run_config() {
                 env: Default::default(),
                 build_before_run: None,
                 debuggable: true,
+                toolchain: None,
+                options: Default::default(),
             });
         ed.project_manager.run_configs.active = Some("run".to_string());
 
@@ -244,5 +248,121 @@ fn dbg_start_launches_the_active_run_config() {
 
         ed.debug.disconnect_all();
         std::fs::remove_dir_all(&tmp).ok();
+    });
+}
+
+#[test]
+fn toolchain_register_parses_options_and_run_config_set_option_updates_state() {
+    janet_bg_test!(ed, _bg_rx, {
+        let r = scripting::eval_result(
+            r#"(toolchain/register
+                 {:id "zz.opt-test"
+                  :language "zzlang"
+                  :detect ["zz.toml"]
+                  :actions {"build" {:program "zz" :args ["build"]}
+                            "run"   {:program "zz" :args ["run"] :debuggable true}}
+                  :options [{:key "release"
+                             :label "Release"
+                             :description "Optimized build"
+                             :kind "bool"
+                             :default "false"
+                             :apply {:flag "--release"}
+                             :actions ["build" "run"]}
+                            {:key "mode"
+                             :label "Mode"
+                             :kind "enum"
+                             :default "dev"
+                             :choices ["dev" "prod"]
+                             :omit-default true
+                             :apply {:env "ZZ_MODE"}}]})"#,
+        );
+        assert!(r.is_ok(), "toolchain/register with :options must succeed: {r:?}");
+        let tc = ed.toolchains.get("zz.opt-test").expect("toolchain registered");
+        assert_eq!(tc.options.len(), 2);
+        assert_eq!(tc.options[0].key, "release");
+        assert_eq!(tc.options[1].choices, vec!["dev", "prod"]);
+        assert!(tc.options[1].omit_default);
+
+        let reg = scripting::eval_result(
+            r#"(run-config/register "zz-build" "zz" @["build"] nil false nil "zz.opt-test" {"release" "true"})"#,
+        );
+        assert!(reg.is_ok(), "run-config/register with toolchain+options: {reg:?}");
+        let set_r = scripting::eval_result(r#"(run-config/set-option "zz-build" "mode" "prod")"#);
+        assert!(set_r.is_ok(), "run-config/set-option must succeed: {set_r:?}");
+
+        let cfg = ed.project_manager.run_configs.named("zz-build").unwrap();
+        assert_eq!(cfg.toolchain.as_deref(), Some("zz.opt-test"));
+        assert_eq!(cfg.options.get("release").map(String::as_str), Some("true"));
+        assert_eq!(cfg.options.get("mode").map(String::as_str), Some("prod"));
+
+        let got = scripting::eval_result(r#"(get (get (run-config/get "zz-build") :options) "mode")"#)
+            .unwrap();
+        assert_eq!(got, "\"prod\"");
+
+        // Clearing an option with nil removes it.
+        scripting::eval_result(r#"(run-config/set-option "zz-build" "mode" nil)"#).unwrap();
+        assert!(
+            !ed.project_manager
+                .run_configs
+                .named("zz-build")
+                .unwrap()
+                .options
+                .contains_key("mode")
+        );
+    });
+}
+
+#[test]
+fn bundled_language_plugins_register_run_config_options() {
+    janet_bg_test!(ed, _bg_rx, {
+        let plugins_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../plugins");
+        let dir_str = plugins_dir.canonicalize().unwrap().to_string_lossy().into_owned();
+        let res = scripting::eval_result(&format!(r#"(plugin/discover "{dir_str}")"#));
+        assert!(res.is_ok(), "plugin/discover must succeed: {res:?}");
+
+        for tc_id in [
+            "rust.cargo",
+            "go.toolchain",
+            "c.cmake",
+            "c.meson",
+            "c.makefile",
+            "cpp.cmake",
+            "python.uv",
+            "python.toolchain",
+            "javascript.node",
+            "typescript.node",
+            "java.maven",
+            "java.gradle",
+            "kotlin.gradle",
+            "zig.toolchain",
+            "swift.package",
+            "dart.pub",
+            "scala.sbt",
+            "groovy.gradle",
+            "haskell.cabal",
+            "ocaml.dune",
+            "elixir.mix",
+            "erlang.rebar3",
+            "clojure.deps",
+            "ruby.bundler",
+            "php.composer",
+            "nim.nimble",
+            "nix.flake",
+            "janet.jpm",
+            "perl.toolchain",
+            "r.toolchain",
+            "lua.toolchain",
+            "terraform.cli",
+        ] {
+            let tc = ed
+                .toolchains
+                .get(tc_id)
+                .unwrap_or_else(|| panic!("expected toolchain {tc_id} to be registered"));
+            assert!(
+                !tc.options.is_empty(),
+                "toolchain {tc_id} must declare at least one run-config option"
+            );
+        }
     });
 }

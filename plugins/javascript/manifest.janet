@@ -22,7 +22,10 @@
                            "test"    {:program "pnpm" :args ["test"] :debuggable true}
                            "run"     {:program "pnpm" :args ["start"] :debuggable true}
                            "lint"    {:program "pnpm" :args ["run" "lint"]}
-                           "format"  {:program "pnpm" :args ["exec" "prettier" "--write" "."]}}}
+                           "format"  {:program "pnpm" :args ["exec" "prettier" "--write" "."]}}
+                 :options [{:key "node-env" :label "NODE_ENV" :description "Runtime environment mode" :kind "enum" :default "default" :choices ["default" "development" "production" "test"] :omit-default true :apply {:env "NODE_ENV"} :actions ["build" "test" "run"]}
+                           {:key "node-options" :label "NODE_OPTIONS" :description "Node.js CLI flags (e.g. --max-old-space-size=4096)" :kind "str" :apply {:env "NODE_OPTIONS"} :actions ["build" "test" "run"]}
+                           {:key "extra-args" :label "Extra arguments" :description "Additional arguments passed to pnpm" :kind "str" :apply :split-args}]}
                 {:id "javascript.node"
                  :language "javascript"
                  :detect ["package.json"]
@@ -33,5 +36,8 @@
                            "test"    {:program "npm" :args ["test"] :debuggable true}
                            "run"     {:program "npm" :args ["start"] :debuggable true}
                            "lint"    {:program "npm" :args ["run" "lint"]}
-                           "format"  {:program "npx" :args ["prettier" "--write" "."]}}}]
+                           "format"  {:program "npx" :args ["prettier" "--write" "."]}}
+                 :options [{:key "node-env" :label "NODE_ENV" :description "Runtime environment mode" :kind "enum" :default "default" :choices ["default" "development" "production" "test"] :omit-default true :apply {:env "NODE_ENV"} :actions ["build" "test" "run"]}
+                           {:key "node-options" :label "NODE_OPTIONS" :description "Node.js CLI flags (e.g. --max-old-space-size=4096)" :kind "str" :apply {:env "NODE_OPTIONS"} :actions ["build" "test" "run"]}
+                           {:key "extra-args" :label "Extra arguments" :description "Additional arguments passed to npm" :kind "str" :apply :split-args}]}]
    :capabilities [:process-execution :editor-access]})

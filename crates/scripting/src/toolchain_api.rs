@@ -10,6 +10,7 @@ use super::conv;
 use super::jtable;
 use super::with_editor;
 use evil_janet::*;
+use kernel::run_config::{OptionApply, RunOptionKind, RunOptionSpec};
 use kernel::toolchains::{ToolchainAction, ToolchainInfo, ToolchainInstall};
 
 /// (toolchain/find name) → path or nil
@@ -111,6 +112,7 @@ unsafe extern "C-unwind" fn c_toolchain_register(argc: i32, argv: *mut Janet) ->
                 bin: jtable::get_str(i, "bin")?,
             })
         });
+        let options = parse_options(spec);
         let info = ToolchainInfo {
             id,
             language,
@@ -119,6 +121,7 @@ unsafe extern "C-unwind" fn c_toolchain_register(argc: i32, argv: *mut Janet) ->
             lifecycle,
             debug_adapter,
             install,
+            options,
             owner: jtable::get_str(spec, "plugin").unwrap_or_default(),
         };
         match ed.toolchains.register(info) {
@@ -126,6 +129,75 @@ unsafe extern "C-unwind" fn c_toolchain_register(argc: i32, argv: *mut Janet) ->
             Err(e) => conv::signal_err(&e),
         }
     })
+}
+
+/// Parse optional `:options` array of run-option spec tables from a toolchain spec.
+unsafe fn parse_options(spec: Janet) -> Vec<RunOptionSpec> {
+    unsafe {
+        let Some(entries) = jtable::get_spec_array(spec, "options") else {
+            return Vec::new();
+        };
+        let mut out = Vec::with_capacity(entries.len());
+        for opt in entries {
+            let Some(key) = jtable::get_str(opt, "key") else {
+                conv::signal_err("toolchain/register: option needs :key");
+            };
+            let label = jtable::get_str(opt, "label").unwrap_or_else(|| key.clone());
+            let description = jtable::get_str(opt, "description").unwrap_or_default();
+            let kind_str = jtable::get_str(opt, "kind").unwrap_or_else(|| "str".to_string());
+            let Some(kind) = RunOptionKind::parse(&kind_str) else {
+                conv::signal_err(&format!(
+                    "toolchain/register: option {key:?} has invalid :kind {kind_str:?}"
+                ));
+            };
+            let apply = parse_option_apply(opt, &key);
+            let default = jtable::get_str(opt, "default").unwrap_or_default();
+            let choices = jtable::get_str_array(opt, "choices").unwrap_or_default();
+            let actions = jtable::get_str_array(opt, "actions").unwrap_or_default();
+            let omit_default = jtable::get_bool(opt, "omit-default").unwrap_or(false);
+            out.push(RunOptionSpec {
+                key,
+                label,
+                description,
+                kind,
+                default,
+                choices,
+                apply,
+                actions,
+                omit_default,
+            });
+        }
+        out
+    }
+}
+
+unsafe fn parse_option_apply(opt: Janet, key: &str) -> OptionApply {
+    unsafe {
+        if let Some(apply_spec) = jtable::get_spec(opt, "apply") {
+            if let Some(f) = jtable::get_str(apply_spec, "flag") {
+                return OptionApply::Flag(f);
+            }
+            if let Some(f) = jtable::get_str(apply_spec, "flag-value") {
+                return OptionApply::FlagValue(f);
+            }
+            if let Some(p) = jtable::get_str(apply_spec, "prefix") {
+                return OptionApply::PrefixValue(p);
+            }
+            if let Some(e) = jtable::get_str(apply_spec, "env") {
+                return OptionApply::Env(e);
+            }
+        }
+        if let Some(s) = jtable::get_str(opt, "apply") {
+            match s.as_str() {
+                "positional" => return OptionApply::Positional,
+                "split-args" => return OptionApply::SplitArgs,
+                _ => {}
+            }
+        }
+        conv::signal_err(&format!(
+            "toolchain/register: option {key:?} needs valid :apply"
+        ));
+    }
 }
 
 /// `spec[:env]` as string→string pairs; None when absent or not a spec.
@@ -209,6 +281,29 @@ unsafe extern "C-unwind" fn c_toolchain_registered(_argc: i32, _argv: *mut Janet
                 janet_wrap_array(lifecycle),
             );
             janet_table_put(t_tbl, conv::keyword("plugin"), conv::string(&t.owner));
+            let opts = janet_array(t.options.len().max(1) as i32);
+            for opt in &t.options {
+                let ot = janet_wrap_table(janet_table(7));
+                let o_tbl = janet_unwrap_table(ot);
+                janet_table_put(o_tbl, conv::keyword("key"), conv::string(&opt.key));
+                janet_table_put(o_tbl, conv::keyword("label"), conv::string(&opt.label));
+                janet_table_put(o_tbl, conv::keyword("description"), conv::string(&opt.description));
+                janet_table_put(o_tbl, conv::keyword("kind"), conv::string(opt.kind.as_str()));
+                janet_table_put(o_tbl, conv::keyword("default"), conv::string(&opt.default));
+                janet_table_put(o_tbl, conv::keyword("omit-default"), conv::boolean(opt.omit_default));
+                let choices = janet_array(opt.choices.len().max(1) as i32);
+                for c in &opt.choices {
+                    janet_array_push(choices, conv::string(c));
+                }
+                janet_table_put(o_tbl, conv::keyword("choices"), janet_wrap_array(choices));
+                let actions = janet_array(opt.actions.len().max(1) as i32);
+                for a in &opt.actions {
+                    janet_array_push(actions, conv::string(a));
+                }
+                janet_table_put(o_tbl, conv::keyword("actions"), janet_wrap_array(actions));
+                janet_array_push(opts, ot);
+            }
+            janet_table_put(t_tbl, conv::keyword("options"), janet_wrap_array(opts));
             match &t.install {
                 Some(i) => {
                     let it = janet_wrap_table(janet_table(4));

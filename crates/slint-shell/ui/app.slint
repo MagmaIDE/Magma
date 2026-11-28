@@ -38,6 +38,7 @@ import {
 import { ProviderCard, AuthPanelView } from "components/agent-onboarding.slint";
 import { PickerChoice } from "components/agent-composer.slint";
 import { SettingsView, SettingsRow, PluginRow } from "views/settings-view.slint";
+import { RunConfigView, RunConfigItem, RunConfigOptionRow } from "views/run-config-view.slint";
 import { GalleryView, GalleryRow } from "views/icon-gallery-view.slint";
 import { PickerView, PickerRow } from "views/picker-view.slint";
 import { QuitView } from "views/quit-view.slint";
@@ -515,6 +516,39 @@ export component AppWindow inherits Window {
     callback build-row-run(string);
     callback build-row-debug(string);
     callback build-row-save(string);
+    in property <[string]> toolbar-run-configs;
+    in property <string> toolbar-active-run-config: "";
+    callback toolbar-select-run-config(string);
+    in property <bool> rc-dialog-visible: false;
+    in property <[RunConfigItem]> rc-items;
+    in property <[RunConfigOptionRow]> rc-option-rows;
+    in property <[string]> rc-before-choices;
+    in property <[string]> rc-toolchain-choices;
+    in property <string> rc-toolchain-label: "";
+    in property <string> rc-preview: "";
+    in property <string> rc-note: "";
+    in property <bool> rc-note-error: false;
+    in property <bool> rc-has-selection: false;
+    in-out property <string> rc-edit-name: "";
+    in-out property <string> rc-edit-command: "";
+    in-out property <string> rc-edit-args: "";
+    in-out property <string> rc-edit-cwd: "";
+    in-out property <string> rc-edit-env: "";
+    in-out property <string> rc-edit-before: "(none)";
+    in-out property <string> rc-edit-toolchain: "(none)";
+    in-out property <bool> rc-edit-debuggable: false;
+    callback rc-select(string);
+    callback rc-new();
+    callback rc-delete();
+    callback rc-field-edited();
+    callback rc-before-changed(string);
+    callback rc-toolchain-changed(string);
+    callback rc-debuggable-toggled();
+    callback rc-set-option(string, string);
+    callback rc-reset-option(string);
+    callback rc-save();
+    callback rc-save-and-run();
+    callback rc-close();
     callback agent-manage-providers();
     callback agent-resized(length);
     callback menu-opened(string, length);
@@ -583,6 +617,8 @@ export component AppWindow inherits Window {
             MenuItem { title: "Debug"; activated => { root.command("debug-config"); } }
             MenuItem { title: "Stop"; activated => { root.command("stop-config"); } }
             MenuSeparator {}
+            MenuItem { title: "Edit Configurations…"; activated => { root.command("dialog:run-configs"); } }
+            MenuSeparator {}
             MenuItem { title: "Refresh Version Control"; activated => { root.command("vc-refresh"); } }
         }
     }
@@ -607,6 +643,10 @@ export component AppWindow inherits Window {
                     alignment: end;
 
                     ToolBar {
+                        run-configs: root.toolbar-run-configs;
+                        active-run-config: root.toolbar-active-run-config;
+                        select-run-config(name) => { root.toolbar-select-run-config(name); }
+                        edit-run-configs => { root.command("dialog:run-configs"); }
                         run => { root.command("run-config"); }
                         debug => { root.command("debug-config"); }
                         stop => { root.command("stop-config"); }
@@ -1243,13 +1283,46 @@ export component AppWindow inherits Window {
         dest-changed() => { root.command("new-project:dest-changed"); }
     }
 
+    // ── Run Configurations dialog overlay ────────────────────────────────
+    if root.rc-dialog-visible : RunConfigView {
+        items: root.rc-items;
+        option-rows: root.rc-option-rows;
+        before-choices: root.rc-before-choices;
+        toolchain-choices: root.rc-toolchain-choices;
+        toolchain-label: root.rc-toolchain-label;
+        preview: root.rc-preview;
+        note: root.rc-note;
+        note-error: root.rc-note-error;
+        has-selection: root.rc-has-selection;
+        edit-name <=> root.rc-edit-name;
+        edit-command <=> root.rc-edit-command;
+        edit-args <=> root.rc-edit-args;
+        edit-cwd <=> root.rc-edit-cwd;
+        edit-env <=> root.rc-edit-env;
+        edit-before <=> root.rc-edit-before;
+        edit-toolchain <=> root.rc-edit-toolchain;
+        edit-debuggable <=> root.rc-edit-debuggable;
+        select-config(n) => { root.rc-select(n); }
+        new-config => { root.rc-new(); }
+        delete-config => { root.rc-delete(); }
+        field-edited => { root.rc-field-edited(); }
+        before-changed(v) => { root.rc-before-changed(v); }
+        toolchain-changed(v) => { root.rc-toolchain-changed(v); }
+        debuggable-toggled => { root.rc-debuggable-toggled(); }
+        set-option(k, v) => { root.rc-set-option(k, v); }
+        reset-option(k) => { root.rc-reset-option(k); }
+        save => { root.rc-save(); }
+        save-and-run => { root.rc-save-and-run(); }
+        close => { root.rc-close(); }
+    }
+
     // ── Hover card / completion popup / quickfix menu ────────────────────
     // These coordinates are editor-view-relative (the shell computes them
     // from cell metrics); editor-pane.absolute-position converts them to
     // window coordinates so the popups track the caret.
     // Editor popups never float above a modal surface.
     property <bool> modal-open: root.settings-visible || root.db-dialog-visible
-        || root.picker-visible || root.offer-visible;
+        || root.rc-dialog-visible || root.picker-visible || root.offer-visible;
 
     if root.hover-visible && !root.modal-open : HoverCard {
         hover-x: editor-pane.absolute-position.x + root.hover-x;

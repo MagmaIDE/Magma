@@ -431,6 +431,7 @@ fn toolchain(id: &str, language: &str, markers: &[&str]) -> ToolchainInfo {
         lifecycle: Vec::new(),
         debug_adapter: None,
         install: None,
+        options: Vec::new(),
         owner: "test".to_string(),
     }
 }
@@ -479,6 +480,8 @@ fn merge_run_configs_never_clobbers() {
         env: HashMap::new(),
         build_before_run: None,
         debuggable: false,
+        toolchain: None,
+        options: HashMap::new(),
     }];
     let tc = toolchain("test.merge", "x", &["m"]);
     toolchains::merge_run_configs(&mut configs, &tc, false);
@@ -538,6 +541,7 @@ fn detect_and_seed_sets_active_and_build_before_for_plugin_toolchain() {
         lifecycle: Vec::new(),
         debug_adapter: Some("codelldb".to_string()),
         install: None,
+        options: Vec::new(),
         owner: "test".to_string(),
     };
 

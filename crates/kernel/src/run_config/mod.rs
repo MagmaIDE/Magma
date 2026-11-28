@@ -17,7 +17,58 @@ use crate::state::{Editor, MessageKind};
 use crate::task::TaskScheduler;
 
 use run_config::resolve_cwd;
-pub use run_config::{RunConfig, defaults_for};
+pub use run_config::{
+    OptionApply, RunConfig, RunOptionKind, RunOptionSpec, apply_options, defaults_for,
+    format_command_preview, split_shell_args,
+};
+
+/// Resolve the toolchain and applicable `RunOptionSpec`s for `cfg`.
+///
+/// Matches `cfg.toolchain` first; otherwise falls back to the first detected
+/// toolchain at `root` (or matching `project_language`) whose actions include
+/// `cfg.command` or `cfg.name`.  When `cfg.name` is not one of the toolchain's
+/// built-in action names, every option of the toolchain applies.
+pub fn option_specs_for<'a>(
+    cfg: &RunConfig,
+    toolchains: &'a [crate::toolchains::ToolchainInfo],
+    root: Option<&Path>,
+    project_language: &str,
+) -> (Option<&'a crate::toolchains::ToolchainInfo>, Vec<&'a RunOptionSpec>) {
+    let tc = cfg
+        .toolchain
+        .as_deref()
+        .and_then(|id| toolchains.iter().find(|t| t.id == id))
+        .or_else(|| {
+            root.and_then(|r| {
+                toolchains
+                    .iter()
+                    .find(|t| t.matches_root(r) && t.actions.values().any(|a| a.program == cfg.command))
+                    .or_else(|| toolchains.iter().find(|t| t.matches_root(r)))
+            })
+        })
+        .or_else(|| {
+            if project_language.is_empty() {
+                None
+            } else {
+                toolchains.iter().find(|t| t.language == project_language)
+            }
+        });
+    let Some(tc) = tc else {
+        return (None, Vec::new());
+    };
+    let base_name = cfg
+        .name
+        .rsplit_once(':')
+        .map(|(_, tail)| tail)
+        .unwrap_or(&cfg.name);
+    let is_custom = !tc.actions.contains_key(&cfg.name) && !tc.actions.contains_key(base_name);
+    let specs = tc
+        .options
+        .iter()
+        .filter(|s| s.applies_to(&cfg.name, is_custom))
+        .collect();
+    (Some(tc), specs)
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct RunConfigManager {
@@ -133,6 +184,19 @@ impl RunConfigManager {
         bg: &BackgroundHandle,
         root: &Path,
     ) -> Result<u64, String> {
+        self.launch_with_toolchains(name, &[], "", scheduler, bg, root)
+    }
+
+    /// Like `launch`, resolving `cfg.options` against `toolchains`.
+    pub fn launch_with_toolchains(
+        &mut self,
+        name: &str,
+        toolchains: &[crate::toolchains::ToolchainInfo],
+        project_language: &str,
+        scheduler: &mut TaskScheduler,
+        bg: &BackgroundHandle,
+        root: &Path,
+    ) -> Result<u64, String> {
         let cfg = self
             .named(name)
             .ok_or_else(|| format!("no run configuration named '{name}'"))?
@@ -151,11 +215,13 @@ impl RunConfigManager {
                 .named(&dep_name)
                 .ok_or_else(|| format!("build-first config '{dep_name}' not found"))?
                 .clone();
-            let dep_id = Self::launch_task(&dep, scheduler, bg, root)?;
+            let (_, dep_specs) = option_specs_for(&dep, toolchains, Some(root), project_language);
+            let dep_id = Self::launch_task(&dep, &dep_specs, scheduler, bg, root)?;
             self.pending = Some((dep_id, cfg.name));
             Ok(dep_id)
         } else {
-            Self::launch_task(&cfg, scheduler, bg, root)
+            let (_, specs) = option_specs_for(&cfg, toolchains, Some(root), project_language);
+            Self::launch_task(&cfg, &specs, scheduler, bg, root)
         }
     }
 
@@ -168,17 +234,32 @@ impl RunConfigManager {
         bg: &BackgroundHandle,
         root: &Path,
     ) -> Result<u64, String> {
+        self.launch_direct_with_toolchains(name, &[], "", scheduler, bg, root)
+    }
+
+    /// Like `launch_direct`, resolving `cfg.options` against `toolchains`.
+    pub fn launch_direct_with_toolchains(
+        &mut self,
+        name: &str,
+        toolchains: &[crate::toolchains::ToolchainInfo],
+        project_language: &str,
+        scheduler: &mut TaskScheduler,
+        bg: &BackgroundHandle,
+        root: &Path,
+    ) -> Result<u64, String> {
         let cfg = self
             .named(name)
             .ok_or_else(|| format!("no run configuration named '{name}'"))?
             .clone();
-        Self::launch_task(&cfg, scheduler, bg, root)
+        let (_, specs) = option_specs_for(&cfg, toolchains, Some(root), project_language);
+        Self::launch_task(&cfg, &specs, scheduler, bg, root)
     }
 
     /// The task name for a config is the config name, so task events, the
     /// Output pane, and `stop-config` all key off one string.
     fn launch_task(
         cfg: &RunConfig,
+        specs: &[&RunOptionSpec],
         scheduler: &mut TaskScheduler,
         bg: &BackgroundHandle,
         root: &Path,
@@ -187,17 +268,18 @@ impl RunConfigManager {
             return Err(format!("run configuration '{}' has no command", cfg.name));
         }
         let cwd = resolve_cwd(cfg, root);
+        let (resolved_args, resolved_env) = cfg.resolve_invocation(specs);
         let id = scheduler.define(
             cfg.name.clone(),
             cfg.command.clone(),
-            cfg.env.clone(),
+            resolved_env,
             vec![],
         );
         let task = scheduler
             .tasks
             .get_mut(&id)
             .ok_or_else(|| format!("task {id} not found"))?;
-        task.args = cfg.args.clone();
+        task.args = resolved_args;
         task.cwd = Some(cwd);
         scheduler.run_by_name(&cfg.name, bg)
     }
@@ -275,10 +357,12 @@ pub fn continue_pending(ed: &mut Editor, task_id: u64, exit_code: i32) {
     let Some(root) = ed.project_manager.project.root.clone() else {
         return;
     };
+    let lang = ed.project_manager.project.language.clone();
+    let toolchains = ed.toolchains.list().to_vec();
     match ed
         .project_manager
         .run_configs
-        .launch_direct(&name, &mut ed.task_scheduler, &bg, &root)
+        .launch_direct_with_toolchains(&name, &toolchains, &lang, &mut ed.task_scheduler, &bg, &root)
     {
         Ok(id) => announce_launch(ed, id),
         Err(e) => ed.show_message(MessageKind::Error, e),

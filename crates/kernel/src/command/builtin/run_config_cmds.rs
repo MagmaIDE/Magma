@@ -99,9 +99,10 @@ fn launch_preset(editor: &mut Editor, name: &str) -> Result<(), String> {
     let Some(bg) = editor.background.clone() else {
         return Err("no background runtime".to_string());
     };
+    let toolchains = editor.toolchains.list().to_vec();
     let id = editor
         .project_manager
-        .launch_config(name, &mut editor.task_scheduler, &bg)?;
+        .launch_config_with_toolchains(name, &toolchains, &mut editor.task_scheduler, &bg)?;
     crate::run_config::announce_launch(editor, id);
     Ok(())
 }
@@ -141,10 +142,13 @@ pub(super) fn register(editor: &mut Editor) {
             let Some(bg) = editor.background.clone() else {
                 return Err("run-config: no background runtime".to_string());
             };
-            let id =
-                editor
-                    .project_manager
-                    .launch_config(&name, &mut editor.task_scheduler, &bg)?;
+            let toolchains = editor.toolchains.list().to_vec();
+            let id = editor.project_manager.launch_config_with_toolchains(
+                &name,
+                &toolchains,
+                &mut editor.task_scheduler,
+                &bg,
+            )?;
             crate::run_config::announce_launch(editor, id);
             Ok(())
         },
@@ -267,7 +271,17 @@ pub(super) fn register(editor: &mut Editor) {
             let root = editor.project_manager.project.root.clone()
                 .ok_or_else(|| "no project open".to_string())?;
 
-            crate::debug::spawn_session(editor, &adapter, Some(cfg.to_launch_args(&root)))?;
+            let (_, specs) = crate::run_config::option_specs_for(
+                &cfg,
+                editor.toolchains.list(),
+                Some(&root),
+                &language,
+            );
+            crate::debug::spawn_session(
+                editor,
+                &adapter,
+                Some(cfg.to_launch_args_with_options(&root, &specs)),
+            )?;
             editor.show_message(
                 crate::state::MessageKind::Info,
                 format!("Debugging '{name}' with {adapter}"),

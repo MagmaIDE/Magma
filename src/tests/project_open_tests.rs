@@ -369,6 +369,8 @@ fn tasks_detected_applies_language_and_configs() {
         env: Default::default(),
         build_before_run: None,
         debuggable: false,
+        toolchain: None,
+        options: Default::default(),
     });
     let generation = ed.project_manager.project.generation;
     process_background_event(

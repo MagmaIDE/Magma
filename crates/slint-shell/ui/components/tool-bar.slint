@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { MIcon } from "icon.slint";
+import { Picker } from "controls.slint";
 
 export component ToolButton inherits Rectangle {
     in property <string> glyph;
@@ -28,6 +29,11 @@ export component ToolButton inherits Rectangle {
 }
 
 export component ToolBar inherits Rectangle {
+    in property <[string]> run-configs;
+    in property <string> active-run-config: "";
+
+    callback select-run-config(string);
+    callback edit-run-configs();
     callback run();
     callback debug();
     callback stop();
@@ -39,6 +45,21 @@ export component ToolBar inherits Rectangle {
         spacing: 2px;
         alignment: end;
 
+        if root.run-configs.length > 0 : VerticalLayout {
+            alignment: center;
+            Picker {
+                choices: root.run-configs;
+                current-value: root.active-run-config;
+                placeholder: "Configuration";
+                min-w: 96px;
+                changed(name) => { root.select-run-config(name); }
+            }
+        }
+        ToolButton {
+            glyph: "ui/more";
+            tint: Theme.text-muted;
+            clicked => { root.edit-run-configs(); }
+        }
         ToolButton {
             glyph: "ui/run";
             tint: Theme.success;

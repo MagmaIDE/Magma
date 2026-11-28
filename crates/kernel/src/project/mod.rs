@@ -170,12 +170,25 @@ impl ProjectManager {
         scheduler: &mut crate::task::TaskScheduler,
         bg: &crate::runtime::BackgroundHandle,
     ) -> Result<u64, String> {
+        self.launch_config_with_toolchains(name, &[], scheduler, bg)
+    }
+
+    /// Like `launch_config`, resolving per-config toolchain options.
+    pub fn launch_config_with_toolchains(
+        &mut self,
+        name: &str,
+        toolchains: &[crate::toolchains::ToolchainInfo],
+        scheduler: &mut crate::task::TaskScheduler,
+        bg: &crate::runtime::BackgroundHandle,
+    ) -> Result<u64, String> {
         let root = self
             .project
             .root
             .clone()
             .ok_or_else(|| "no project open".to_string())?;
-        self.run_configs.launch(name, scheduler, bg, &root)
+        let language = self.project.language.clone();
+        self.run_configs
+            .launch_with_toolchains(name, toolchains, &language, scheduler, bg, &root)
     }
 
     /// Dispatch the project's `build` config.

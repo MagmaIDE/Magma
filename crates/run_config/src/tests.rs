@@ -9,6 +9,8 @@ fn cfg(name: &str) -> RunConfig {
         env: HashMap::new(),
         build_before_run: None,
         debuggable: false,
+        toolchain: None,
+        options: HashMap::new(),
     }
 }
 
@@ -158,4 +160,140 @@ fn a_config_round_trips_through_json() {
 
     let text = serde_json::to_string(&original).unwrap();
     assert_eq!(serde_json::from_str::<RunConfig>(&text).unwrap(), original);
+}
+
+// ── Run options ──────────────────────────────────────────────────────────────
+
+#[test]
+fn split_shell_args_handles_quotes_and_escapes() {
+    assert_eq!(
+        split_shell_args(r#"--features "foo bar" 'baz qux' a\ b"#),
+        vec!["--features", "foo bar", "baz qux", "a b"]
+    );
+    assert!(split_shell_args("   ").is_empty());
+}
+
+#[test]
+fn apply_options_handles_all_mappings_and_omit_default() {
+    let specs = vec![
+        RunOptionSpec {
+            key: "release".into(),
+            label: "Release".into(),
+            description: String::new(),
+            kind: RunOptionKind::Bool,
+            default: "false".into(),
+            choices: vec![],
+            apply: OptionApply::Flag("--release".into()),
+            actions: vec!["build".into(), "run".into()],
+            omit_default: false,
+        },
+        RunOptionSpec {
+            key: "profile".into(),
+            label: "Profile".into(),
+            description: String::new(),
+            kind: RunOptionKind::Enum,
+            default: "dev".into(),
+            choices: vec!["dev".into(), "release".into()],
+            apply: OptionApply::FlagValue("--profile".into()),
+            actions: vec![],
+            omit_default: true,
+        },
+        RunOptionSpec {
+            key: "opt".into(),
+            label: "Opt".into(),
+            description: String::new(),
+            kind: RunOptionKind::Str,
+            default: String::new(),
+            choices: vec![],
+            apply: OptionApply::PrefixValue("-Doptimize=".into()),
+            actions: vec![],
+            omit_default: false,
+        },
+        RunOptionSpec {
+            key: "filter".into(),
+            label: "Filter".into(),
+            description: String::new(),
+            kind: RunOptionKind::Str,
+            default: String::new(),
+            choices: vec![],
+            apply: OptionApply::Positional,
+            actions: vec![],
+            omit_default: false,
+        },
+        RunOptionSpec {
+            key: "extra".into(),
+            label: "Extra".into(),
+            description: String::new(),
+            kind: RunOptionKind::Str,
+            default: String::new(),
+            choices: vec![],
+            apply: OptionApply::SplitArgs,
+            actions: vec![],
+            omit_default: false,
+        },
+        RunOptionSpec {
+            key: "log".into(),
+            label: "Log".into(),
+            description: String::new(),
+            kind: RunOptionKind::Str,
+            default: String::new(),
+            choices: vec![],
+            apply: OptionApply::Env("RUST_LOG".into()),
+            actions: vec![],
+            omit_default: false,
+        },
+    ];
+    let spec_refs: Vec<&RunOptionSpec> = specs.iter().collect();
+
+    let mut c = cfg("run");
+    c.toolchain = Some("rust.cargo".into());
+    c.options.insert("release".into(), "true".into());
+    c.options.insert("profile".into(), "dev".into()); // default -> omitted
+    c.options.insert("opt".into(), "ReleaseSafe".into());
+    c.options.insert("filter".into(), "my_test".into());
+    c.options.insert("extra".into(), "--locked --verbose".into());
+    c.options.insert("log".into(), "debug".into());
+
+    let (args, env) = c.resolve_invocation(&spec_refs);
+    assert_eq!(
+        args,
+        vec![
+            "run",
+            "--release",
+            "-Doptimize=ReleaseSafe",
+            "my_test",
+            "--locked",
+            "--verbose"
+        ]
+    );
+    assert_eq!(env.get("RUST_LOG").map(String::as_str), Some("debug"));
+
+    let preview = format_command_preview(&c.command, &args, &env);
+    assert_eq!(
+        preview,
+        "RUST_LOG=debug cargo run --release -Doptimize=ReleaseSafe my_test --locked --verbose"
+    );
+
+    let launch = c.to_launch_args_with_options(Path::new("/project"), &spec_refs);
+    assert_eq!(launch["env"]["RUST_LOG"], "debug");
+    assert_eq!(launch["args"][1], "--release");
+}
+
+#[test]
+fn option_spec_applies_to_respects_action_scope_and_custom_configs() {
+    let spec = RunOptionSpec {
+        key: "release".into(),
+        label: "Release".into(),
+        description: String::new(),
+        kind: RunOptionKind::Bool,
+        default: "false".into(),
+        choices: vec![],
+        apply: OptionApply::Flag("--release".into()),
+        actions: vec!["build".into(), "run".into()],
+        omit_default: false,
+    };
+    assert!(spec.applies_to("build", false));
+    assert!(spec.applies_to("rust.cargo:run", false));
+    assert!(!spec.applies_to("format", false));
+    assert!(spec.applies_to("my-custom-config", true));
 }

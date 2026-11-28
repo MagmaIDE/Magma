@@ -167,6 +167,7 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         db_tree_filter: String::new(),
         db_tree_filter_active: false,
         db_dialog: None,
+        run_config_dialog: None,
         debug_expanded: HashSet::new(),
         debug_scope_seen: None,
         debug_ref_slots: Vec::new(),
@@ -245,6 +246,7 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         m_db_tree: sync::ModelGate::new(),
         m_db_columns: sync::ModelGate::new(),
         m_build_rows: sync::ModelGate::new(),
+        m_toolbar_run_configs: sync::ModelGate::new(),
         db_rows_cache: Vec::new(),
     }));
 

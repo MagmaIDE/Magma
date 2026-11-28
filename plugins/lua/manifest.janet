@@ -16,5 +16,8 @@
                :actions {"test"   {:program "busted" :args []}
                          "run"    {:program "lua" :args ["main.lua"]}
                          "lint"   {:program "luacheck" :args ["."]}
-                         "format" {:program "stylua" :args ["."]}}}
+                         "format" {:program "stylua" :args ["."]}}
+               :options [{:key "verbose" :label "Verbose tests" :description "Show detailed busted test output (--verbose)" :kind "bool" :default "false" :apply {:flag "--verbose"} :actions ["test"]}
+                         {:key "filter" :label "Test pattern" :description "Filter busted tests by pattern (--filter)" :kind "str" :apply {:flag-value "--filter"} :actions ["test"]}
+                         {:key "extra-args" :label "Extra arguments" :description "Additional arguments passed to lua/busted" :kind "str" :apply :split-args}]}
    :capabilities [:process-execution :editor-access]})

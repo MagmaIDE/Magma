@@ -92,6 +92,31 @@ pub unsafe fn get_str_array(v: Janet, key: &str) -> Option<Vec<String>> {
     }
 }
 
+/// `spec[key]` as an array/tuple of table/struct values, or None.
+pub unsafe fn get_spec_array(v: Janet, key: &str) -> Option<Vec<Janet>> {
+    unsafe {
+        let v = get(v, key);
+        let is_array = janet_checktype(v, JanetType_JANET_ARRAY) != 0;
+        let is_tuple = janet_checktype(v, JanetType_JANET_TUPLE) != 0;
+        if !is_array && !is_tuple {
+            return None;
+        }
+        let count = janet_length(v) as usize;
+        let mut out = Vec::with_capacity(count);
+        for i in 0..count {
+            let elem = if is_array {
+                *(*janet_unwrap_array(v)).data.add(i)
+            } else {
+                *janet_unwrap_tuple(v).add(i)
+            };
+            if is_spec(elem) {
+                out.push(elem);
+            }
+        }
+        Some(out)
+    }
+}
+
 /// A string-keyed spec of table/struct values, iterated in backing order:
 /// useful for `{:variables {"greeting" {...}}}`-shaped specs.  Non-(string,
 /// spec) entries are skipped.
