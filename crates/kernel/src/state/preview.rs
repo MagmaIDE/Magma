@@ -71,11 +71,13 @@ pub struct CsvPreview {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MarkdownBlock {
-    /// `"heading"`, `"paragraph"`, `"code"`, `"mermaid"`, `"bullet"`, `"quote"`, `"rule"`.
+    /// `"heading"`, `"paragraph"`, `"code"`, `"mermaid"`, `"bullet"`, `"quote"`, `"rule"`,
+    /// `"table-header"`, `"table-row"`.
     pub kind: String,
     pub level: u8,
     pub lang: String,
     pub text: String,
+    pub cells: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -389,12 +391,13 @@ fn escape_html(s: &str) -> String {
 }
 
 /// Parse Markdown into structured blocks for native Slint rendering (headings,
-/// paragraphs, fenced code / Mermaid blocks, lists, blockquotes, rules).
+/// paragraphs, fenced code / Mermaid blocks, lists, blockquotes, tables, rules).
 pub fn parse_markdown_blocks(md: &str) -> Vec<MarkdownBlock> {
     let mut blocks = Vec::new();
     let mut in_code: Option<String> = None;
     let mut code_buf = String::new();
     let mut para_buf = String::new();
+    let lines: Vec<&str> = md.lines().collect();
 
     let flush_para = |para: &mut String, out: &mut Vec<MarkdownBlock>| {
         if !para.trim().is_empty() {
@@ -403,12 +406,16 @@ pub fn parse_markdown_blocks(md: &str) -> Vec<MarkdownBlock> {
                 level: 0,
                 lang: String::new(),
                 text: clean_inline_markdown(para.trim()),
+                cells: Vec::new(),
             });
             para.clear();
         }
     };
 
-    for line in md.lines() {
+    let mut idx = 0usize;
+    while idx < lines.len() {
+        let line = lines[idx];
+        idx += 1;
         let trimmed = line.trim_start();
         if let Some(lang) = &in_code {
             if trimmed.starts_with("```") {
@@ -418,6 +425,7 @@ pub fn parse_markdown_blocks(md: &str) -> Vec<MarkdownBlock> {
                     level: 0,
                     lang: lang.clone(),
                     text: code_buf.trim_end().to_string(),
+                    cells: Vec::new(),
                 });
                 code_buf.clear();
                 in_code = None;
@@ -442,6 +450,37 @@ pub fn parse_markdown_blocks(md: &str) -> Vec<MarkdownBlock> {
             continue;
         }
 
+        // Pipe table: header row followed by a `|---|` separator row
+        if t.contains('|')
+            && idx < lines.len()
+            && is_table_separator(lines[idx].trim())
+        {
+            flush_para(&mut para_buf, &mut blocks);
+            blocks.push(MarkdownBlock {
+                kind: "table-header".into(),
+                level: 0,
+                lang: String::new(),
+                text: String::new(),
+                cells: split_md_table_row(t),
+            });
+            idx += 1; // skip separator row
+            while idx < lines.len() {
+                let row_line = lines[idx].trim();
+                if row_line.is_empty() || !row_line.contains('|') {
+                    break;
+                }
+                blocks.push(MarkdownBlock {
+                    kind: "table-row".into(),
+                    level: 0,
+                    lang: String::new(),
+                    text: String::new(),
+                    cells: split_md_table_row(row_line),
+                });
+                idx += 1;
+            }
+            continue;
+        }
+
         if matches!(t, "---" | "***" | "___")
             || (t.len() >= 3 && (t.bytes().all(|b| b == b'-') || t.bytes().all(|b| b == b'*')))
         {
@@ -451,6 +490,7 @@ pub fn parse_markdown_blocks(md: &str) -> Vec<MarkdownBlock> {
                 level: 0,
                 lang: String::new(),
                 text: String::new(),
+                cells: Vec::new(),
             });
             continue;
         }
@@ -463,6 +503,7 @@ pub fn parse_markdown_blocks(md: &str) -> Vec<MarkdownBlock> {
                 level: hashes as u8,
                 lang: String::new(),
                 text: clean_inline_markdown(t[hashes + 1..].trim()),
+                cells: Vec::new(),
             });
             continue;
         }
@@ -474,6 +515,7 @@ pub fn parse_markdown_blocks(md: &str) -> Vec<MarkdownBlock> {
                 level: 0,
                 lang: String::new(),
                 text: clean_inline_markdown(quote.trim()),
+                cells: Vec::new(),
             });
             continue;
         }
@@ -489,6 +531,7 @@ pub fn parse_markdown_blocks(md: &str) -> Vec<MarkdownBlock> {
                 level: 0,
                 lang: String::new(),
                 text: clean_inline_markdown(item.trim()),
+                cells: Vec::new(),
             });
             continue;
         }
@@ -506,10 +549,27 @@ pub fn parse_markdown_blocks(md: &str) -> Vec<MarkdownBlock> {
             level: 0,
             lang,
             text: code_buf.trim_end().to_string(),
+            cells: Vec::new(),
         });
     }
     flush_para(&mut para_buf, &mut blocks);
     blocks
+}
+
+fn is_table_separator(line: &str) -> bool {
+    if !line.contains('-') || !line.contains('|') {
+        return false;
+    }
+    line.chars()
+        .all(|c| matches!(c, '|' | '-' | ':' | ' ' | '\t'))
+}
+
+fn split_md_table_row(line: &str) -> Vec<String> {
+    let trimmed = line.trim().trim_start_matches('|').trim_end_matches('|');
+    trimmed
+        .split('|')
+        .map(|cell| clean_inline_markdown(cell.trim()))
+        .collect()
 }
 
 fn clean_inline_markdown(input: &str) -> String {

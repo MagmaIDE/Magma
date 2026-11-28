@@ -1,6 +1,9 @@
 //! Preview pane & Test Explorer projection: active `PreviewSession` + discovered
 //! `TestItem`s → Slint properties.
 
+use std::cell::RefCell;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
 
 use kernel::state::Editor;
@@ -10,6 +13,20 @@ use kernel::state::preview::{
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{AppState, AppWindow, MarkdownBlockRow, TestRow};
+
+thread_local! {
+    /// Signature of the last projected preview content so `refresh()` does not
+    /// recreate Slint models (which resets ScrollView layout/scroll) on frames
+    /// where the preview content has not changed.
+    static LAST_PREVIEW_SIG: RefCell<Option<(u64, String, u64)>> = const { RefCell::new(None) };
+    static LAST_TESTS_SIG: RefCell<Option<u64>> = const { RefCell::new(None) };
+}
+
+fn hash_content(s: &str) -> u64 {
+    let mut h = DefaultHasher::new();
+    s.hash(&mut h);
+    h.finish()
+}
 
 fn current_buffer_info(ed: &Editor) -> Option<(String, String, String)> {
     let win_id = ed.view_tree.focused_window()?;
@@ -29,7 +46,6 @@ pub(crate) fn sync_current_buffer_preview(ed: &mut Editor) -> bool {
     let Some(viewer) = ed.previews.viewer_for_path(&path).cloned() else {
         return false;
     };
-    let content = raw;
     let title = format!("{} — {}", viewer.title, name);
     if let Some(id) = ed.previews.active_session
         && let Some(session) = ed.previews.get_mut(id)
@@ -38,32 +54,43 @@ pub(crate) fn sync_current_buffer_preview(ed: &mut Editor) -> bool {
         session.kind = viewer.kind;
         session.title = title;
         session.source_path = Some(path);
-        session.content = content;
+        session.content = raw;
         return true;
     }
     ed.previews
-        .open_session(viewer.kind, title, Some(path), None, content);
+        .open_session(viewer.kind, title, Some(path), None, raw);
     true
 }
 
 pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
-    // ── Test Explorer ────────────────────────────────────────────────────
-    let test_rows: Vec<TestRow> = state
-        .editor
-        .tests
-        .items()
-        .iter()
-        .map(|item| TestRow {
-            id: item.id.as_str().into(),
-            name: item.name.as_str().into(),
-            file: item.file.as_str().into(),
-            line: item.line as i32,
-            runner: item.runner.as_str().into(),
-            status: item.status.as_str().into(),
-        })
-        .collect();
-    app.set_bottom_tests_count(test_rows.len() as i32);
-    app.set_test_rows(ModelRc::new(VecModel::from(test_rows)));
+    // ── Test Explorer (change-gated) ─────────────────────────────────────
+    let mut th = DefaultHasher::new();
+    for item in state.editor.tests.items() {
+        item.id.hash(&mut th);
+        item.status.as_str().hash(&mut th);
+        item.line.hash(&mut th);
+    }
+    let tests_sig = th.finish();
+    let tests_changed = LAST_TESTS_SIG.with(|c| *c.borrow() != Some(tests_sig));
+    if tests_changed {
+        LAST_TESTS_SIG.with(|c| *c.borrow_mut() = Some(tests_sig));
+        let test_rows: Vec<TestRow> = state
+            .editor
+            .tests
+            .items()
+            .iter()
+            .map(|item| TestRow {
+                id: item.id.as_str().into(),
+                name: item.name.as_str().into(),
+                file: item.file.as_str().into(),
+                line: item.line as i32,
+                runner: item.runner.as_str().into(),
+                status: item.status.as_str().into(),
+            })
+            .collect();
+        app.set_bottom_tests_count(test_rows.len() as i32);
+        app.set_test_rows(ModelRc::new(VecModel::from(test_rows)));
+    }
 
     // ── Preview availability & live sync for previewable files ───────────
     let buf_info = current_buffer_info(&state.editor);
@@ -86,6 +113,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
 
     let Some(session) = active else {
         app.set_preview_open(false);
+        LAST_PREVIEW_SIG.with(|c| *c.borrow_mut() = None);
         return;
     };
 
@@ -94,6 +122,18 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     app.set_preview_title(session.title.as_str().into());
     app.set_preview_url(session.url.as_deref().unwrap_or("").into());
     app.set_preview_viewport(session.viewport.as_str().into());
+
+    let sig = (
+        session.id,
+        session.kind.as_str().to_string(),
+        hash_content(&session.content)
+            ^ hash_content(session.source_path.as_deref().unwrap_or("")),
+    );
+    let changed = LAST_PREVIEW_SIG.with(|c| c.borrow().as_ref() != Some(&sig));
+    if !changed {
+        return;
+    }
+    LAST_PREVIEW_SIG.with(|c| *c.borrow_mut() = Some(sig));
 
     match session.kind {
         ViewerKind::Image | ViewerKind::Svg => {
@@ -111,6 +151,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
             app.set_preview_csv_rows(ModelRc::new(VecModel::from(
                 Vec::<ModelRc<SharedString>>::new(),
             )));
+            app.set_preview_md_blocks(ModelRc::new(VecModel::from(Vec::<MarkdownBlockRow>::new())));
         }
         ViewerKind::Csv => {
             app.set_preview_has_image(false);
@@ -126,6 +167,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
                 .collect();
             app.set_preview_csv_headers(ModelRc::new(VecModel::from(headers)));
             app.set_preview_csv_rows(ModelRc::new(VecModel::from(rows)));
+            app.set_preview_md_blocks(ModelRc::new(VecModel::from(Vec::<MarkdownBlockRow>::new())));
             app.set_preview_body_text("".into());
         }
         ViewerKind::Markdown => {
@@ -136,11 +178,15 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
             )));
             let blocks: Vec<MarkdownBlockRow> = parse_markdown_blocks(&session.content)
                 .into_iter()
-                .map(|b| MarkdownBlockRow {
-                    kind: b.kind.into(),
-                    level: b.level as i32,
-                    lang: b.lang.into(),
-                    text: b.text.into(),
+                .map(|b| {
+                    let cells: Vec<SharedString> = b.cells.into_iter().map(Into::into).collect();
+                    MarkdownBlockRow {
+                        kind: b.kind.into(),
+                        level: b.level as i32,
+                        lang: b.lang.into(),
+                        text: b.text.into(),
+                        cells: ModelRc::new(VecModel::from(cells)),
+                    }
                 })
                 .collect();
             app.set_preview_md_blocks(ModelRc::new(VecModel::from(blocks)));

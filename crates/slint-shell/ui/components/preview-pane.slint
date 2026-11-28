@@ -2,10 +2,11 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 
 export struct MarkdownBlockRow {
-    kind: string,   // heading | paragraph | code | mermaid | bullet | quote | rule
+    kind: string,   // heading | paragraph | code | mermaid | bullet | quote | rule | table-header | table-row
     level: int,
     lang: string,
     text: string,
+    cells: [string],
 }
 
 component ModePill inherits Rectangle {
@@ -204,10 +205,9 @@ export component PreviewPane inherits Rectangle {
             if !root.has-image && root.kind == "csv" : ScrollView {
                 width: 100%;
                 height: 100%;
-                content-width: self.visible-width;
-                content-height: csv-body.preferred-height;
-                csv-body := VerticalLayout {
-                    width: parent.visible-width;
+                content-width: self.width;
+                horizontal-scrollbar-policy: always-off;
+                VerticalLayout {
                     padding: 8px;
                     padding-bottom: 28px;
                     spacing: 2px;
@@ -293,10 +293,9 @@ export component PreviewPane inherits Rectangle {
             if !root.has-image && root.kind == "markdown" : ScrollView {
                 width: 100%;
                 height: 100%;
-                content-width: self.visible-width;
-                content-height: md-body.preferred-height;
-                md-body := VerticalLayout {
-                    width: parent.visible-width;
+                content-width: self.width;
+                horizontal-scrollbar-policy: always-off;
+                VerticalLayout {
                     padding: 18px;
                     padding-bottom: 40px;
                     spacing: 10px;
@@ -399,6 +398,47 @@ export component PreviewPane inherits Rectangle {
                             height: 1px;
                             background: Theme.border;
                         }
+
+                        if blk.kind == "table-header" : Rectangle {
+                            background: Theme.chrome;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                padding-top: 6px;
+                                padding-bottom: 6px;
+                                spacing: 10px;
+                                for cell in blk.cells : Text {
+                                    text: cell;
+                                    color: Theme.accent;
+                                    font-size: Theme.font-small;
+                                    font-weight: 700;
+                                    horizontal-stretch: 1;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+
+                        if blk.kind == "table-row" : Rectangle {
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                padding-top: 5px;
+                                padding-bottom: 5px;
+                                spacing: 10px;
+                                for cell in blk.cells : Text {
+                                    text: cell;
+                                    color: Theme.text-primary;
+                                    font-size: Theme.font-small;
+                                    horizontal-stretch: 1;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -406,10 +446,9 @@ export component PreviewPane inherits Rectangle {
             if !root.has-image && root.kind != "csv" && root.kind != "web" && root.kind != "markdown" : ScrollView {
                 width: 100%;
                 height: 100%;
-                content-width: self.visible-width;
-                content-height: raw-body.preferred-height;
-                raw-body := VerticalLayout {
-                    width: parent.visible-width;
+                content-width: self.width;
+                horizontal-scrollbar-policy: always-off;
+                VerticalLayout {
                     padding: 12px;
                     padding-bottom: 32px;
                     alignment: start;

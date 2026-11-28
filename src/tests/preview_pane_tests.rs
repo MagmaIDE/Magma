@@ -88,4 +88,11 @@ fn parses_csv_with_quotes_and_renders_markdown_with_mermaid() {
     assert_eq!(blocks[4].kind, "rule");
     assert_eq!(blocks[5].kind, "code");
     assert_eq!(blocks[5].lang, "rust");
+
+    let tbl_blocks = parse_markdown_blocks("| Name | Role |\n|---|---|\n| Ada | **Eng** |\n");
+    assert_eq!(tbl_blocks.len(), 2);
+    assert_eq!(tbl_blocks[0].kind, "table-header");
+    assert_eq!(tbl_blocks[0].cells, vec!["Name", "Role"]);
+    assert_eq!(tbl_blocks[1].kind, "table-row");
+    assert_eq!(tbl_blocks[1].cells, vec!["Ada", "Eng"]);
 }
