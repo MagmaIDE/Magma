@@ -1,0 +1,3 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none" xmlns="http://www.w3.org/2000/svg">
+  <mask id="m-doc"><rect width="24" height="24" fill="#fff"/><g stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M8.5 12h7M8.5 15.5h4.5"/></g></mask><g mask="url(#m-doc)"><path d="M6.5 3h8L20 8.5V19a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 19V5.5A2.5 2.5 0 0 1 6.5 3z"/></g><path d="M14 3l6 5.5h-4.5A1.5 1.5 0 0 1 14 7z" opacity=".45"/>
+</svg>
