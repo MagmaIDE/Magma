@@ -36,8 +36,7 @@ pub fn theme_choices(ed: &Editor) -> Vec<(String, String)> {
 }
 
 /// Registry-backed rows for one settings page.  The Agent and Plugins pages
-/// select by name prefix rather than registry category; the Advanced page
-/// lists custom options (never secrets).
+/// select by name prefix rather than registry category.
 pub fn settings_rows(ed: &Editor, category: i32, filter: &str) -> Vec<SettingsRow> {
     let filter = filter.trim().to_lowercase();
     let want = |name: &str, desc: &str| {
@@ -149,27 +148,7 @@ pub fn settings_rows(ed: &Editor, category: i32, filter: &str) -> Vec<SettingsRo
                     .map(from_spec),
             );
         }
-        _ => {
-            // Advanced: every option that the registry does not know about.
-            let registered = |n: &str| {
-                OPTION_SPECS.iter().any(|s| s.name == n)
-                    || n.starts_with("agent.api-key")
-                    || n.starts_with("font.")
-            };
-            let mut names: Vec<&String> = ed.options.keys().filter(|n| !registered(n)).collect();
-            names.sort();
-            rows.extend(names.into_iter().map(|name| SettingsRow {
-                name: name.clone().into(),
-                key: name.clone().into(),
-                description: "custom option".into(),
-                kind: "str".into(),
-                value: ed.options.get(name).cloned().unwrap_or_default().into(),
-                int_value: 0,
-                choices: ModelRc::new(VecModel::from(Vec::<SharedString>::new())),
-                choice_values: ModelRc::new(VecModel::from(Vec::<SharedString>::new())),
-                modified: true,
-            }));
-        }
+        _ => {}
     }
     rows.retain(|r| {
         want(r.name.as_str(), r.description.as_str())

@@ -15,12 +15,12 @@ use crate::{AppState, AppWindow, sync::refresh};
 // Settings information architecture.  Categories beyond the option
 // registry's own are the Plugins page (registry options + per-plugin
 // toggles), the Agent page (behavior options; provider connections live in
-// the Agent panel), and Advanced (raw custom options).
+// the Agent panel).
 pub(super) const CATEGORY_APPEARANCE: i32 = 0;
 
 /// The highest valid settings category — keep in sync with the view's
 /// sidebar and page branches.
-pub(super) const CATEGORY_LAST: i32 = 5;
+pub(super) const CATEGORY_LAST: i32 = 4;
 
 pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
@@ -83,21 +83,6 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             } else {
                 s.editor.options.remove(&name.to_string());
             }
-            persist::save_settings(&s.editor);
-            s.settings_rows_dirty = true;
-            refresh(&weak, &mut s);
-        });
-    }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_add_option(move |name, value| {
-            let name = name.trim().to_string();
-            if name.is_empty() {
-                return;
-            }
-            let mut s = state.borrow_mut();
-            s.editor.options.insert(name, value.to_string());
             persist::save_settings(&s.editor);
             s.settings_rows_dirty = true;
             refresh(&weak, &mut s);
@@ -182,7 +167,7 @@ pub(super) fn command(weak: &slint::Weak<AppWindow>, s: &mut AppState, command: 
     match command {
         "dialog:settings" => {
             let category = match s.settings_category {
-                0..=5 => s.settings_category,
+                0..=CATEGORY_LAST => s.settings_category,
                 _ => CATEGORY_APPEARANCE,
             };
             open(weak, s, category);

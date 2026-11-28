@@ -1,7 +1,8 @@
 import { Theme } from "../theme.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Field, Check, Picker, NumberField, SectionLabel } from "../components/controls.slint";
-import { Button, ToolbarIcon } from "../components/button.slint";
+import { Field, Check, Picker, NumberField } from "../components/controls.slint";
+import { MIcon, MIconRow } from "../components/icon.slint";
+import { RowPill, StripButton, Card } from "../components/panel-kit.slint";
 
 // One registry-backed setting.  `value` is always the live kernel value;
 // controls write straight back through `set-option`.
@@ -38,10 +39,13 @@ component OptionRow inherits Rectangle {
     callback set(string, string);
     callback reset(string);
 
-    height: desc.preferred-height > 14px ? 52px : 40px;
+    height: max(44px, desc.preferred-height + 30px);
 
     HorizontalLayout {
-        padding: 4px;
+        padding-left: 14px;
+        padding-right: 12px;
+        padding-top: 8px;
+        padding-bottom: 8px;
         spacing: 12px;
         alignment: start;
 
@@ -53,8 +57,18 @@ component OptionRow inherits Rectangle {
             HorizontalLayout {
                 spacing: 6px;
                 alignment: start;
+                if spec.modified : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: Theme.accent;
+                    }
+                }
                 Text {
                     text: spec.name;
+                    font-weight: 600;
                     color: Theme.text-primary;
                     font-size: Theme.font-ui;
                     vertical-alignment: center;
@@ -123,21 +137,59 @@ component OptionRow inherits Rectangle {
     }
 }
 
+// Registry options grouped on one card, divided by hairlines.
+component OptionGroup inherits Card {
+    in property <[SettingsRow]> rows;
+    callback set(string, string);
+    callback reset(string);
+
+    background: Theme.surface;
+    height: rows-col.preferred-height;
+
+    rows-col := VerticalLayout {
+        for row[i] in root.rows : VerticalLayout {
+            if i > 0 : Rectangle { height: 1px; background: Theme.border; opacity: 0.7; }
+            OptionRow {
+                spec: row;
+                set(n, v) => { root.set(n, v); }
+                reset(n) => { root.reset(n); }
+            }
+        }
+    }
+}
+
 component CategoryRow inherits Rectangle {
     in property <string> label;
+    in property <string> glyph;
     in property <bool> selected;
     callback picked();
 
-    height: 26px;
-    border-radius: Theme.radius;
-    background: selected ? Theme.selection : (touch.has-hover ? Theme.fill-muted : transparent);
+    height: 28px;
 
-    Text {
-        x: 10px;
-        text: root.label;
-        color: root.selected ? Theme.text-primary : Theme.text-secondary;
-        font-size: Theme.font-ui;
-        vertical-alignment: center;
+    RowPill {
+        width: 100%;
+        height: 100%;
+        selected: root.selected;
+        hovered: touch.has-hover;
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        spacing: 9px;
+        alignment: start;
+        MIconRow {
+            width: 14px;
+            name: root.glyph;
+            size: 14px;
+            tint: root.selected ? Theme.accent : Theme.text-muted;
+        }
+        Text {
+            text: root.label;
+            color: root.selected ? Theme.text-primary : Theme.text-secondary;
+            font-size: Theme.font-ui;
+            font-weight: root.selected ? 600 : 400;
+            vertical-alignment: center;
+        }
     }
 
     touch := TouchArea {
@@ -160,7 +212,6 @@ export component SettingsView inherits Rectangle {
 
     callback set-option(string, string);
     callback reset-option(string);
-    callback add-option(string, string);
     callback plugin-toggled(string, bool);
     callback search-changed();
     callback select-category(int);
@@ -213,33 +264,61 @@ export component SettingsView inherits Rectangle {
         }
 
         // ── Title bar ────────────────────────────────────────────────────
-        HorizontalLayout {
-            x: 16px;
-            y: 12px;
-            width: parent.width - 32px;
-            height: 24px;
-            spacing: 8px;
-            alignment: start;
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: 44px;
+            border-top-left-radius: 8px;
+            border-top-right-radius: 8px;
+            background: Theme.chrome;
 
-            Text {
-                text: "Settings";
-                color: Theme.text-primary;
-                font-size: 15px;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
-            Text {
-                text: ["Appearance", "Editing", "Behavior", "Plugins", "Agent", "Advanced"][root.settings-category];
-                color: Theme.text-muted;
-                font-size: Theme.font-ui;
-                vertical-alignment: center;
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
             }
 
-            Rectangle { horizontal-stretch: 1; }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 10px;
+                spacing: 8px;
 
-            ToolbarIcon {
-                glyph: "\u{EA76}";
-                clicked => { root.close(); }
+                MIconRow {
+                    width: 16px;
+                    name: "ui/settings";
+                    size: 16px;
+                    tint: Theme.text-muted;
+                }
+                Text {
+                    text: "Settings";
+                    color: Theme.text-primary;
+                    font-size: 14px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                MIconRow {
+                    width: 12px;
+                    name: "ui/chevron-right";
+                    size: 12px;
+                    tint: Theme.text-faint;
+                }
+                Text {
+                    text: ["Appearance", "Editing", "Behavior", "Plugins", "Agent"][root.settings-category];
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-ui;
+                    vertical-alignment: center;
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                VerticalLayout {
+                    alignment: center;
+                    StripButton {
+                        glyph: "ui/close";
+                        clicked => { root.close(); }
+                    }
+                }
             }
         }
 
@@ -249,6 +328,7 @@ export component SettingsView inherits Rectangle {
             y: 44px;
             width: 184px;
             height: parent.height - 44px;
+            border-bottom-left-radius: 8px;
             background: Theme.chrome;
 
             Rectangle {
@@ -259,32 +339,48 @@ export component SettingsView inherits Rectangle {
             }
 
             VerticalLayout {
-                padding: 10px;
+                padding-top: 10px;
+                padding-bottom: 12px;
                 spacing: 8px;
 
-                Field {
-                    placeholder: "Search settings";
-                    text <=> root.settings-search;
-                    edited => { root.search-changed(); }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Field {
+                        placeholder: "Search settings";
+                        text <=> root.settings-search;
+                        edited => { root.search-changed(); }
+                    }
                 }
 
                 VerticalLayout {
-                    spacing: 2px;
-                    CategoryRow { label: "Appearance"; selected: root.settings-category == 0; picked => { root.select-category(0); } }
-                    CategoryRow { label: "Editing"; selected: root.settings-category == 1; picked => { root.select-category(1); } }
-                    CategoryRow { label: "Behavior"; selected: root.settings-category == 2; picked => { root.select-category(2); } }
-                    CategoryRow { label: "Plugins"; selected: root.settings-category == 3; picked => { root.select-category(3); } }
-                    CategoryRow { label: "Agent"; selected: root.settings-category == 4; picked => { root.select-category(4); } }
-                    CategoryRow { label: "Advanced"; selected: root.settings-category == 5; picked => { root.select-category(5); } }
+                    spacing: 1px;
+                    CategoryRow { label: "Appearance"; glyph: "ui/eye"; selected: root.settings-category == 0; picked => { root.select-category(0); } }
+                    CategoryRow { label: "Editing"; glyph: "ui/file"; selected: root.settings-category == 1; picked => { root.select-category(1); } }
+                    CategoryRow { label: "Behavior"; glyph: "ui/settings"; selected: root.settings-category == 2; picked => { root.select-category(2); } }
+                    CategoryRow { label: "Plugins"; glyph: "ui/plugins"; selected: root.settings-category == 3; picked => { root.select-category(3); } }
+                    CategoryRow { label: "Agent"; glyph: "ui/agent"; selected: root.settings-category == 4; picked => { root.select-category(4); } }
                 }
 
                 Rectangle { vertical-stretch: 1; }
 
-                Text {
-                    text: "Changes apply immediately.";
-                    color: Theme.text-faint;
-                    font-size: 10px;
-                    wrap: word-wrap;
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 10px;
+                    spacing: 6px;
+                    MIconRow {
+                        width: 12px;
+                        name: "ui/check";
+                        size: 12px;
+                        tint: Theme.success;
+                    }
+                    Text {
+                        text: "Changes apply immediately";
+                        color: Theme.text-faint;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
                 }
             }
         }
@@ -298,20 +394,40 @@ export component SettingsView inherits Rectangle {
 
             ScrollView {
                 VerticalLayout {
-                    padding: 16px;
-                    spacing: 10px;
+                    padding: 20px;
+                    padding-top: 16px;
+                    spacing: 12px;
                     alignment: start;
+
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text {
+                            text: ["Appearance", "Editing", "Behavior", "Plugins", "Agent"][root.settings-category];
+                            color: Theme.text-primary;
+                            font-size: 16px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: ["Theme, icons, and the application font.",
+                                   "Editor font, indentation, and text behavior.",
+                                   "How the editor responds while you work.",
+                                   "Installed plugins and what they provide.",
+                                   "The coding agent's defaults."][root.settings-category];
+                            color: Theme.text-muted;
+                            font-size: Theme.font-small;
+                        }
+                    }
 
                     // ── Appearance ───────────────────────────────────
                     if root.settings-category == 0 : VerticalLayout {
                         spacing: 10px;
-                        for row in root.rows : OptionRow {
-                            spec: row;
+                        if root.rows.length > 0 : OptionGroup {
+                            rows: root.rows;
                             set(n, v) => { root.set-option(n, v); }
                             reset(n) => { root.reset-option(n); }
                         }
 
-                        SectionLabel { text: "APPLICATION FONT"; }
+                        Text { text: "Application Font"; color: Theme.text-primary; font-size: Theme.font-ui; font-weight: 700; }
                         HorizontalLayout {
                             spacing: 12px;
                             alignment: start;
@@ -325,6 +441,7 @@ export component SettingsView inherits Rectangle {
                             Picker {
                                 choices: root.available-fonts;
                                 current-value <=> root.settings-app-font-name;
+                                placeholder: "System default";
                                 min-w: 180px;
                                 horizontal-stretch: 1;
                                 changed => { root.apply-font-settings(); }
@@ -352,13 +469,13 @@ export component SettingsView inherits Rectangle {
                     // ── Editing ──────────────────────────────────────
                     if root.settings-category == 1 : VerticalLayout {
                         spacing: 10px;
-                        for row in root.rows : OptionRow {
-                            spec: row;
+                        if root.rows.length > 0 : OptionGroup {
+                            rows: root.rows;
                             set(n, v) => { root.set-option(n, v); }
                             reset(n) => { root.reset-option(n); }
                         }
 
-                        SectionLabel { text: "EDITOR FONT"; }
+                        Text { text: "Editor Font"; color: Theme.text-primary; font-size: Theme.font-ui; font-weight: 700; }
                         HorizontalLayout {
                             spacing: 12px;
                             alignment: start;
@@ -372,6 +489,7 @@ export component SettingsView inherits Rectangle {
                             Picker {
                                 choices: root.available-fonts;
                                 current-value <=> root.settings-editor-font-name;
+                                placeholder: "System default";
                                 min-w: 180px;
                                 horizontal-stretch: 1;
                                 changed => { root.apply-font-settings(); }
@@ -405,8 +523,8 @@ export component SettingsView inherits Rectangle {
                     // ── Behavior ─────────────────────────────────────
                     if root.settings-category == 2 : VerticalLayout {
                         spacing: 10px;
-                        for row in root.rows : OptionRow {
-                            spec: row;
+                        if root.rows.length > 0 : OptionGroup {
+                            rows: root.rows;
                             set(n, v) => { root.set-option(n, v); }
                             reset(n) => { root.reset-option(n); }
                         }
@@ -415,23 +533,29 @@ export component SettingsView inherits Rectangle {
                     // ── Plugins ──────────────────────────────────────
                     if root.settings-category == 3 : VerticalLayout {
                         spacing: 10px;
-                        for row in root.rows : OptionRow {
-                            spec: row;
+                        if root.rows.length > 0 : OptionGroup {
+                            rows: root.rows;
                             set(n, v) => { root.set-option(n, v); }
                             reset(n) => { root.reset-option(n); }
                         }
 
-                        SectionLabel { text: "INSTALLED PLUGINS"; }
+                        Text { text: "Installed Plugins"; color: Theme.text-primary; font-size: Theme.font-ui; font-weight: 700; }
                         if root.plugin-rows.length == 0 : Text {
                             text: "No plugins installed — drop plugin directories into the plugins root.";
                             color: Theme.text-muted;
                             font-size: Theme.font-small;
                         }
                         for p in root.plugin-rows : Rectangle {
-                            height: p.description != "" ? 56px : 44px;
-                            border-radius: Theme.radius;
+                            height: p.description != "" ? 62px : 48px;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            background: Theme.surface;
                             HorizontalLayout {
-                                padding: 4px;
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                padding-top: 6px;
+                                padding-bottom: 6px;
                                 spacing: 12px;
                                 alignment: start;
 
@@ -444,6 +568,7 @@ export component SettingsView inherits Rectangle {
                                         text: p.name;
                                         color: Theme.text-primary;
                                         font-size: Theme.font-ui;
+                                        font-weight: 600;
                                     }
                                     Text {
                                         text: p.description != "" ? p.description
@@ -489,62 +614,18 @@ export component SettingsView inherits Rectangle {
                     // ── Agent ────────────────────────────────────────
                     if root.settings-category == 4 : VerticalLayout {
                         spacing: 10px;
-                        for row in root.rows : OptionRow {
-                            spec: row;
+                        if root.rows.length > 0 : OptionGroup {
+                            rows: root.rows;
                             set(n, v) => { root.set-option(n, v); }
                             reset(n) => { root.reset-option(n); }
                         }
 
-                        SectionLabel { text: "PROVIDERS"; }
+                        Text { text: "Providers"; color: Theme.text-primary; font-size: Theme.font-ui; font-weight: 700; }
                         Text {
                             text: "Connect, switch, and disconnect AI providers in the Agent panel — open it from the right-hand tool rail. Credentials are stored in the system keychain.";
                             color: Theme.text-muted;
                             font-size: Theme.font-small;
                             wrap: word-wrap;
-                        }
-                    }
-
-                    // ── Advanced ─────────────────────────────────────
-                    if root.settings-category == 5 : VerticalLayout {
-                        spacing: 10px;
-                        Text {
-                            text: root.rows.length == 0
-                                ? "No custom options set."
-                                : "Options set outside the registry. API keys are never shown here.";
-                            color: Theme.text-muted;
-                            font-size: Theme.font-small;
-                        }
-                        for row in root.rows : OptionRow {
-                            spec: row;
-                            set(n, v) => { root.set-option(n, v); }
-                            reset(n) => { root.reset-option(n); }
-                        }
-
-                        SectionLabel { text: "ADD OPTION"; }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
-                            add-name := Field {
-                                width: 200px;
-                                placeholder: "option name";
-                            }
-                            add-value := Field {
-                                width: 200px;
-                                placeholder: "value";
-                                accepted => {
-                                    root.add-option(add-name.text, add-value.text);
-                                    add-name.text = "";
-                                    add-value.text = "";
-                                }
-                            }
-                            Button {
-                                label: "Add";
-                                clicked => {
-                                    root.add-option(add-name.text, add-value.text);
-                                    add-name.text = "";
-                                    add-value.text = "";
-                                }
-                            }
                         }
                     }
 
