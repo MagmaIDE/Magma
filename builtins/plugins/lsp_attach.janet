@@ -37,12 +37,21 @@
   (install/resolve-lsp-command lang (spec-for lang)))
 
 (defn- resolve-args
-  "Extra argv: the `<lang>-lsp-args` option wins over the manifest spec."
+  "Extra argv: the `<lang>-lsp-args` option wins over the manifest spec.
+   When a bundled :janet-script is active, prepend `--janet <script>` so
+   the Magma binary runs it directly."
   [lang]
-  (def opt (option/get (string lang "-lsp-args")))
-  (if (and opt (> (length (string/trim opt)) 0))
-    (filter |(> (length $) 0) (string/split " " (string/trim opt)))
-    (get (spec-for lang) :args @[])))
+  (def spec (spec-for lang))
+  (def opt-args (option/get (string lang "-lsp-args")))
+  (def extra
+    (if (and opt-args (> (length (string/trim opt-args)) 0))
+      (filter |(> (length $) 0) (string/split " " (string/trim opt-args)))
+      (get spec :args @[])))
+  (def script (when (install/uses-janet-script? lang spec)
+                (install/bundled-janet-script spec)))
+  (if script
+    @["--janet" script ;extra]
+    extra))
 
 (defn- group-started?
   "True when a sibling language of this :server-key group already has a

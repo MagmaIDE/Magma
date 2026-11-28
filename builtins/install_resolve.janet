@@ -34,6 +34,12 @@
 (defn- bundled-server [spec]
   (install/bundled (get spec :plugin-root) (get spec :command)))
 
+(defn install/bundled-janet-script
+  "Absolute path to a plugin's bundled :janet-script LSP entry point, or nil."
+  [spec]
+  (when spec
+    (install/bundled (get spec :plugin-root) (get spec :janet-script))))
+
 (defn- installed-server [lang spec]
   (when-let [bin (bin-name spec)]
     (install/find "servers" lang bin)))
@@ -56,6 +62,15 @@
       (report-missing lang bin))
     nil))
 
+(defn install/uses-janet-script?
+  "True when `lang` should launch its bundled :janet-script (no custom
+   `<lang>-lsp-command` override, or the override names the bundled script)."
+  [lang spec]
+  (when (install/bundled-janet-script spec)
+    (def opt (option/get (string lang "-lsp-command")))
+    (def bundled-name (get spec :name))
+    (or (nil? opt) (= opt "") (and bundled-name (= opt bundled-name)))))
+
 (defn install/resolve-lsp-command
   "The command for `lang`'s language server per the priority chain in the
    header, or nil when nothing resolves (and the download has been offered
@@ -63,6 +78,8 @@
   [lang spec]
   (def opt (option/get (string lang "-lsp-command")))
   (cond
+    (install/uses-janet-script? lang spec)
+    (editor/exe-path)
     (and opt (> (length opt) 0))
     (or (toolchain/find-extended opt) (report-missing lang opt))
     spec
