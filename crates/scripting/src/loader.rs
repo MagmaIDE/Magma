@@ -309,6 +309,10 @@ pub fn init_vm() {
         include_str!("../../../builtins/fonts.janet"),
     );
     load_builtin(
+        "builtins/icons_default.janet",
+        include_str!("../../../builtins/icons_default.janet"),
+    );
+    load_builtin(
         "builtins/icons.janet",
         include_str!("../../../builtins/icons.janet"),
     );
@@ -411,6 +415,12 @@ pub fn init_vm() {
     load_builtin(
         "builtins/plugin_install.janet",
         include_str!("../../../builtins/plugin_install.janet"),
+    );
+    // After plugin_install.janet: the project-language offer shares its
+    // resolver and the install layer's offer memory.
+    load_builtin(
+        "builtins/plugin_languages.janet",
+        include_str!("../../../builtins/plugin_languages.janet"),
     );
     load_builtin(
         "builtins/plugin_verbs.janet",

@@ -11,13 +11,20 @@
 #[cfg(test)]
 mod tests;
 
+/// Generated registry of bundled SVG masters (`ui/…`, `file/…`, `tech/…`,
+/// `providers/…`).  Names are the contract between the Janet pack, the
+/// render cache, and the assets on disk.
+pub mod assets;
+
 pub mod vscode;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// One icon: either a glyph in the bundled icon font, or an SVG file
-/// (relative paths resolved against the pack directory).
+/// One icon: a glyph in the bundled icon font, an SVG file (relative paths
+/// resolved against the pack directory), or a named asset from the bundled
+/// registry (`ui/…`, `file/…`, `tech/…`) with a theme color key resolved at
+/// render time.
 #[derive(Debug, Clone, PartialEq)]
 pub enum IconKind {
     Glyph {
@@ -27,11 +34,29 @@ pub enum IconKind {
     Svg {
         path: PathBuf,
     },
+    Asset {
+        name: String,
+        color: Option<String>,
+    },
 }
 
 impl IconKind {
     pub fn glyph(glyph: char) -> Self {
         IconKind::Glyph { glyph, color: None }
+    }
+
+    pub fn asset(name: &str) -> Self {
+        IconKind::Asset {
+            name: name.to_string(),
+            color: None,
+        }
+    }
+
+    pub fn tinted(name: &str, color: &str) -> Self {
+        IconKind::Asset {
+            name: name.to_string(),
+            color: Some(color.to_string()),
+        }
     }
 }
 
@@ -55,6 +80,8 @@ pub struct IconPack {
     /// Extensions without the leading dot; keys may be compound
     /// ("spec.ts") — lookup prefers the longest match.
     pub extensions: HashMap<String, IconKind>,
+    /// Directory names: "src", "tests", ".github" — matched exactly.
+    pub dir_names: HashMap<String, IconKind>,
     pub default_file: Option<IconKind>,
     pub folder: Option<IconKind>,
     pub folder_open: Option<IconKind>,
@@ -89,6 +116,15 @@ impl IconPack {
         } else {
             self.folder.as_ref()
         }
+    }
+
+    /// A named directory ("src", ".github"): an exact dir_names entry first,
+    /// then the plain folder icon.
+    pub fn lookup_dir(&self, dir_name: &str) -> Option<&IconKind> {
+        self.dir_names
+            .get(dir_name)
+            .or_else(|| self.dir_names.get(&dir_name.to_lowercase()))
+            .or(self.folder.as_ref())
     }
 }
 

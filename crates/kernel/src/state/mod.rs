@@ -11,6 +11,7 @@ pub mod completion;
 pub mod cursor;
 pub mod editing;
 pub mod gutter;
+pub mod icons_theme;
 pub mod io;
 pub mod minimap;
 pub mod options;
@@ -18,6 +19,7 @@ pub mod notifications;
 pub mod offers;
 pub mod status_segment;
 pub mod picker;
+pub mod hover_markdown;
 pub mod overlay;
 pub mod search;
 pub mod signature;
@@ -116,7 +118,8 @@ impl Default for MouseState {
 /// the GUI can style code blocks, headings, and index hits differently.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HoverLine {
-    /// Presentation kind: "text", "code", "heading", or "muted".
+    /// Presentation kind: "text", "code", "heading", "bullet", "rule",
+    /// "gap", "muted", or a diagnostic severity.
     pub kind: String,
     /// The line's display text (Markdown already flattened).
     pub text: String,
@@ -499,7 +502,7 @@ impl Editor {
             "diff-add" => (166, 227, 161),
             "diff-del" => (243, 139, 168),
             "diff-hunk" => (137, 180, 250),
-            _ => (200, 200, 200),
+            other => icons_theme::fallback_color(other),
         })
     }
 

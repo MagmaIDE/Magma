@@ -81,6 +81,61 @@ fn empty_pack_is_named_and_carries_no_icons() {
     assert!(pack.folder_icon(true).is_none());
 }
 
+// ── Assets and directory resolution ──────────────────────────────────────────
+
+fn asset_pack() -> IconPack {
+    let mut pack = IconPack::empty("assets");
+    pack.extensions
+        .insert("rs".into(), IconKind::tinted("tech/rust", "icon-rust"));
+    pack.extensions
+        .insert("toml".into(), IconKind::asset("tech/toml"));
+    pack.dir_names
+        .insert("src".into(), IconKind::tinted("ui/folder", "icon-accent"));
+    pack.dir_names
+        .insert(".github".into(), IconKind::asset("tech/github"));
+    pack.folder = Some(IconKind::asset("file/folder-solid"));
+    pack.folder_open = Some(IconKind::asset("file/folder-open-solid"));
+    pack
+}
+
+#[test]
+fn asset_kinds_carry_a_name_and_optional_theme_key() {
+    let kind = IconKind::tinted("tech/rust", "icon-rust");
+    match kind {
+        IconKind::Asset { name, color } => {
+            assert_eq!(name, "tech/rust");
+            assert_eq!(color.as_deref(), Some("icon-rust"));
+        }
+        other => panic!("expected asset, got {other:?}"),
+    }
+    assert!(matches!(IconKind::asset("ui/file"),
+        IconKind::Asset { color: None, .. }));
+}
+
+#[test]
+fn named_directories_resolve_before_the_folder_fallback() {
+    let pack = asset_pack();
+    assert!(matches!(pack.lookup_dir("src"),
+        Some(IconKind::Asset { name, .. }) if name == "ui/folder"));
+    assert!(matches!(pack.lookup_dir(".github"),
+        Some(IconKind::Asset { name, .. }) if name == "tech/github"));
+    assert!(matches!(pack.lookup_dir("docs"),
+        Some(IconKind::Asset { name, .. }) if name == "file/folder-solid"));
+    // case-insensitive second chance for directory names
+    assert!(matches!(pack.lookup_dir("SRC"),
+        Some(IconKind::Asset { name, .. }) if name == "ui/folder"));
+}
+
+#[test]
+fn directories_fall_back_to_the_folder_icon_without_dir_names() {
+    let mut pack = asset_pack();
+    pack.dir_names.clear();
+    assert!(matches!(pack.lookup_dir("anything"),
+        Some(IconKind::Asset { name, .. }) if name == "file/folder-solid"));
+    let sparse = IconPack::empty("sparse");
+    assert!(sparse.lookup_dir("src").is_none());
+}
+
 // ── VS Code manifest loading ─────────────────────────────────────────────────
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -252,4 +307,30 @@ fn pack_search_dirs_prefers_the_user_config_then_the_project() {
                 .is_some_and(|d| d.ends_with(".config/magma/icon-packs"))
         );
     }
+}
+
+// ── Bundled asset registry ───────────────────────────────────────────────────
+
+#[test]
+fn registry_names_are_unique_and_parseable() {
+    let mut seen = std::collections::HashSet::new();
+    for (name, svg) in assets::ASSETS {
+        assert!(seen.insert(*name), "duplicate registry name {name}");
+        assert!(svg.contains("<svg"), "{name} is not an SVG document");
+        assert!(svg.contains("viewBox=\"0 0 24 24\""), "{name} must be a 24x24 master");
+    }
+    assert!(assets::ASSETS.len() > 150, "registry looks truncated");
+}
+
+#[test]
+fn registry_covers_the_families_and_lookup_works() {
+    for family in ["ui/", "file/", "tech/", "providers/"] {
+        assert!(
+            assets::ASSETS.iter().any(|(n, _)| n.starts_with(family)),
+            "registry missing family {family}"
+        );
+    }
+    assert!(assets::lookup("tech/rust").is_some());
+    assert!(assets::lookup("file/doc").is_some());
+    assert!(assets::lookup("no-such/icon").is_none());
 }

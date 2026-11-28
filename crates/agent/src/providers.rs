@@ -216,7 +216,7 @@ static OPENAI_META: ProviderMeta = ProviderMeta {
     id: "openai",
     display_name: "OpenAI",
     description: "GPT models with reasoning controls",
-    glyph: "\u{F0493}",
+    glyph: "providers/openai",
     auth_methods: &[AuthMethodSpec::api_key(
         "API key",
         "Paste an OpenAI API key (platform.openai.com). It is validated against your account's model list before the provider is marked connected.",
@@ -231,7 +231,7 @@ static ANTHROPIC_META: ProviderMeta = ProviderMeta {
     id: "anthropic",
     display_name: "Anthropic",
     description: "Claude models with extended thinking",
-    glyph: "\u{F0221}",
+    glyph: "providers/anthropic",
     auth_methods: &[AuthMethodSpec::api_key(
         "API key",
         "Paste an Anthropic API key (console.anthropic.com). It is validated against your account's model list before the provider is marked connected.",
@@ -246,7 +246,7 @@ static OPENROUTER_META: ProviderMeta = ProviderMeta {
     id: "openrouter",
     display_name: "OpenRouter",
     description: "Hundreds of models behind one key",
-    glyph: "\u{F00C0}",
+    glyph: "providers/openrouter",
     auth_methods: &[AuthMethodSpec::api_key(
         "API key",
         "Paste an OpenRouter key (openrouter.ai/keys). The key is validated and the full capability-rich model list is pulled in.",
@@ -261,7 +261,7 @@ static COPILOT_META: ProviderMeta = ProviderMeta {
     id: "copilot",
     display_name: "GitHub Copilot",
     description: "Sign in with GitHub; models follow your plan",
-    glyph: "\u{EB99}",
+    glyph: "providers/githubcopilot",
     auth_methods: &[AuthMethodSpec::device(
         "GitHub sign-in",
         "A browser window opens at github.com/login/device. Approve the code shown here to sign in; your Copilot plan decides which models appear.",
@@ -280,7 +280,7 @@ static DEEPSEEK_META: ProviderMeta = ProviderMeta {
     id: "deepseek",
     display_name: "DeepSeek",
     description: "DeepSeek chat and reasoner",
-    glyph: "\u{F02D5}",
+    glyph: "providers/deepseek",
     auth_methods: &[AuthMethodSpec::api_key(
         "API key",
         "Paste a DeepSeek API key (platform.deepseek.com). It is validated against the live model list.",
@@ -295,7 +295,7 @@ static KIMI_META: ProviderMeta = ProviderMeta {
     id: "kimi",
     display_name: "Kimi",
     description: "Moonshot Kimi models",
-    glyph: "\u{F0493}",
+    glyph: "providers/kimi",
     auth_methods: &[AuthMethodSpec::api_key(
         "API key",
         "Paste a Moonshot API key (platform.moonshot.cn). It is validated against the live model list.",
@@ -310,7 +310,7 @@ static ZAI_META: ProviderMeta = ProviderMeta {
     id: "zai",
     display_name: "Z.ai",
     description: "GLM models with a thinking toggle",
-    glyph: "\u{F0093}",
+    glyph: "providers/zai",
     auth_methods: &[AuthMethodSpec::api_key(
         "API key",
         "Paste a Z.ai API key (z.ai model service). It is validated against the live model list.",

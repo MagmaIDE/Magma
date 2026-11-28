@@ -7,37 +7,47 @@ use evil_janet::*;
 use kernel::icons::{IconKind, IconPack};
 use std::collections::HashMap;
 
-/// Extract one icon spec from a Janet value: a codepoint integer, or a
-/// `[codepoint [r g b]]` tuple for a colored glyph.
+/// Extract one icon spec from a Janet value:
+///   - codepoint integer, or `[codepoint [r g b]]` → font glyph
+///   - `"tech/rust"` → bundled asset, tinted with its default color key
+///   - `["tech/rust" "icon-rust"]` → bundled asset + explicit color key
 unsafe fn icon_from_val(v: Janet) -> Option<IconKind> {
     unsafe {
         if janet_checktype(v, JanetType_JANET_NUMBER) != 0 {
             let cp = janet_unwrap_number(v) as u32;
             char::from_u32(cp).map(IconKind::glyph)
+        } else if janet_checktype(v, JanetType_JANET_STRING) != 0
+            || janet_checktype(v, JanetType_JANET_KEYWORD) != 0
+        {
+            string_of(v).map(|s| IconKind::asset(&s))
         } else if janet_checktype(v, JanetType_JANET_TUPLE) != 0
             || janet_checktype(v, JanetType_JANET_ARRAY) != 0
         {
-            let cp = janet_in(v, conv::integer(0));
-            let rgb = janet_in(v, conv::integer(1));
-            if janet_checktype(cp, JanetType_JANET_NUMBER) == 0 {
-                return None;
-            }
-            let glyph = char::from_u32(janet_unwrap_number(cp) as u32)?;
-            let color = if janet_checktype(rgb, JanetType_JANET_TUPLE) != 0
-                || janet_checktype(rgb, JanetType_JANET_ARRAY) != 0
-            {
-                let mut c = [0u8; 3];
-                for (i, slot) in c.iter_mut().enumerate() {
-                    let part = janet_in(rgb, conv::integer(i as i32));
-                    if janet_checktype(part, JanetType_JANET_NUMBER) != 0 {
-                        *slot = janet_unwrap_number(part).clamp(0.0, 255.0) as u8;
+            let first = janet_in(v, conv::integer(0));
+            let second = janet_in(v, conv::integer(1));
+            if janet_checktype(first, JanetType_JANET_NUMBER) != 0 {
+                let glyph = char::from_u32(janet_unwrap_number(first) as u32)?;
+                let color = if janet_checktype(second, JanetType_JANET_TUPLE) != 0
+                    || janet_checktype(second, JanetType_JANET_ARRAY) != 0
+                {
+                    let mut c = [0u8; 3];
+                    for (i, slot) in c.iter_mut().enumerate() {
+                        let part = janet_in(second, conv::integer(i as i32));
+                        if janet_checktype(part, JanetType_JANET_NUMBER) != 0 {
+                            *slot = janet_unwrap_number(part).clamp(0.0, 255.0) as u8;
+                        }
                     }
-                }
-                Some((c[0], c[1], c[2]))
+                    Some((c[0], c[1], c[2]))
+                } else {
+                    None
+                };
+                Some(IconKind::Glyph { glyph, color })
+            } else if let Some(name) = string_of(first) {
+                let color = string_of(second);
+                Some(IconKind::Asset { name, color })
             } else {
                 None
-            };
-            Some(IconKind::Glyph { glyph, color })
+            }
         } else {
             None
         }
@@ -105,10 +115,11 @@ unsafe fn single_icon(ds: Janet, key: &str) -> Option<IconKind> {
 
 /// (icons/set-pack name spec) → nil
 ///
-/// `spec` is a table: `{:files {".rs" cp …} :file-names {"Makefile" cp …}
-/// :default-file cp :folder cp :folder-open cp}` where a value is a
-/// codepoint or `[codepoint [r g b]]`.  The pack named "default" is
-/// snapshotted so the `icon-pack` option can restore it.
+/// `spec` is a table: `{:files {".rs" icon …} :file-names {"Makefile" icon …}
+/// :dir-names {"src" icon …} :default-file icon :folder icon :folder-open icon}`
+/// where an icon is a codepoint, `[codepoint [r g b]]`, an asset name, or
+/// `[asset-name color-key]`.  The pack named "default" is snapshotted so the
+/// `icon-pack` option can restore it.
 unsafe extern "C-unwind" fn c_set_pack(argc: i32, argv: *mut Janet) -> Janet {
     with_editor(|ed| unsafe {
         let Some(name) = conv::get_str(argc, argv, 0) else {
@@ -129,9 +140,19 @@ unsafe extern "C-unwind" fn c_set_pack(argc: i32, argv: *mut Janet) -> Janet {
             &mut pack.file_names,
             false,
         );
+        copy_map(
+            janet_in(spec, conv::keyword("dir-names")),
+            &mut pack.dir_names,
+            false,
+        );
         pack.default_file = single_icon(spec, "default-file");
         pack.folder = single_icon(spec, "folder");
         pack.folder_open = single_icon(spec, "folder-open");
+        if let Some(missing) = first_missing_asset(&pack) {
+            conv::signal_err(&format!(
+                "icons/set-pack: unknown asset {missing:?} (see icons/asset-exists)"
+            ));
+        }
         if name == "default" {
             ed.default_icons = pack.clone();
         }
@@ -148,6 +169,7 @@ unsafe extern "C-unwind" fn c_lookup(argc: i32, argv: *mut Janet) -> Janet {
         };
         match ed.icons.lookup(&name) {
             Some(IconKind::Glyph { glyph, .. }) => conv::string(&glyph.to_string()),
+            Some(IconKind::Asset { name, .. }) => conv::string(name),
             _ => conv::nil(),
         }
     })
@@ -179,17 +201,53 @@ unsafe extern "C-unwind" fn c_load_pack(argc: i32, argv: *mut Janet) -> Janet {
     })
 }
 
+/// (icons/asset-exists name) → boolean
+unsafe extern "C-unwind" fn c_asset_exists(argc: i32, argv: *mut Janet) -> Janet {
+    unsafe {
+        let Some(name) = conv::get_str(argc, argv, 0) else {
+            conv::signal_err("icons/asset-exists requires an asset name")
+        };
+        conv::boolean(kernel::icons::assets::lookup(&name).is_some())
+    }
+}
+
+/// First asset name in a pack that the bundled registry does not know —
+/// a typo must fail at pack install, not render as an empty icon later.
+fn first_missing_asset(pack: &IconPack) -> Option<String> {
+    let check = |kind: &IconKind| match kind {
+        IconKind::Asset { name, .. }
+            if kernel::icons::assets::lookup(name).is_none() =>
+        {
+            Some(name.clone())
+        }
+        _ => None,
+    };
+    pack.extensions
+        .values()
+        .chain(pack.file_names.values())
+        .chain(pack.dir_names.values())
+        .chain(pack.default_file.iter())
+        .chain(pack.folder.iter())
+        .chain(pack.folder_open.iter())
+        .find_map(check)
+}
+
 pub fn register() -> Vec<JanetReg> {
     vec![
         JanetReg {
+            name: c"icons/asset-exists".as_ptr() as *const _,
+            cfun: Some(c_asset_exists),
+            documentation: c"(icons/asset-exists name) → boolean — whether a name (like \"tech/rust\") exists in the bundled asset registry".as_ptr() as *const _,
+        },
+        JanetReg {
             name: c"icons/set-pack".as_ptr() as *const _,
             cfun: Some(c_set_pack),
-            documentation: c"(icons/set-pack name spec) → nil — install a glyph icon pack from a spec table {:files {:ext cp} :file-names {:name cp} :default-file cp :folder cp :folder-open cp}; values are codepoints or [codepoint [r g b]]".as_ptr() as *const _,
+            documentation: c"(icons/set-pack name spec) → nil — install an icon pack from a spec table {:files {:ext icon} :file-names {:name icon} :dir-names {:dir icon} :default-file icon :folder icon :folder-open icon}; an icon is a codepoint, [codepoint [r g b]], an asset name like \"tech/rust\", or [asset-name color-key]".as_ptr() as *const _,
         },
         JanetReg {
             name: c"icons/lookup".as_ptr() as *const _,
             cfun: Some(c_lookup),
-            documentation: c"(icons/lookup filename) → string or nil — the active pack's glyph for a file name".as_ptr() as *const _,
+            documentation: c"(icons/lookup filename) → string or nil — the active pack's glyph or asset name for a file name".as_ptr() as *const _,
         },
         JanetReg {
             name: c"icons/current".as_ptr() as *const _,

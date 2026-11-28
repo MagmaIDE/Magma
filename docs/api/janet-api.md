@@ -501,16 +501,24 @@ Mark the GPU glyph atlas as dirty so it is rebuilt on the next frame.
 
 ### `(icons/set-pack name spec)` → nil
 
-Install a glyph icon pack named `name`.  `spec` is a table with `:files`
-(extension → icon), `:file-names` (exact file name → icon),
-`:default-file`, `:folder`, and `:folder-open`; an icon is a glyph
-codepoint or `[codepoint [r g b]]`.  Installing a pack named `default`
-also snapshots it so the `icon-pack` option can restore it.
+Install an icon pack named `name`.  `spec` is a table with `:files`
+(extension → icon), `:file-names` (exact file name → icon), `:dir-names`
+(directory name → icon), `:default-file`, `:folder`, and `:folder-open`.
+An icon is a bundled asset name (`"tech/rust"`, `"file/doc"`), an
+`[asset-name color-key]` pair naming a theme color key, a glyph codepoint,
+or `[codepoint [r g b]]`.  The color key `"brand"` renders a technology
+mark in its own colors.  Unknown asset names fail the install; a pack
+named `default` is also snapshotted so the `icon-pack` option can restore
+it.
+
+### `(icons/asset-exists name)` → boolean
+
+Whether `name` exists in the bundled asset registry.
 
 ### `(icons/lookup filename)` → string or nil
 
-Return the active pack's glyph for `filename`, or nil when the pack
-entry is not a glyph (e.g. an SVG icon).
+Return the active pack's glyph or asset name for `filename`, or nil when
+the pack has no entry.
 
 ### `(icons/current)` → string
 
@@ -522,8 +530,6 @@ Load a VS Code icon-theme pack from a manifest file or a directory
 holding one; bare names are resolved against the icon-pack search dirs.
 Records the pack in the `icon-pack` option so it persists.  Signals an
 error when the pack cannot be read.
-
----
 
 ## mark-ring/ — Position Mark Ring
 
