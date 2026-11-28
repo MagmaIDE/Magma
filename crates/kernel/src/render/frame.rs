@@ -330,6 +330,12 @@ pub fn sync_viewport_scroll(host: &mut dyn ViewportHost) {
         // pan pinned the view (released when the cursor moves above).
         if !pane.scroll_left_pinned {
             pane.scroll_left = follow_col(pane.scroll_left, cursor_col, content_w, h_margin);
+            // A pan derived while the pane was transiently narrow (pre-map
+            // stub size, a dock squeezing the editor) never unwinds on its
+            // own: drop it once every visible line fits the viewport.
+            if m.visible_extent < content_w && cursor_col + h_margin < content_w {
+                pane.scroll_left = 0;
+            }
         }
     }
 

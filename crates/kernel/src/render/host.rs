@@ -77,6 +77,8 @@ pub struct PaneMetrics {
     pub height: u16,
     pub width: u16,
     pub content_width: usize,
+    /// Widest visible line in display cells.
+    pub visible_extent: usize,
 }
 
 impl ViewportHost for Editor {
@@ -128,6 +130,7 @@ impl ViewportHost for Editor {
             height: pane.height,
             width: pane.width,
             content_width,
+            visible_extent: super::frame::horizontal_extent(self, buffer_id),
         })
     }
 }

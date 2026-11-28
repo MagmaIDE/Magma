@@ -429,6 +429,24 @@ fn caret_back_left_pans_back_to_the_start() {
 }
 
 #[test]
+fn pan_from_a_transiently_narrow_pane_unwinds_once_lines_fit() {
+    let mut ed = make_editor_with_buffer(&"x".repeat(30));
+    ed.view_tree.panes_mut()[0].width = 14;
+    let buf_id = focused_key(&ed);
+    set_cursor_offset(&mut ed, buf_id, 25);
+    sync_viewport_scroll(&mut ed);
+    assert!(pane_scroll_left(&pane_of(&ed), buf_id) > 0, "the narrow pane pans to the caret");
+
+    ed.view_tree.panes_mut()[0].width = 120;
+    sync_viewport_scroll(&mut ed);
+    assert_eq!(
+        pane_scroll_left(&pane_of(&ed), buf_id),
+        0,
+        "once every visible line fits, the stale pan is dropped"
+    );
+}
+
+#[test]
 fn horizontal_scroll_resets_on_buffer_switch() {
     let mut ed = make_editor_with_buffer(&"x".repeat(200));
     ed.view_tree.panes_mut()[0].width = 20;
