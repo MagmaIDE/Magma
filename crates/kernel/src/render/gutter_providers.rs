@@ -152,10 +152,12 @@ impl GutterProvider for Diagnostics {
 // ── Breakpoints ───────────────────────────────────────────────────────────────
 
 /// Renders the breakpoint indicator for lines that have a DAP breakpoint:
-/// `●` enabled and adapter-verified, `○` enabled but unverified, dimmed `○`
-/// disabled.  When the pointer hovers over an empty slot in the breakpoint
-/// column, that slot renders a dimmed hollow circle to afford clicking to
-/// add one.  Reads live from `ctx.editor.debug.breakpoints`.
+/// a solid red `●` when enabled (verified or still pending — breakpoints set
+/// before a session starts are unverified, and a hollow mark there read as
+/// "not set"), a dim hollow `○` when disabled.  When the pointer hovers over
+/// an empty slot in the breakpoint column, that slot renders a faint solid
+/// disc to afford clicking to add one.  Reads live from
+/// `ctx.editor.debug.breakpoints`.
 pub struct Breakpoints;
 
 impl GutterProvider for Breakpoints {
@@ -175,15 +177,9 @@ impl GutterProvider for Breakpoints {
             let bps = ctx.editor.debug.breakpoints_for(path);
             // line in GutterCtx is 0-based; DAP breakpoints store 1-based lines.
             if let Some(bp) = bps.iter().find(|bp| bp.line == line + 1) {
-                // Enabled breakpoints read red — verified solid, pending hollow;
-                // disabled stay a dim hollow outline.
-                let (text, fg) = if !bp.enabled {
-                    ("○ ", dim)
-                } else if bp.verified {
-                    ("● ", red)
-                } else {
-                    ("○ ", red)
-                };
+                // Enabled breakpoints are a solid red disc; disabled ones a
+                // dim hollow outline.
+                let (text, fg) = if bp.enabled { ("● ", red) } else { ("○ ", dim) };
                 let style = ctx
                     .editor
                     .resolve_face_style("gutter-breakpoint")
@@ -212,7 +208,7 @@ impl GutterProvider for Breakpoints {
                         ..Default::default()
                     });
                 return Some(GutterCell {
-                    text: "○ ".to_string(),
+                    text: "● ".to_string(),
                     style,
                 });
             }
@@ -282,6 +278,10 @@ impl GutterProvider for ExecLine {
 pub struct JanetProvider {
     pub provider_name: String,
     pub fn_name: Option<String>,
+    /// Column width in cells (at least 1).  Icon markers such as the run
+    /// triangle take 2 so they centre in their own slot instead of butting
+    /// against the next column.
+    pub width: usize,
 }
 
 impl GutterProvider for JanetProvider {
@@ -289,7 +289,7 @@ impl GutterProvider for JanetProvider {
         &self.provider_name
     }
     fn width(&self) -> usize {
-        1
+        self.width.max(1)
     }
 
     fn render(&self, line: usize, ctx: &GutterCtx) -> Option<GutterCell> {

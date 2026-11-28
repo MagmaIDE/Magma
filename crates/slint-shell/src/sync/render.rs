@@ -95,19 +95,35 @@ pub(crate) fn sync_pane_images(app: &AppWindow, state: &mut AppState, _ppx: f32)
             None
         };
 
+        // Signature first: lifting the markers blanks their cells, and a
+        // `●` → `○` flip must still repaint.
         let gutter_sig = gutter_surf
             .as_ref()
             .map(|gs| pane::surface_signature(gs))
             .unwrap_or(0);
+        let mut gutter_surf = gutter_surf;
+        let markers = gutter_surf
+            .as_mut()
+            .map(pane::markers::take_markers)
+            .unwrap_or_default();
 
         let chain = ed.font_config.font_chain();
         state.atlas.ensure_surface_glyphs(&state.surface, &chain);
 
         if gutter_cols > 0 && gutter_sig != state.gutter_sig {
             if let Some(gs) = &gutter_surf {
-                let (rgba, pw, ph) = pane::blit_rgba(
+                let (mut rgba, pw, ph) = pane::blit_rgba(
                     gs,
                     &state.atlas,
+                    state.cell_w,
+                    state.cell_h,
+                    state.atlas_ppx,
+                );
+                pane::markers::paint_markers(
+                    &mut rgba,
+                    pw,
+                    ph,
+                    &markers,
                     state.cell_w,
                     state.cell_h,
                     state.atlas_ppx,

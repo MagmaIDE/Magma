@@ -149,12 +149,21 @@ fn gutter_click_breakpoint_stores_one_based_line() {
         kernel::render::frame::sync_viewport_scroll(&mut ed);
 
         // A real gutter click on the :breakpoints column, resolved through
-        // dispatch_mouse exactly like the GUI does.  Providers start after
-        // the prefix margin; the breakpoints column is first, width 2.
+        // dispatch_mouse exactly like the GUI does.  The column's x is the
+        // sum of the provider widths left of it — derived from the live
+        // layout so a gutter reorder never silently retargets the click.
         let pane = ed.view_tree.panes()[0].clone();
+        let lines = ed.buffers.get(key).unwrap().lock().unwrap().line_count();
+        let bp_x: u16 = ed
+            .gutter
+            .providers
+            .iter()
+            .take_while(|p| p.name() != ":breakpoints")
+            .map(|p| kernel::render::gutter::GutterRegistry::provider_width(p.as_ref(), lines) as u16)
+            .sum();
         let click = kernel::input::event::MouseEvent {
             kind: kernel::input::event::MouseEventKind::Click,
-            x: pane.x + 1,
+            x: pane.x + bp_x,
             y: pane.y + 4, // viewport row 4 → 0-based line 4
             button: kernel::input::event::MouseButton::Left,
             modifiers: String::new(),

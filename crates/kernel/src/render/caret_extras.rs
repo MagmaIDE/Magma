@@ -277,7 +277,7 @@ mod render_tests {
                 ))
             })
             .collect();
-        // Gutter width for a 4-line buffer: digits+3 = 2 → content starts at 2.
+        // Gutter width comes from the registry; content starts after it.
         let gutter = ed.gutter.total_width(buf.line_count()) + 1; // + prefix separator
         let content_x = 1 + gutter as u16;
         let (br, bg, bb) = ed.theme_color("bracket-match");

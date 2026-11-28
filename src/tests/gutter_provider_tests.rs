@@ -187,6 +187,7 @@ fn janet_provider_stores_name_and_fn() {
     let jp = JanetProvider {
         provider_name: "my-signs".to_string(),
         fn_name: Some("compute-signs".to_string()),
+        width: 1,
     };
     assert_eq!(jp.name(), "my-signs");
     assert_eq!(jp.fn_name.as_deref(), Some("compute-signs"));
@@ -194,8 +195,16 @@ fn janet_provider_stores_name_and_fn() {
 
 #[test]
 fn janet_provider_width_is_one() {
-    let jp = JanetProvider { provider_name: "x".to_string(), fn_name: None };
+    let jp = JanetProvider { provider_name: "x".to_string(), fn_name: None, width: 1 };
     assert_eq!(jp.width(), 1);
+}
+
+#[test]
+fn janet_provider_width_is_configurable_and_never_zero() {
+    let wide = JanetProvider { provider_name: "run".to_string(), fn_name: None, width: 2 };
+    assert_eq!(wide.width(), 2);
+    let zero = JanetProvider { provider_name: "z".to_string(), fn_name: None, width: 0 };
+    assert_eq!(zero.width(), 1);
 }
 
 // ── folding cell rendering ────────────────────────────────────────────────────

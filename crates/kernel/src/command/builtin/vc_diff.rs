@@ -400,6 +400,7 @@ fn mark_side(editor: &mut Editor, key: usize, text: &str, hunks: &[HunkRange], b
     editor.gutter.add_provider(Box::new(JanetProvider {
         provider_name: GUTTER.to_string(),
         fn_name: None,
+        width: 1,
     }));
     let cells = lines
         .iter()

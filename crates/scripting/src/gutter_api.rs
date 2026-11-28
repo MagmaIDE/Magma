@@ -1,7 +1,7 @@
 //! Janet API for the GutterProvider architecture (Phase 7).
 //!
 //! Registered C functions:
-//!   (gutter/add-provider name &opt provider-fn)  → nil
+//!   (gutter/add-provider name &opt provider-fn width)  → nil
 //!   (gutter/remove-provider name)                → nil
 //!   (gutter/provider-update name buf-id cells)   → nil
 //!   (gutter/provider-list)                       → [{:name "…" :width n} …]
@@ -26,6 +26,7 @@ unsafe extern "C-unwind" fn c_add_provider(argc: i32, argv: *mut Janet) -> Janet
                 conv::signal_err("gutter/add-provider: name required")
             };
             let fn_name = conv::get_str(argc, argv, 1);
+            let width = conv::get_int(argc, argv, 2).unwrap_or(1).max(1) as usize;
             // Built-in names resolve to their native providers — a bare
             // (gutter/add-provider ":breakpoints") must render live state, not
             // an empty Janet cache.  A provider-fn (or an unknown name) stays
@@ -42,6 +43,7 @@ unsafe extern "C-unwind" fn c_add_provider(argc: i32, argv: *mut Janet) -> Janet
                     _ => Box::new(JanetProvider {
                         provider_name: name,
                         fn_name,
+                        width,
                     }),
                 };
             ed.gutter.add_provider(provider);
@@ -202,7 +204,7 @@ pub fn register() -> Vec<JanetReg> {
         JanetReg {
             name: c"gutter/add-provider".as_ptr() as *const _,
             cfun: Some(c_add_provider),
-            documentation: c"(gutter/add-provider name &opt provider-fn) → nil — register a named gutter column provider".as_ptr() as *const _,
+            documentation: c"(gutter/add-provider name &opt provider-fn width) → nil — register a named gutter column provider; width (default 1) sizes Janet-fed columns".as_ptr() as *const _,
         },
         JanetReg {
             name: c"gutter/remove-provider".as_ptr() as *const _,

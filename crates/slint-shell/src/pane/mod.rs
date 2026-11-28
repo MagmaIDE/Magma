@@ -6,6 +6,7 @@
 //! No widget toolkit types reach the kernel.
 
 pub mod blit;
+pub mod markers;
 
 pub use blit::{blit_image, blit_minimap, blit_rgba, blit_terminal_rgba, surface_signature};
 

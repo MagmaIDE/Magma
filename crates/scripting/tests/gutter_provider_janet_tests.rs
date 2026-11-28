@@ -279,3 +279,22 @@ fn clicking_run_gutter_play_icon_invokes_run_config() {
         );
     });
 }
+
+#[test]
+fn builtin_layout_puts_markers_before_line_numbers() {
+    janet_test!(ed, {
+        let names: Vec<&str> = ed.gutter.providers.iter().map(|p| p.name()).collect();
+        let pos = |n: &str| names.iter().position(|&x| x == n).unwrap_or(usize::MAX);
+        assert!(pos(":breakpoints") < pos(":run-gutter"), "{names:?}");
+        assert!(pos(":run-gutter") < pos(":line-numbers"), "{names:?}");
+        assert!(pos(":line-numbers") < pos(":folding"), "{names:?}");
+        assert!(pos(":folding") < pos(":git-signs"), "{names:?}");
+        let run = ed
+            .gutter
+            .providers
+            .iter()
+            .find(|p| p.name() == ":run-gutter")
+            .expect("run gutter registered");
+        assert_eq!(run.width(), 2, "the run triangle gets a two-cell slot");
+    });
+}
