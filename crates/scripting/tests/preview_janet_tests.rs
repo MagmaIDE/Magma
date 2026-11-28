@@ -10,7 +10,7 @@ mod tests {
     fn preview_api_opens_sessions_parses_csv_and_detects_urls() {
         janet_test!(ed, {
             scripting::eval(
-                r#"(do
+                r###"(do
                      (preview/register {:id "custom.pdf" :kind "design" :extensions ["pdf"] :title "PDF"})
                      (def v (preview/viewer-for-path "spec.pdf"))
                      (assert (= (get v :id) "custom.pdf"))
@@ -21,7 +21,7 @@ mod tests {
                      (def tbl (preview/parse-csv "a,b\n1,2\n"))
                      (assert (= (length (get tbl :rows)) 1))
                      (def html (preview/render-markdown "## Hi\n"))
-                     (assert (string/find "<h2>Hi</h2>" html)))"#,
+                     (assert (string/find "<h2>Hi</h2>" html)))"###,
             );
 
             assert_eq!(ed.previews.sessions().len(), 1);

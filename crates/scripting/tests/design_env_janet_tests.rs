@@ -17,7 +17,7 @@ mod tests {
             std::fs::write(&env_path, "DB_PASS=supersecret\nPORT=3000\n").unwrap();
 
             scripting::eval(&format!(
-                r#"(do
+                r###"(do
                      (def cols (design/scan-colors {buf_id}))
                      (assert (= (length cols) 1))
                      (assert (= (get (first cols) :r) 255))
@@ -27,7 +27,7 @@ mod tests {
                      (assert (not (string/find "abc123" masked)))
                      (run-config/register "api" "cargo" @["run"])
                      (def n (env/load-into-run-config "api" "{}"))
-                     (assert (= n 2)))"#,
+                     (assert (= n 2)))"###,
                 env_path.to_string_lossy()
             ));
 
