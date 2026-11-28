@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MIconRow } from "icon.slint";
 
 // Path segments are links: clicking one reveals that directory in the
 // project tree.  The last segment (the open file) is plain text.
@@ -10,40 +11,53 @@ export component Breadcrumb inherits Rectangle {
     background: Theme.surface;
 
     HorizontalLayout {
-        padding-left: 8px;
+        padding-left: 6px;
         padding-right: 8px;
-        spacing: 4px;
+        spacing: 0px;
         alignment: start;
 
         for seg[i] in root.segments : HorizontalLayout {
-            spacing: 4px;
-            if i > 0 : Text {
-                text: "›";
-                color: Theme.text-faint;
-                font-size: Theme.font-ui;
-                vertical-alignment: center;
+            property <bool> last: i == root.segments.length - 1;
+            spacing: 0px;
+
+            if i > 0 : MIconRow {
+                width: 14px;
+                name: "ui/chevron-right";
+                size: 10px;
+                tint: Theme.text-faint;
             }
 
             Rectangle {
                 border-radius: Theme.radius;
-                background: crumb-touch.has-hover && i < root.segments.length - 1
-                    ? Theme.fill-muted : transparent;
+                background: crumb-touch.has-hover && !last ? Theme.fill-muted : transparent;
+                height: parent.height - 4px;
+                y: 2px;
+                min-width: crumb-row.preferred-width + 10px;
 
-                min-width: seg-text.preferred-width + 8px;
-                height: parent.height;
+                crumb-row := HorizontalLayout {
+                    x: 5px;
+                    spacing: 4px;
+                    alignment: start;
 
-                seg-text := Text {
-                    text: seg;
-                    color: i == root.segments.length - 1 ? Theme.text-secondary
-                        : crumb-touch.has-hover ? Theme.text-primary
-                        : Theme.text-faint;
-                    font-size: Theme.font-ui;
-                    vertical-alignment: center;
+                    MIconRow {
+                        width: 12px;
+                        name: last ? "ui/file" : "ui/folder";
+                        size: 12px;
+                        tint: last ? Theme.text-muted : Theme.text-faint;
+                    }
+                    Text {
+                        text: seg;
+                        color: last ? Theme.text-secondary
+                            : crumb-touch.has-hover ? Theme.text-primary
+                            : Theme.text-muted;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                    }
                 }
 
                 crumb-touch := TouchArea {
-                    mouse-cursor: i < root.segments.length - 1 ? pointer : default;
-                    enabled: i < root.segments.length - 1;
+                    mouse-cursor: !last ? pointer : default;
+                    enabled: !last;
                     clicked => { root.segment-clicked(i); }
                 }
             }

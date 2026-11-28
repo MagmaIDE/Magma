@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MIcon } from "icon.slint";
 
 export component Button inherits Rectangle {
     in property <string> label;
@@ -37,8 +38,6 @@ export component ToolbarIcon inherits Rectangle {
     in property <string> glyph;
     in property <color> tint: Theme.text-muted;
     in property <bool> enabled: true;
-    /// Glyph comes from the bundled Symbols Nerd Font rather than the UI font.
-    in property <bool> symbol: false;
     out property <bool> hovered: touch.has-hover;
     callback clicked();
 
@@ -47,22 +46,12 @@ export component ToolbarIcon inherits Rectangle {
     border-radius: Theme.radius;
     background: enabled && touch.has-hover ? Theme.fill : transparent;
 
-    property <bool> use-symbol: root.symbol || root.glyph >= "\u{E000}";
-
-    if root.use-symbol : Text {
-        text: root.glyph;
-        color: root.enabled ? root.tint : Theme.text-faint;
-        font-family: "Symbols Nerd Font";
-        font-size: Theme.font-ui;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    if !root.use-symbol : Text {
-        text: root.glyph;
-        color: root.enabled ? root.tint : Theme.text-faint;
-        font-size: Theme.font-ui;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    MIcon {
+        width: 100%;
+        height: 100%;
+        name: root.glyph;
+        size: 16px;
+        tint: root.enabled ? root.tint : Theme.text-faint;
     }
 
     touch := TouchArea {

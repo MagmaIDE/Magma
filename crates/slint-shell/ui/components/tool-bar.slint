@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MIcon } from "icon.slint";
 
 export component ToolButton inherits Rectangle {
     in property <string> glyph;
@@ -11,13 +12,12 @@ export component ToolButton inherits Rectangle {
     border-radius: Theme.radius;
     background: enabled && touch.has-hover ? Theme.fill : transparent;
 
-    Text {
-        text: root.glyph;
-        color: root.enabled ? root.tint : Theme.text-faint;
-        font-family: "Symbols Nerd Font";
-        font-size: 14px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    MIcon {
+        width: 100%;
+        height: 100%;
+        name: root.glyph;
+        size: 16px;
+        tint: root.enabled ? root.tint : Theme.text-faint;
     }
 
     touch := TouchArea {
@@ -40,32 +40,32 @@ export component ToolBar inherits Rectangle {
         alignment: end;
 
         ToolButton {
-            glyph: "\u{F040D}";
+            glyph: "ui/run";
             tint: Theme.success;
             clicked => { root.run(); }
         }
         ToolButton {
-            glyph: "\u{EAAF}";
+            glyph: "ui/debug";
             tint: Theme.text-muted;
             clicked => { root.debug(); }
         }
         ToolButton {
-            glyph: "\u{EBA5}";
+            glyph: "ui/stop";
             tint: Theme.danger;
             clicked => { root.stop(); }
         }
         ToolButton {
-            glyph: "\u{F08EA}";
+            glyph: "ui/build";
             tint: Theme.text-muted;
             clicked => { root.build(); }
         }
         ToolButton {
-            glyph: "\u{F0096}";
+            glyph: "file/flask";
             tint: Theme.text-muted;
             clicked => { root.test(); }
         }
         ToolButton {
-            glyph: "\u{F0493}";
+            glyph: "ui/settings";
             tint: Theme.text-muted;
             clicked => { root.settings(); }
         }

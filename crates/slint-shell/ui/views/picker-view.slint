@@ -1,5 +1,7 @@
 import { Theme } from "../theme.slint";
 import { ListView } from "std-widgets.slint";
+import { MIcon } from "../components/icon.slint";
+import { RowPill } from "../components/panel-kit.slint";
 
 // One entry of a picker list: primary label, secondary detail, and a
 // right-aligned meta column (path, kind, line number).
@@ -84,11 +86,22 @@ export component PickerView inherits Rectangle {
                 border-radius: Theme.radius;
                 border-width: 1px;
                 border-color: picker-input.has-focus ? Theme.accent : Theme.border;
-                background: Theme.chrome;
+                background: Theme.surface;
+
+                MIcon {
+                    x: 9px;
+                    y: (parent.height - 14px) / 2;
+                    width: 14px;
+                    height: 14px;
+                    name: "ui/search";
+                    size: 14px;
+                    tint: picker-input.has-focus ? Theme.accent : Theme.text-muted;
+                }
 
                 picker-input := TextInput {
-                    x: 8px;
-                    width: parent.width - 16px;
+                    x: 30px;
+                    width: parent.width - 38px;
+                    vertical-alignment: center;
                     text <=> root.query;
                     color: Theme.text-primary;
                     font-size: Theme.font-ui;
@@ -116,8 +129,8 @@ export component PickerView inherits Rectangle {
                     }
                 }
 
-                if root.query == "" && !picker-input.has-focus : Text {
-                    x: 8px;
+                if root.query == "" : Text {
+                    x: 30px;
                     text: root.placeholder;
                     color: Theme.text-faint;
                     font-size: Theme.font-ui;
@@ -127,14 +140,22 @@ export component PickerView inherits Rectangle {
 
             if root.rows.length == 0 : Rectangle {
                 vertical-stretch: 1;
-                Text {
-                    width: parent.width - 24px;
-                    text: root.hint == "" ? "No matches." : root.hint;
-                    color: Theme.text-faint;
-                    font-size: Theme.font-ui;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    MIcon {
+                        height: 28px;
+                        name: "ui/search";
+                        size: 26px;
+                        tint: Theme.text-faint;
+                    }
+                    Text {
+                        text: root.hint == "" ? "No matches" : root.hint;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-ui;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
                 }
             }
 
@@ -144,13 +165,18 @@ export component PickerView inherits Rectangle {
 
                 ListView {
                     for row[i] in root.rows : Rectangle {
-                        height: 26px;
-                        background: i == root.selected ? Theme.selection
-                            : row-touch.has-hover ? Theme.fill-muted : transparent;
+                        height: 28px;
+
+                        RowPill {
+                            width: 100%;
+                            height: 100%;
+                            selected: i == root.selected;
+                            hovered: row-touch.has-hover;
+                        }
 
                         Text {
-                            x: 10px;
-                            width: parent.width - 150px;
+                            x: 14px;
+                            width: parent.width * 0.45 - 14px;
                             text: row.title;
                             color: i == root.selected ? Theme.text-primary : Theme.text-secondary;
                             font-size: Theme.font-ui;
@@ -158,8 +184,8 @@ export component PickerView inherits Rectangle {
                             overflow: elide;
                         }
                         Text {
-                            x: 10px + parent.width * 0.45;
-                            width: parent.width * 0.55 - 120px;
+                            x: 6px + parent.width * 0.45;
+                            width: parent.width * 0.55 - 132px;
                             text: row.detail;
                             color: Theme.text-faint;
                             font-size: Theme.font-small;
@@ -167,7 +193,8 @@ export component PickerView inherits Rectangle {
                             overflow: elide;
                         }
                         Text {
-                            x: parent.width - self.preferred-width - 10px;
+                            x: parent.width - self.width - 12px;
+                            horizontal-alignment: right;
                             text: row.meta;
                             color: Theme.text-faint;
                             font-size: Theme.font-small;
@@ -181,6 +208,40 @@ export component PickerView inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => { root.row-clicked(i); }
                         }
+                    }
+                }
+            }
+
+            // Keyboard legend: the modal is fully keyboard-driven.
+            HorizontalLayout {
+                height: 16px;
+                spacing: 14px;
+                alignment: start;
+                for k in [
+                    { key: "↑↓", label: "navigate" },
+                    { key: "↵", label: "confirm" },
+                    { key: "esc", label: "close" },
+                ] : HorizontalLayout {
+                    spacing: 5px;
+                    Rectangle {
+                        width: max(16px, key-text.preferred-width + 8px);
+                        border-radius: 3px;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        background: Theme.chrome;
+                        key-text := Text {
+                            text: k.key;
+                            color: Theme.text-muted;
+                            font-size: 9px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: k.label;
+                        color: Theme.text-faint;
+                        font-size: 10px;
+                        vertical-alignment: center;
                     }
                 }
             }

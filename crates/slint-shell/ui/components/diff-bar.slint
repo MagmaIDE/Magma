@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MIcon, MIconRow } from "icon.slint";
 import { ToolbarIcon } from "button.slint";
 
 component DiffActionPill inherits Rectangle {
@@ -26,13 +27,12 @@ component DiffActionPill inherits Rectangle {
         spacing: 4px;
         alignment: center;
 
-        if root.glyph != "" : Text {
-            text: root.glyph;
-            color: !root.enabled ? Theme.text-faint
+        if root.glyph != "" : MIcon {
+            width: 12px;
+            name: root.glyph;
+            size: 12px;
+            tint: !root.enabled ? Theme.text-faint
                 : root.danger && touch.has-hover ? Theme.danger : root.tint;
-            font-family: "Symbols Nerd Font";
-            font-size: 11px;
-            vertical-alignment: center;
         }
         Text {
             text: root.label;
@@ -93,12 +93,11 @@ export component DiffBar inherits Rectangle {
         spacing: 6px;
         alignment: start;
 
-        Text {
-            text: "\u{F0EC}";
-            color: root.is-conflict ? Theme.danger : Theme.accent;
-            font-family: "Symbols Nerd Font";
-            font-size: 11px;
-            vertical-alignment: center;
+        MIconRow {
+            width: 14px;
+            name: "file/diff";
+            size: 14px;
+            tint: root.is-conflict ? Theme.danger : Theme.accent;
         }
 
         Text {
@@ -108,6 +107,8 @@ export component DiffBar inherits Rectangle {
             font-weight: 600;
             vertical-alignment: center;
             overflow: elide;
+            min-width: 40px;
+            horizontal-stretch: 0;
         }
 
         if root.is-conflict : Rectangle {
@@ -192,22 +193,20 @@ export component DiffBar inherits Rectangle {
 
         btn-prev := ToolbarIcon {
             y: (parent.height - self.height) / 2;
-            glyph: "\u{F077}";
-            symbol: true;
+            glyph: "ui/chevron-up";
             enabled: root.hunk-count > 0;
             clicked => { root.prev-hunk(); }
         }
         btn-next := ToolbarIcon {
             y: (parent.height - self.height) / 2;
-            glyph: "\u{F078}";
-            symbol: true;
+            glyph: "ui/chevron-down";
             enabled: root.hunk-count > 0;
             clicked => { root.next-hunk(); }
         }
 
         if root.is-conflict : DiffActionPill {
             y: (parent.height - self.height) / 2;
-            glyph: "\u{F00C}";
+            glyph: "ui/check";
             label: "Accept Ours";
             tint: Theme.success;
             clicked => { root.accept-ours(); }
@@ -216,7 +215,7 @@ export component DiffBar inherits Rectangle {
 
         if root.is-conflict : DiffActionPill {
             y: (parent.height - self.height) / 2;
-            glyph: "\u{F00C}";
+            glyph: "ui/check";
             label: "Accept Theirs";
             tint: Theme.accent;
             clicked => { root.accept-theirs(); }
@@ -225,7 +224,7 @@ export component DiffBar inherits Rectangle {
 
         if !root.is-conflict && root.has-staging : DiffActionPill {
             y: (parent.height - self.height) / 2;
-            glyph: "\u{F067}";
+            glyph: "ui/plus";
             label: "Stage Hunk";
             tint: Theme.success;
             enabled: root.hunk-count > 0;
@@ -235,7 +234,7 @@ export component DiffBar inherits Rectangle {
 
         if !root.is-conflict : DiffActionPill {
             y: (parent.height - self.height) / 2;
-            glyph: "\u{F0E2}";
+            glyph: "ui/trash";
             label: "Discard";
             tint: Theme.danger;
             danger: true;
@@ -246,15 +245,14 @@ export component DiffBar inherits Rectangle {
 
         btn-open := DiffActionPill {
             y: (parent.height - self.height) / 2;
-            glyph: "\u{F044}";
+            glyph: "ui/external";
             label: "Open File";
             clicked => { root.open-file(); }
         }
 
         btn-close := ToolbarIcon {
             y: (parent.height - self.height) / 2;
-            glyph: "\u{F00D}";
-            symbol: true;
+            glyph: "ui/close";
             clicked => { root.close-diff(); }
         }
     }

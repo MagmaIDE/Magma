@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MIcon, MIconRow } from "icon.slint";
 import { ListView } from "std-widgets.slint";
 import { ToolWindowHeader, Field } from "controls.slint";
 import { EmptyState } from "tool-window.slint";
@@ -34,16 +35,15 @@ component ProjectToolButton inherits Rectangle {
     background: root.active ? Theme.accent.transparentize(0.84)
         : (root.enabled && touch.has-hover ? Theme.fill : transparent);
 
-    Text {
-        text: root.glyph;
-        color: !root.enabled ? Theme.text-faint
+    MIcon {
+        width: 100%;
+        height: 100%;
+        name: root.glyph;
+        size: 14px;
+        tint: !root.enabled ? Theme.text-faint
             : root.active ? Theme.accent
             : touch.has-hover ? Theme.text-primary
             : Theme.text-muted;
-        font-family: "Symbols Nerd Font";
-        font-size: 14px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
     }
 
     touch := TouchArea {
@@ -105,17 +105,14 @@ component TreeRow inherits Rectangle {
         opacity: 0.45;
     }
 
-    // Crisp Codicon expand/collapse chevron.
-    if item.is-dir : Text {
+    if item.is-dir : MIcon {
         x: root.indent + 8px;
-        width: 14px;
-        height: parent.height;
-        text: item.expanded ? "\u{EAB4}" : "\u{EAB6}";
-        color: touch.has-hover ? Theme.text-secondary : Theme.text-faint;
-        font-family: "Symbols Nerd Font";
-        font-size: 11px;
-        vertical-alignment: center;
-        horizontal-alignment: center;
+        y: (parent.height - 12px) / 2;
+        width: 12px;
+        height: 12px;
+        name: item.expanded ? "ui/chevron-down" : "ui/chevron-right";
+        size: 12px;
+        tint: touch.has-hover ? Theme.text-secondary : Theme.text-faint;
     }
 
     if item.icon-path != "" : Image {
@@ -245,7 +242,7 @@ export component ProjectTree inherits Rectangle {
         // ── Tool-window header ───────────────────────────────────────────
         ToolWindowHeader {
             title: "Project";
-            glyph: "\u{EA83}";
+            glyph: "ui/folder";
             status-text: root.status-text;
             status-tint: root.has-project ? Theme.accent : Theme.text-faint;
         }
@@ -269,7 +266,7 @@ export component ProjectTree inherits Rectangle {
 
                 ProjectToolButton {
                     y: 3px;
-                    glyph: "\u{EB60}";
+                    glyph: "ui/files";
                     enabled: root.selected-path != "";
                     clicked => { root.toolbar("locate"); }
                     changed hovered => {
@@ -286,7 +283,7 @@ export component ProjectTree inherits Rectangle {
                 }
                 ProjectToolButton {
                     y: 3px;
-                    glyph: "\u{EA77}";
+                    glyph: "ui/watch";
                     active: root.auto-select;
                     clicked => { root.toolbar("auto-select"); }
                     changed hovered => {
@@ -303,7 +300,7 @@ export component ProjectTree inherits Rectangle {
                 }
                 ProjectToolButton {
                     y: 3px;
-                    glyph: "\u{EB86}";
+                    glyph: "ui/folder";
                     active: root.compact-middle;
                     clicked => { root.toolbar("compact"); }
                     changed hovered => {
@@ -320,7 +317,7 @@ export component ProjectTree inherits Rectangle {
                 }
                 ProjectToolButton {
                     y: 3px;
-                    glyph: "\u{EAF1}";
+                    glyph: "ui/filter";
                     active: root.filter-active;
                     clicked => { root.toolbar("filter"); }
                     changed hovered => {
@@ -338,7 +335,7 @@ export component ProjectTree inherits Rectangle {
 
                 ProjectToolButton {
                     y: 3px;
-                    glyph: "\u{EB95}";
+                    glyph: "ui/expand";
                     clicked => { root.toolbar("expand-all"); }
                     changed hovered => {
                         if self.hovered {
@@ -351,7 +348,7 @@ export component ProjectTree inherits Rectangle {
                 }
                 ProjectToolButton {
                     y: 3px;
-                    glyph: "\u{EAC5}";
+                    glyph: "ui/collapse";
                     clicked => { root.toolbar("collapse-all"); }
                     changed hovered => {
                         if self.hovered {
@@ -364,7 +361,7 @@ export component ProjectTree inherits Rectangle {
                 }
                 ProjectToolButton {
                     y: 3px;
-                    glyph: "\u{EB37}";
+                    glyph: "ui/refresh";
                     clicked => { root.toolbar("refresh"); }
                     changed hovered => {
                         if self.hovered {
@@ -427,12 +424,10 @@ export component ProjectTree inherits Rectangle {
                 spacing: 6px;
                 alignment: start;
 
-                Text {
-                    text: "\u{EB6F}";
-                    color: Theme.accent;
-                    font-family: "Symbols Nerd Font";
-                    font-size: 14px;
-                    vertical-alignment: center;
+                MIconRow {
+                    name: "ui/folder-open";
+                    size: 16px;
+                    tint: Theme.accent;
                 }
                 Text {
                     text: root.root-name;
@@ -462,7 +457,7 @@ export component ProjectTree inherits Rectangle {
         // ── Tree body / Empty states ─────────────────────────────────────
         if !root.has-project : EmptyState {
             vertical-stretch: 1;
-            glyph: "\u{EA83}";
+            glyph: "ui/folder";
             title: "No project open";
             detail: "Open a folder to browse files, Git status, and diagnostics.";
             action-label: "Open Folder…";
@@ -471,7 +466,7 @@ export component ProjectTree inherits Rectangle {
 
         if root.has-project && root.rows.length == 0 : EmptyState {
             vertical-stretch: 1;
-            glyph: root.filter-active ? "\u{EAF1}" : "\u{EA83}";
+            glyph: root.filter-active ? "ui/filter" : "ui/folder";
             title: root.empty-message;
             detail: root.filter-active ? "Try a different filter query." : "";
         }

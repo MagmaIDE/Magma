@@ -122,14 +122,12 @@ export component FindBar inherits Rectangle {
             }
 
             ToolbarIcon {
-                glyph: "\u{F062}";
-                symbol: true;
+                glyph: "ui/back";
                 tint: Theme.text-muted;
                 clicked => { root.find-prev(); }
             }
             ToolbarIcon {
-                glyph: "\u{F063}";
-                symbol: true;
+                glyph: "ui/forward";
                 tint: Theme.text-muted;
                 clicked => { root.find-next(); }
             }
@@ -139,13 +137,12 @@ export component FindBar inherits Rectangle {
                 clicked => { root.toggle-regex(); }
             }
             ToolbarIcon {
-                glyph: root.replace-visible ? "\u{F077}" : "\u{F078}";
-                symbol: true;
+                glyph: root.replace-visible ? "ui/chevron-down" : "ui/chevron-right";
                 tint: Theme.text-muted;
                 clicked => { root.toggle-replace(); }
             }
             ToolbarIcon {
-                glyph: "\u{EA76}";
+                glyph: "ui/close";
                 tint: Theme.text-muted;
                 clicked => { root.close(); }
             }

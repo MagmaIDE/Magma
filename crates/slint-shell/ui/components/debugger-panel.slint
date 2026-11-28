@@ -1,10 +1,11 @@
 import { Theme } from "../theme.slint";
+import { MIcon } from "icon.slint";
 import { ScrollView } from "std-widgets.slint";
 import { ToolWindowHeader, Field } from "controls.slint";
-import { Button } from "button.slint";
-import { SectionHeader } from "tool-window.slint";
+import { SectionHeader, EmptyState } from "tool-window.slint";
+import { ActionStrip, StripButton, StripDivider, StripTip, Card } from "panel-kit.slint";
 import { DebugFrameRow, DebugVarRow, DebugWatchRow, DebugBpRow, ConsoleRow } from "debug-rows.slint";
-import { ExecButton, FrameRow, VarRow, WatchRow, BreakpointRow } from "debug-rows.slint";
+import { FrameRow, VarRow, WatchRow, BreakpointRow } from "debug-rows.slint";
 
 export component DebuggerPanel inherits Rectangle {
     in property <string> phase;            // none | starting | running | paused
@@ -38,6 +39,7 @@ export component DebuggerPanel inherits Rectangle {
     callback bp-open(string, int);
 
     property <string> hint;
+    property <length> hint-x;
 
     background: Theme.surface-panel;
 
@@ -45,7 +47,7 @@ export component DebuggerPanel inherits Rectangle {
         // ── Header ───────────────────────────────────────────────────────
         ToolWindowHeader {
             title: "Debugger";
-            glyph: "\u{EAAF}";
+            glyph: "ui/debug";
             status-text: root.phase == "none" ? "" : root.status-text;
             status-tint: root.phase == "paused" ? Theme.warning
                 : root.phase == "running" ? Theme.success
@@ -53,170 +55,90 @@ export component DebuggerPanel inherits Rectangle {
                 : Theme.text-faint;
         }
 
-        // ── Execution toolbar (active sessions) ──────────────────────────
-        if root.phase != "none" : Rectangle {
-            height: 34px;
-            background: Theme.chrome;
-
-            HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 10px;
-                spacing: 3px;
-                alignment: start;
-
-                if root.phase == "paused" : VerticalLayout {
-                    alignment: center;
-                    ExecButton {
-                        glyph: "\u{F040B}";
-                        label: "Resume";
-                        shortcut: "F9";
-                        primary: true;
-                        enabled: root.can-resume;
-                        hint <=> root.hint;
-                        clicked => { root.command("dbg-continue"); }
-                    }
-                }
-                if root.phase != "paused" : VerticalLayout {
-                    alignment: center;
-                    ExecButton {
-                        glyph: "\u{F03E4}";
-                        label: "Pause";
-                        enabled: root.can-pause;
-                        hint <=> root.hint;
-                        clicked => { root.command("dbg-pause"); }
-                    }
-                }
-
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle { width: 1px; height: 14px; background: Theme.border; }
-                }
-
-                VerticalLayout {
-                    alignment: center;
-                    ExecButton {
-                        glyph: "\u{F01B7}";
-                        label: "Step Over";
-                        shortcut: "F8";
-                        enabled: root.can-step;
-                        hint <=> root.hint;
-                        clicked => { root.command("dbg-step-over"); }
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    ExecButton {
-                        glyph: "\u{F01B9}";
-                        label: "Step Into";
-                        shortcut: "F7";
-                        enabled: root.can-step;
-                        hint <=> root.hint;
-                        clicked => { root.command("dbg-step-in"); }
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    ExecButton {
-                        glyph: "\u{F01B8}";
-                        label: "Step Out";
-                        shortcut: "\u{21E7}F8";
-                        enabled: root.can-step;
-                        hint <=> root.hint;
-                        clicked => { root.command("dbg-step-out"); }
-                    }
-                }
-
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle { width: 1px; height: 14px; background: Theme.border; }
-                }
-
-                VerticalLayout {
-                    alignment: center;
-                    ExecButton {
-                        glyph: "\u{F0709}";
-                        label: "Restart";
-                        enabled: root.can-restart;
-                        hint <=> root.hint;
-                        clicked => { root.command("dbg-restart"); }
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    ExecButton {
-                        glyph: "\u{F04DB}";
-                        label: "Stop";
-                        danger: true;
-                        enabled: root.can-stop;
-                        hint <=> root.hint;
-                        clicked => { root.command("dbg-stop"); }
-                    }
-                }
-
-                Rectangle { horizontal-stretch: 1; }
-
-                if root.hint != "" : Text {
-                    text: root.hint;
-                    color: Theme.text-muted;
-                    font-size: 10px;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
+        // ── Execution strip (active sessions) ────────────────────────────
+        if root.phase != "none" : ActionStrip {
+            if root.phase == "paused" : StripButton {
+                glyph: "ui/run";
+                label: "Resume · F9";
+                tint: Theme.success;
+                hover-tint: Theme.success;
+                enabled: root.can-resume;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.command("dbg-continue"); }
+            }
+            if root.phase != "paused" : StripButton {
+                glyph: "ui/pause";
+                label: "Pause";
+                enabled: root.can-pause;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.command("dbg-pause"); }
+            }
+            StripDivider { }
+            StripButton {
+                glyph: "ui/step-over";
+                label: "Step Over · F8";
+                enabled: root.can-step;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.command("dbg-step-over"); }
+            }
+            StripButton {
+                glyph: "ui/step-into";
+                label: "Step Into · F7";
+                enabled: root.can-step;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.command("dbg-step-in"); }
+            }
+            StripButton {
+                glyph: "ui/step-out";
+                label: "Step Out · Shift-F8";
+                enabled: root.can-step;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.command("dbg-step-out"); }
+            }
+            StripDivider { }
+            StripButton {
+                glyph: "ui/restart";
+                label: "Restart";
+                enabled: root.can-restart;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.command("dbg-restart"); }
+            }
+            StripButton {
+                glyph: "ui/stop";
+                label: "Stop";
+                tint: Theme.danger;
+                hover-tint: Theme.danger;
+                enabled: root.can-stop;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.command("dbg-stop"); }
             }
 
-            Rectangle {
-                y: parent.height - 1px;
-                height: 1px;
-                background: Theme.border;
+            Rectangle { horizontal-stretch: 1; }
+
+            if root.adapter != "" : Text {
+                text: root.adapter;
+                color: Theme.text-faint;
+                font-size: 10px;
+                vertical-alignment: center;
+                overflow: elide;
             }
         }
 
         // ── No session ───────────────────────────────────────────────────
-        if root.phase == "none" : Rectangle {
+        if root.phase == "none" : EmptyState {
             vertical-stretch: 1;
-
-            VerticalLayout {
-                alignment: center;
-                spacing: 12px;
-                padding: 24px;
-
-                HorizontalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 44px;
-                        height: 44px;
-                        border-radius: 22px;
-                        background: Theme.fill-muted;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        Text {
-                            text: "\u{EAAF}";
-                            color: Theme.accent;
-                            font-family: "Symbols Nerd Font";
-                            font-size: 20px;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-
-                Text {
-                    text: "No active session";
-                    color: Theme.text-secondary;
-                    font-size: Theme.font-ui;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                }
-
-                HorizontalLayout {
-                    alignment: center;
-                    Button {
-                        label: "Start Debug";
-                        primary: true;
-                        clicked => { root.command("debug-config"); }
-                    }
-                }
-            }
+            glyph: "ui/debug";
+            title: "No debug session";
+            detail: "Set breakpoints in the gutter, then start a run configuration under the debugger.";
+            action-label: "Start Debugging";
+            action => { root.command("debug-config"); }
         }
 
         if root.phase == "none" && root.breakpoints.length > 0 : Rectangle {
@@ -225,7 +147,7 @@ export component DebuggerPanel inherits Rectangle {
         }
 
         if root.phase == "none" && root.breakpoints.length > 0 : SectionHeader {
-            label: "BREAKPOINTS";
+            label: "Breakpoints";
             count: root.breakpoints.length;
             expanded: root.show-breakpoints;
             toggled => { root.show-breakpoints = !root.show-breakpoints; }
@@ -249,244 +171,272 @@ export component DebuggerPanel inherits Rectangle {
         }
 
         // ── Active session ───────────────────────────────────────────────
+        // The sections fill the panel down to their minimums; below that the
+        // body scrolls instead of pushing the window's chrome off-screen.
         if root.phase != "none" : Rectangle {
             vertical-stretch: 1;
+            min-height: 0px;
 
-            VerticalLayout {
-                // ── Call stack ───────────────────────────────────────────
-                SectionHeader {
-                    label: "CALL STACK";
-                    count: root.frames.length;
-                    expanded: root.show-frames;
-                    toggled => { root.show-frames = !root.show-frames; }
-                }
-                if root.show-frames && root.frames.length > 0 : Rectangle {
-                    height: min(root.frames.length * 26px + 4px, 160px);
-                    ScrollView {
-                        width: 100%;
-                        height: 100%;
-                        VerticalLayout {
-                            padding-top: 2px;
-                            padding-bottom: 2px;
-                            spacing: 0px;
-                            for frame in root.frames : FrameRow {
-                                frame: frame;
-                                selected(id) => { root.select-frame(id); }
+            session-scroll := ScrollView {
+                width: 100%;
+                height: 100%;
+                horizontal-scrollbar-policy: always-off;
+
+                session-body := VerticalLayout {
+                    width: session-scroll.visible-width;
+                    height: max(self.min-height, session-scroll.visible-height);
+                    // ── Call stack ───────────────────────────────────────────
+                    SectionHeader {
+                        label: "Frames";
+                        count: root.frames.length;
+                        expanded: root.show-frames;
+                        toggled => { root.show-frames = !root.show-frames; }
+                    }
+                    if root.show-frames && root.frames.length > 0 : Rectangle {
+                        preferred-height: min(root.frames.length * 24px + 4px, 160px);
+                        min-height: min(root.frames.length * 24px + 4px, 52px);
+                        ScrollView {
+                            width: 100%;
+                            height: 100%;
+                            VerticalLayout {
+                                padding-top: 2px;
+                                padding-bottom: 2px;
+                                spacing: 0px;
+                                for frame in root.frames : FrameRow {
+                                    frame: frame;
+                                    selected(id) => { root.select-frame(id); }
+                                }
                             }
                         }
                     }
-                }
 
-                Rectangle { height: 1px; background: Theme.border; }
-
-                // ── Variables ────────────────────────────────────────────
-                SectionHeader {
-                    label: "VARIABLES";
-                    expanded: root.show-variables;
-                    toggled => { root.show-variables = !root.show-variables; }
-                }
-                if root.show-variables : Rectangle {
-                    vertical-stretch: 1;
-                    min-height: 36px;
-                    if root.variables.length > 0 : ScrollView {
-                        width: 100%;
-                        height: 100%;
-                        VerticalLayout {
-                            padding-top: 2px;
-                            padding-bottom: 4px;
-                            spacing: 0px;
-                            for entry in root.variables : VarRow {
-                                entry: entry;
-                                toggled(r) => { root.toggle-expand(r); }
+                    // ── Variables ────────────────────────────────────────────
+                    SectionHeader {
+                        label: "Variables";
+                        expanded: root.show-variables;
+                        toggled => { root.show-variables = !root.show-variables; }
+                    }
+                    if root.show-variables : Rectangle {
+                        vertical-stretch: 1;
+                        min-height: 48px;
+                        if root.variables.length > 0 : ScrollView {
+                            width: 100%;
+                            height: 100%;
+                            VerticalLayout {
+                                padding-top: 2px;
+                                padding-bottom: 4px;
+                                spacing: 0px;
+                                for entry in root.variables : VarRow {
+                                    entry: entry;
+                                    toggled(r) => { root.toggle-expand(r); }
+                                }
                             }
                         }
                     }
-                }
 
-                Rectangle { height: 1px; background: Theme.border; }
+                    // ── Watches ──────────────────────────────────────────────
+                    SectionHeader {
+                        label: "Watches";
+                        count: root.watches.length;
+                        expanded: root.show-watches;
+                        toggled => { root.show-watches = !root.show-watches; }
+                    }
+                    if root.show-watches : Rectangle {
+                        height: (root.watches.length > 0 ? min(root.watches.length * 24px + 4px, 120px) : 0px) + 34px;
 
-                // ── Watches ──────────────────────────────────────────────
-                SectionHeader {
-                    label: "WATCHES";
-                    count: root.watches.length;
-                    expanded: root.show-watches;
-                    toggled => { root.show-watches = !root.show-watches; }
-                }
-                if root.show-watches : Rectangle {
-                    height: (root.watches.length > 0 ? min(root.watches.length * 24px + 4px, 120px) : 0px) + 34px;
+                        VerticalLayout {
+                            spacing: 0px;
 
-                    VerticalLayout {
-                        spacing: 0px;
+                            if root.watches.length > 0 : Rectangle {
+                                vertical-stretch: 1;
+                                ScrollView {
+                                    width: 100%;
+                                    height: 100%;
+                                    VerticalLayout {
+                                        padding-top: 2px;
+                                        padding-bottom: 2px;
+                                        spacing: 0px;
+                                        for watch in root.watches : WatchRow {
+                                            watch: watch;
+                                            removed(expr) => { root.watch-remove(expr); }
+                                        }
+                                    }
+                                }
+                            }
 
-                        if root.watches.length > 0 : Rectangle {
-                            vertical-stretch: 1;
-                            ScrollView {
-                                width: 100%;
-                                height: 100%;
-                                VerticalLayout {
-                                    padding-top: 2px;
-                                    padding-bottom: 2px;
-                                    spacing: 0px;
-                                    for watch in root.watches : WatchRow {
-                                        watch: watch;
-                                        removed(expr) => { root.watch-remove(expr); }
+                            HorizontalLayout {
+                                height: 34px;
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                padding-top: 4px;
+                                padding-bottom: 4px;
+                                spacing: 4px;
+
+                                Field {
+                                    horizontal-stretch: 1;
+                                    placeholder: "Watch expression…";
+                                    font-size: 10px;
+                                    text <=> root.watch-draft;
+                                    accepted => { root.watch-add(); }
+                                }
+
+                                Rectangle {
+                                    width: 26px;
+                                    height: Theme.control-height;
+                                    border-radius: Theme.radius;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+                                    background: add-touch.has-hover ? Theme.fill : Theme.surface;
+                                    MIcon {
+                                        width: 100%;
+                                        height: 100%;
+                                        name: "ui/plus";
+                                        size: 13px;
+                                        tint: add-touch.has-hover ? Theme.text-primary : Theme.text-muted;
+                                    }
+                                    add-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.watch-add(); }
                                     }
                                 }
                             }
                         }
-
-                        HorizontalLayout {
-                            height: 34px;
-                            padding-left: 8px;
-                            padding-right: 8px;
-                            padding-top: 4px;
-                            padding-bottom: 4px;
-                            spacing: 4px;
-
-                            Field {
-                                horizontal-stretch: 1;
-                                placeholder: "Watch expression…";
-                                font-size: 10px;
-                                text <=> root.watch-draft;
-                                accepted => { root.watch-add(); }
-                            }
-
-                            Rectangle {
-                                width: 26px;
-                                height: Theme.control-height;
-                                border-radius: Theme.radius;
-                                border-width: 1px;
-                                border-color: Theme.border;
-                                background: add-touch.has-hover ? Theme.fill : Theme.surface;
-                                Text {
-                                    text: "\u{F0415}";
-                                    color: add-touch.has-hover ? Theme.text-primary : Theme.text-muted;
-                                    font-family: "Symbols Nerd Font";
-                                    font-size: 12px;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                                add-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.watch-add(); }
-                                }
-                            }
-                        }
                     }
-                }
 
-                Rectangle { height: 1px; background: Theme.border; }
-
-                // ── Breakpoints ──────────────────────────────────────────
-                SectionHeader {
-                    label: "BREAKPOINTS";
-                    count: root.breakpoints.length;
-                    expanded: root.show-breakpoints;
-                    toggled => { root.show-breakpoints = !root.show-breakpoints; }
-                }
-                if root.show-breakpoints && root.breakpoints.length > 0 : Rectangle {
-                    height: min(root.breakpoints.length * 24px + 4px, 140px);
-                    ScrollView {
-                        width: 100%;
-                        height: 100%;
-                        VerticalLayout {
-                            padding-top: 2px;
-                            padding-bottom: 2px;
-                            spacing: 0px;
-                            for bp in root.breakpoints : BreakpointRow {
-                                bp: bp;
-                                toggled(f, l, on) => { root.bp-toggle(f, l, on); }
-                                removed(f, l) => { root.bp-remove(f, l); }
-                                opened(f, l) => { root.bp-open(f, l); }
-                            }
-                        }
+                    // ── Breakpoints ──────────────────────────────────────────
+                    SectionHeader {
+                        label: "Breakpoints";
+                        count: root.breakpoints.length;
+                        expanded: root.show-breakpoints;
+                        toggled => { root.show-breakpoints = !root.show-breakpoints; }
                     }
-                }
-
-                Rectangle { height: 1px; background: Theme.border; }
-
-                // ── Console ──────────────────────────────────────────────
-                SectionHeader {
-                    label: "CONSOLE";
-                    count: root.console-total;
-                    expanded: root.show-console;
-                    toggled => { root.show-console = !root.show-console; }
-                }
-                if root.show-console : Rectangle {
-                    height: 180px;
-                    background: Theme.surface;
-
-                    if root.console.length > 0 : Rectangle {
-                        width: 100%;
-                        height: 100%;
-
-                        scroll := ScrollView {
+                    if root.show-breakpoints && root.breakpoints.length > 0 : Rectangle {
+                        preferred-height: min(root.breakpoints.length * 22px + 4px, 140px);
+                        min-height: min(root.breakpoints.length * 22px + 4px, 48px);
+                        ScrollView {
                             width: 100%;
                             height: 100%;
-                            property <bool> follow: true;
-
-                            function reveal-tail() {
-                                self.content-y = self.content-height - log.preferred-height;
-                            }
-
-                            log := VerticalLayout {
-                                width: scroll.visible-width;
-                                padding-left: 10px;
-                                padding-right: 10px;
-                                padding-top: 6px;
-                                padding-bottom: 8px;
-                                spacing: 2px;
-
-                                if root.console-total > 200 : Text {
-                                    text: "Showing last 200 of " + root.console-total + " lines";
-                                    color: Theme.text-faint;
-                                    font-size: 9px;
+                            VerticalLayout {
+                                padding-top: 2px;
+                                padding-bottom: 2px;
+                                spacing: 0px;
+                                for bp in root.breakpoints : BreakpointRow {
+                                    bp: bp;
+                                    toggled(f, l, on) => { root.bp-toggle(f, l, on); }
+                                    removed(f, l) => { root.bp-remove(f, l); }
+                                    opened(f, l) => { root.bp-open(f, l); }
                                 }
-
-                                for line in root.console : Text {
-                                    text: line.text;
-                                    color: line.kind == "error" ? Theme.danger
-                                        : line.kind == "result" ? Theme.success
-                                        : Theme.text-secondary;
-                                    font-family: Theme.font-mono;
-                                    font-size: 11px;
-                                    wrap: word-wrap;
-                                }
-                            }
-
-                            changed content-y => {
-                                self.follow = self.content-y >= Math.min(0px, self.content-height - log.preferred-height) + 24px;
-                            }
-                            changed content-height => {
-                                if (self.follow) { self.reveal-tail(); }
                             }
                         }
+                    }
 
-                        if !scroll.follow : Rectangle {
-                            x: (parent.width - 74px) / 2;
-                            y: parent.height - 28px;
-                            width: 74px;
-                            height: 22px;
-                            border-radius: Theme.radius-pill;
-                            background: Theme.fill-strong;
-                            border-width: 1px;
-                            border-color: Theme.border;
-                            Text {
-                                text: "↓ Latest";
-                                color: Theme.text-primary;
-                                font-size: 10px;
-                                font-weight: 600;
+                    // ── Console ──────────────────────────────────────────────
+                    SectionHeader {
+                        label: "Console";
+                        count: root.console-total;
+                        expanded: root.show-console;
+                        toggled => { root.show-console = !root.show-console; }
+                    }
+                    if root.show-console : VerticalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        padding-bottom: 8px;
+                        Card {
+                            preferred-height: 150px;
+                            min-height: 64px;
+                            background: Theme.surface;
+
+                            if root.console.length == 0 : Text {
+                                text: "Program output and evaluation results appear here.";
+                                color: Theme.text-faint;
+                                font-size: Theme.font-small;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
                             }
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { scroll.follow = true; scroll.reveal-tail(); }
+
+                            if root.console.length > 0 : Rectangle {
+                                width: 100%;
+                                height: 100%;
+
+                                scroll := ScrollView {
+                                    width: 100%;
+                                    height: 100%;
+                                    property <bool> follow: true;
+
+                                    function reveal-tail() {
+                                        self.content-y = self.content-height - log.preferred-height;
+                                    }
+
+                                    log := VerticalLayout {
+                                        alignment: start;
+                                        width: scroll.visible-width;
+                                        padding-left: 10px;
+                                        padding-right: 10px;
+                                        padding-top: 6px;
+                                        padding-bottom: 8px;
+                                        spacing: 2px;
+
+                                        if root.console-total > 200 : Text {
+                                            text: "Showing last 200 of " + root.console-total + " lines";
+                                            color: Theme.text-faint;
+                                            font-size: 9px;
+                                        }
+
+                                        for line in root.console : Text {
+                                            text: line.text;
+                                            color: line.kind == "error" ? Theme.danger
+                                                : line.kind == "result" ? Theme.success
+                                                : Theme.text-secondary;
+                                            font-family: Theme.font-mono;
+                                            font-size: 11px;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+
+                                    changed content-y => {
+                                        self.follow = self.content-y >= Math.min(0px, self.content-height - log.preferred-height) + 24px;
+                                    }
+                                    changed content-height => {
+                                        if (self.follow) { self.reveal-tail(); }
+                                    }
+                                }
+
+                                if !scroll.follow : Rectangle {
+                                    x: (parent.width - 74px) / 2;
+                                    y: parent.height - 28px;
+                                    width: 74px;
+                                    height: 22px;
+                                    border-radius: Theme.radius-pill;
+                                    background: Theme.chrome;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+                                    drop-shadow-blur: 6px;
+                                    drop-shadow-color: #00000044;
+                                    Text {
+                                        text: "↓ Latest";
+                                        color: Theme.text-primary;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { scroll.follow = true; scroll.reveal-tail(); }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    if root.phase != "none" && root.hint != "" : StripTip {
+        y: Theme.tool-header-height + 30px;
+        text: root.hint;
+        anchor-x: root.hint-x - root.absolute-position.x;
+        panel-width: root.width;
     }
 }

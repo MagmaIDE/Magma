@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MIcon } from "icon.slint";
 
 export struct TabItem {
     title: string,
@@ -12,20 +13,51 @@ export struct TabItem {
 
 component Tab inherits Rectangle {
     in property <TabItem> item;
+    in property <bool> divider: false;
     callback selected();
     callback closed();
     callback context-menu(length, length);
 
+    property <bool> hot: touch.has-hover || close-touch.has-hover;
+    property <bool> has-icon: item.icon-path != "" || item.icon != "";
+    property <length> pad: 12px;
+
     height: Theme.tab-height;
-    width: Math.max(96px, label.preferred-width + 52px + (item.modified ? 10px : 0px) + (item.icon-path != "" || item.icon != "" ? 18px : 0px));
-    background: item.active
-        ? Theme.tab-active
-        : ((touch.has-hover || close-touch.has-hover) ? Theme.tab-hover : transparent);
-    border-top-left-radius: Theme.radius;
-    border-top-right-radius: Theme.radius;
+    width: root.pad + (root.has-icon ? 22px : 0px) + label.preferred-width + 8px + 18px + root.pad - 4px;
+
+    // Active tab: the editor surface continues up into it; inactive tabs
+    // show an inset hover pill, as in the tool windows.
+    if item.active : Rectangle {
+        background: Theme.surface;
+    }
+    if !item.active && root.hot : Rectangle {
+        x: 3px;
+        y: 4px;
+        width: parent.width - 6px;
+        height: parent.height - 8px;
+        border-radius: Theme.radius;
+        background: Theme.fill-muted;
+    }
+
+    // Hairline separators between inactive neighbours.
+    if root.divider : Rectangle {
+        x: parent.width - 1px;
+        y: (parent.height - 14px) / 2;
+        width: 1px;
+        height: 14px;
+        background: Theme.border;
+    }
+
+    if item.active : Rectangle {
+        x: 0;
+        y: root.height - 2px;
+        width: root.width;
+        height: 2px;
+        background: Theme.accent;
+    }
 
     touch := TouchArea {
-        width: root.width - 22px;
+        width: root.width - 24px;
         height: root.height;
         mouse-cursor: pointer;
         clicked => { root.selected(); }
@@ -38,27 +70,17 @@ component Tab inherits Rectangle {
         }
     }
 
-    // Modified marker: a blue dot before the title, matching the egui tab.
-    if item.modified : Rectangle {
-        x: 10px;
-        y: (root.height - 6px) / 2;
-        width: 6px;
-        height: 6px;
-        border-radius: Theme.radius;
-        background: Theme.accent;
-    }
-
-    // Icon: SVG image or Nerd Font glyph, before the title.
     if item.icon-path != "" : Image {
-        x: (item.modified ? 22px : 10px);
+        x: root.pad;
         y: (root.height - 16px) / 2;
         width: 16px;
         height: 16px;
         source: item.icon-image;
+        opacity: item.active || root.hot ? 1.0 : 0.75;
     }
 
     if item.icon-path == "" && item.icon != "" : Text {
-        x: (item.modified ? 22px : 10px);
+        x: root.pad;
         width: 16px;
         text: item.icon;
         color: item.icon-color;
@@ -66,46 +88,58 @@ component Tab inherits Rectangle {
         font-size: 13px;
         vertical-alignment: center;
         horizontal-alignment: center;
+        opacity: item.active || root.hot ? 1.0 : 0.75;
     }
 
     label := Text {
-        x: (item.modified ? 22px : 10px) + (item.icon-path != "" || item.icon != "" ? 18px : 0px);
-        width: Math.max(0px, root.width - ((item.modified ? 22px : 10px) + (item.icon-path != "" || item.icon != "" ? 18px : 0px)) - 30px);
+        x: root.pad + (root.has-icon ? 22px : 0px);
         text: root.item.title;
-        color: root.item.active ? Theme.text-primary : ((touch.has-hover || close-touch.has-hover) ? Theme.text-primary : Theme.text-muted);
+        color: root.item.active || root.hot ? Theme.text-primary : Theme.text-muted;
         font-size: Theme.font-ui;
+        font-weight: root.item.active ? 600 : 400;
         vertical-alignment: center;
-        overflow: elide;
     }
 
-    // Close affordance appears on the active tab or under the pointer.
-    Rectangle {
-        x: root.width - 22px;
-        y: (root.height - 16px) / 2;
-        width: 16px;
-        height: 16px;
+    // Trailing slot: the unsaved dot at rest, the close button on hover or
+    // on the active tab (an unsaved active tab keeps its dot until hovered).
+    slot := Rectangle {
+        x: root.width - root.pad - 14px;
+        y: (root.height - 18px) / 2;
+        width: 18px;
+        height: 18px;
         border-radius: Theme.radius;
-        opacity: (item.active || touch.has-hover || close-touch.has-hover) ? 1.0 : 0.0;
-        background: close-touch.has-hover ? Theme.danger : transparent;
+        background: close-touch.has-hover ? Theme.fill : transparent;
 
-        Text {
-            text: "×";
-            color: close-touch.has-hover ? Theme.text-primary : Theme.text-muted;
-            font-size: Theme.font-small;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+        property <bool> show-close: root.hot || (item.active && !item.modified);
+
+        if item.modified && !slot.show-close : Rectangle {
+            x: (parent.width - 7px) / 2;
+            y: (parent.height - 7px) / 2;
+            width: 7px;
+            height: 7px;
+            border-radius: 3.5px;
+            background: Theme.accent;
+        }
+
+        if slot.show-close : MIcon {
+            x: (parent.width - 11px) / 2;
+            y: (parent.height - 11px) / 2;
+            width: 11px;
+            height: 11px;
+            name: "ui/close";
+            size: 11px;
+            tint: close-touch.has-hover ? Theme.danger : Theme.text-muted;
         }
 
         close-touch := TouchArea {
             mouse-cursor: pointer;
             clicked => {
-                if item.active || touch.has-hover || close-touch.has-hover {
+                if root.hot || item.active {
                     root.closed();
                 }
             }
         }
     }
-
 }
 
 export component TabStrip inherits Rectangle {
@@ -121,7 +155,7 @@ export component TabStrip inherits Rectangle {
     Rectangle {
         y: root.height - 1px;
         height: 1px;
-        background: Theme.fill-muted;
+        background: Theme.border;
     }
 
     // Tabs overflow by scrolling, not clipping: the working set outgrows the
@@ -138,6 +172,8 @@ export component TabStrip inherits Rectangle {
 
             for tab[i] in root.tabs : Tab {
                 item: tab;
+                // A divider sits between two inactive tabs only.
+                divider: !tab.active && i + 1 < root.tabs.length && !root.tabs[i + 1].active;
                 selected => { root.selected(i); }
                 closed => { root.closed(i); }
                 context-menu(x, y) => { root.context-menu(i, x, y); }

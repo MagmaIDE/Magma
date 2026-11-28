@@ -1,4 +1,6 @@
 import { Theme } from "../theme.slint";
+import { MIcon, MIconRow } from "icon.slint";
+import { RowPill } from "panel-kit.slint";
 
 export struct DebugFrameRow {
     name: string,
@@ -42,84 +44,36 @@ export struct ConsoleRow {
     kind: string,    // out | result | error
 }
 
-export component ExecButton inherits Rectangle {
-    in property <string> glyph;
-    in property <string> label;
-    in property <string> shortcut: "";
-    in property <bool> enabled: true;
-    in property <bool> primary: false;
-    in property <bool> danger: false;
-    in-out property <string> hint;
-    callback clicked();
-
-    width: 26px;
-    height: 24px;
-    border-radius: Theme.radius;
-    border-width: root.primary && root.enabled ? 1px : 0px;
-    border-color: Theme.success.transparentize(0.4);
-    background: !root.enabled ? transparent
-        : root.primary ? (touch.has-hover ? Theme.success.transparentize(0.72) : Theme.success.transparentize(0.84))
-        : root.danger && touch.has-hover ? Theme.danger.transparentize(0.82)
-        : touch.has-hover ? Theme.fill : transparent;
-
-    Text {
-        text: root.glyph;
-        color: !root.enabled ? Theme.text-faint
-            : root.primary ? Theme.success
-            : root.danger ? (touch.has-hover ? Theme.danger : Theme.text-secondary)
-            : touch.has-hover ? Theme.text-primary : Theme.text-secondary;
-        font-family: "Symbols Nerd Font";
-        font-size: 13px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-        changed has-hover => {
-            root.hint = self.has-hover
-                ? root.label + (root.shortcut == "" ? "" : " · " + root.shortcut)
-                : "";
-        }
-    }
-}
-
 export component FrameRow inherits Rectangle {
     in property <DebugFrameRow> frame;
     callback selected(int);
 
-    height: 26px;
-    background: frame.is-selected ? Theme.selection : (touch.has-hover ? Theme.fill-muted : transparent);
+    height: Theme.row-height;
 
-    Rectangle {
-        x: 0;
-        width: 2px;
+    RowPill {
+        width: 100%;
         height: 100%;
-        background: frame.is-selected ? Theme.accent : transparent;
+        selected: frame.is-selected;
+        hovered: touch.has-hover;
     }
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 6px;
+        padding-left: 14px;
+        padding-right: 12px;
+        spacing: 7px;
         alignment: stretch;
 
-        Text {
-            width: 12px;
-            text: frame.is-top ? "\u{F061}" : "";
-            color: Theme.warning;
-            font-family: "Symbols Nerd Font";
-            font-size: 9px;
-            vertical-alignment: center;
-            horizontal-alignment: center;
+        MIconRow {
+            width: 13px;
+            name: frame.is-top ? "ui/forward" : "ui/call-stack";
+            size: frame.is-top ? 12px : 11px;
+            tint: frame.is-top ? Theme.warning : Theme.text-faint;
         }
 
         Text {
             text: frame.name;
             color: frame.is-selected ? Theme.text-primary : Theme.text-secondary;
-            font-size: Theme.font-small;
+            font-size: Theme.font-ui;
             font-weight: frame.is-selected ? 600 : 400;
             vertical-alignment: center;
             overflow: elide;
@@ -129,8 +83,7 @@ export component FrameRow inherits Rectangle {
         if frame.has-location : Text {
             text: frame.location + ":" + frame.line-no;
             color: frame.is-selected ? Theme.text-muted : Theme.text-faint;
-            font-size: 10px;
-            font-family: Theme.font-mono;
+            font-size: Theme.font-small;
             vertical-alignment: center;
             overflow: elide;
         }
@@ -146,29 +99,27 @@ export component VarRow inherits Rectangle {
     in property <DebugVarRow> entry;
     callback toggled(int);
 
-    height: entry.is-scope ? 24px : 23px;
-    background: touch.has-hover ? Theme.fill-muted : transparent;
+    height: Theme.row-height - 2px;
+
+    RowPill { width: 100%; height: 100%; hovered: touch.has-hover; }
 
     HorizontalLayout {
-        padding-left: entry.depth * 14px + 8px;
+        padding-left: entry.depth * 14px + 12px;
         padding-right: 10px;
         spacing: 6px;
         alignment: stretch;
 
-        Text {
+        MIconRow {
             width: 12px;
-            text: entry.has-children ? (entry.is-open ? "\u{F078}" : "\u{F054}") : "";
-            color: Theme.text-faint;
-            font-family: "Symbols Nerd Font";
-            font-size: 9px;
-            vertical-alignment: center;
-            horizontal-alignment: center;
+            name: entry.has-children ? (entry.is-open ? "ui/chevron-down" : "ui/chevron-right") : "";
+            size: 11px;
+            tint: Theme.text-faint;
         }
 
         Text {
             text: entry.name;
-            color: entry.is-scope ? Theme.text-muted : Theme.text-primary;
-            font-size: entry.is-scope ? 10px : Theme.font-small;
+            color: entry.is-scope ? Theme.text-secondary : Theme.text-primary;
+            font-size: Theme.font-small;
             font-weight: entry.is-scope ? 600 : 400;
             vertical-alignment: center;
             overflow: elide;
@@ -193,6 +144,14 @@ export component VarRow inherits Rectangle {
         if entry.is-scope : Rectangle { horizontal-stretch: 1; }
 
         if !entry.is-scope : Text {
+            text: "=";
+            color: Theme.text-faint;
+            font-family: Theme.font-mono;
+            font-size: 10px;
+            vertical-alignment: center;
+        }
+
+        if !entry.is-scope : Text {
             text: entry.value == "" ? "—" : entry.value;
             color: entry.value == "" ? Theme.text-faint : Theme.accent;
             font-family: Theme.font-mono;
@@ -209,7 +168,7 @@ export component VarRow inherits Rectangle {
             font-size: 9px;
             vertical-alignment: center;
             overflow: elide;
-            max-width: 84px;
+            max-width: 96px;
         }
     }
 
@@ -225,13 +184,14 @@ export component WatchRow inherits Rectangle {
     in property <DebugWatchRow> watch;
     callback removed(string);
 
-    height: 24px;
-    background: touch.has-hover ? Theme.fill-muted : transparent;
+    height: Theme.row-height - 2px;
+
+    RowPill { width: 100%; height: 100%; hovered: touch.has-hover || remove-touch.has-hover; }
 
     touch := TouchArea { }
 
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 14px;
         padding-right: 6px;
         spacing: 6px;
         alignment: stretch;
@@ -272,13 +232,10 @@ export component WatchRow inherits Rectangle {
             border-radius: Theme.radius;
             visible: touch.has-hover || remove-touch.has-hover;
             background: remove-touch.has-hover ? Theme.fill : transparent;
-            Text {
-                text: "\u{F0156}";
-                color: remove-touch.has-hover ? Theme.danger : Theme.text-faint;
-                font-family: "Symbols Nerd Font";
-                font-size: 11px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            MIcon {
+                name: "ui/close";
+                size: 12px;
+                tint: remove-touch.has-hover ? Theme.danger : Theme.text-faint;
             }
             remove-touch := TouchArea {
                 mouse-cursor: pointer;
@@ -294,8 +251,9 @@ export component BreakpointRow inherits Rectangle {
     callback removed(string, int);
     callback opened(string, int);
 
-    height: 24px;
-    background: touch.has-hover ? Theme.fill-muted : transparent;
+    height: Theme.row-height - 2px;
+
+    RowPill { width: 100%; height: 100%; hovered: touch.has-hover || remove-touch.has-hover; }
 
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -303,7 +261,7 @@ export component BreakpointRow inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 10px;
+        padding-left: 12px;
         padding-right: 6px;
         spacing: 8px;
         alignment: stretch;
@@ -329,13 +287,18 @@ export component BreakpointRow inherits Rectangle {
         }
 
         Text {
-            text: bp.file-label + ":" + bp.line-no;
+            text: bp.file-label;
             color: bp.enabled ? Theme.text-primary : Theme.text-faint;
-            font-family: Theme.font-mono;
-            font-size: 10px;
+            font-size: Theme.font-small;
             vertical-alignment: center;
             overflow: elide;
+        }
+        Text {
             horizontal-stretch: 1;
+            text: ":" + bp.line-no;
+            color: Theme.text-faint;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
         }
 
         if bp.condition != "" : Rectangle {
@@ -363,13 +326,10 @@ export component BreakpointRow inherits Rectangle {
             border-radius: Theme.radius;
             visible: touch.has-hover || remove-touch.has-hover;
             background: remove-touch.has-hover ? Theme.fill : transparent;
-            Text {
-                text: "\u{F0156}";
-                color: remove-touch.has-hover ? Theme.danger : Theme.text-faint;
-                font-family: "Symbols Nerd Font";
-                font-size: 11px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            MIcon {
+                name: "ui/close";
+                size: 12px;
+                tint: remove-touch.has-hover ? Theme.danger : Theme.text-faint;
             }
             remove-touch := TouchArea {
                 mouse-cursor: pointer;

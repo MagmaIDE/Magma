@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MIcon, MIconRow } from "icon.slint";
 import { ScrollView } from "std-widgets.slint";
 
 // Themed form controls and panel primitives shared by the agent dock,
@@ -37,17 +38,16 @@ export component ToolWindowHeader inherits Rectangle {
         spacing: 8px;
         alignment: start;
 
-        if root.glyph != "" && root.icon.width == 0 : Text {
-            text: root.glyph;
-            color: Theme.text-muted;
-            font-family: "Symbols Nerd Font";
-            font-size: 13px;
-            vertical-alignment: center;
+        if root.glyph != "" && root.icon.width == 0 : MIconRow {
+            name: root.glyph;
+            size: 16px;
+            tint: Theme.text-muted;
         }
         if root.icon.width > 0 : Image {
             width: 16px;
-            height: 16px;
             source: root.icon;
+            image-fit: contain;
+            vertical-alignment: center;
         }
 
         Text {
@@ -159,14 +159,13 @@ export component Check inherits Rectangle {
             border-color: root.checked ? Theme.accent : Theme.border;
             background: root.checked ? Theme.accent : Theme.surface;
 
-            Text {
-                text: "✓";
-                color: white;
-                font-size: 11px;
-                font-weight: 700;
+            MIcon {
+                width: 100%;
+                height: 100%;
+                name: "ui/check";
+                size: 12px;
+                tint: white;
                 visible: root.checked;
-                horizontal-alignment: center;
-                vertical-alignment: center;
             }
         }
 
@@ -282,14 +281,14 @@ export component Picker inherits Rectangle {
         overflow: elide;
     }
 
-    Text {
-        x: parent.width - 18px;
-        y: 0px;
-        height: parent.height;
-        text: "▾";
-        color: Theme.text-muted;
-        font-size: 10px;
-        vertical-alignment: center;
+    MIcon {
+        x: parent.width - 20px;
+        y: (parent.height - 12px) / 2;
+        width: 12px;
+        height: 12px;
+        name: "ui/chevron-down";
+        size: 12px;
+        tint: Theme.text-muted;
     }
 
     touch := TouchArea {

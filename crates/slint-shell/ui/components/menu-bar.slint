@@ -15,11 +15,11 @@ component MenuButton inherits Rectangle {
     height: 24px;
     width: label-text.preferred-width + 20px;
     border-radius: Theme.radius;
-    background: touch.has-hover || open ? Theme.fill : transparent;
+    background: open ? Theme.fill : touch.has-hover ? Theme.fill-muted : transparent;
 
     label-text := Text {
         text: root.label;
-        color: root.open ? Theme.text-primary : Theme.text-secondary;
+        color: root.open || touch.has-hover ? Theme.text-primary : Theme.text-secondary;
         font-size: Theme.font-ui;
         horizontal-alignment: center;
         vertical-alignment: center;

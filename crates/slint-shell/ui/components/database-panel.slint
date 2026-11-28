@@ -1,7 +1,9 @@
 import { Theme } from "../theme.slint";
+import { MIcon, MIconRow } from "icon.slint";
 import { ListView } from "std-widgets.slint";
 import { ToolWindowHeader, Field, Picker } from "controls.slint";
 import { EmptyState } from "tool-window.slint";
+import { StripButton, StripDivider, StripTip, RowPill } from "panel-kit.slint";
 
 // ── Models ───────────────────────────────────────────────────────────────────
 
@@ -50,35 +52,11 @@ export struct DbGridRow {
 
 // ── Small pieces ─────────────────────────────────────────────────────────────
 
-export component ToolButton inherits Rectangle {
-    in property <string> glyph;
+// Strip button with a tooltip label — the shared kit button under the name
+// the database and build-tools windows already use.
+export component ToolButton inherits StripButton {
     in property <string> tooltip;
-    in property <bool> enabled: true;
-    in property <bool> active: false;
-    in property <color> tint: Theme.text-muted;
-    callback clicked();
-
-    height: 22px;
-    width: 24px;
-    border-radius: Theme.radius;
-    background: !root.enabled ? transparent
-        : root.active ? Theme.fill
-        : touch.has-hover ? Theme.fill-muted : transparent;
-
-    Text {
-        text: root.glyph;
-        color: !root.enabled ? Theme.text-faint : root.tint;
-        font-family: "Symbols Nerd Font";
-        font-size: 12px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
+    label: root.tooltip;
 }
 
 // ── Panel ────────────────────────────────────────────────────────────────────
@@ -103,13 +81,16 @@ export component DatabasePanel inherits Rectangle {
     callback tree-context(string, length, length);
     callback tree-filter-edited();
 
+    property <string> hint;
+    property <length> hint-x;
+
     background: Theme.surface-panel;
 
     VerticalLayout {
         // ── Header ───────────────────────────────────────────────────────
         ToolWindowHeader {
             title: "Database";
-            glyph: "\u{E64D}";
+            glyph: "ui/database";
             status-text: root.busy ? "working…"
                 : root.connected ? root.connection-label
                 : root.connection-label != "" ? "connection failed"
@@ -120,7 +101,7 @@ export component DatabasePanel inherits Rectangle {
                 : Theme.text-faint;
         }
 
-        // ── Connection bar ───────────────────────────────────────────────
+        // ── Connection strip ─────────────────────────────────────────────
         Rectangle {
             height: 30px;
             background: Theme.chrome;
@@ -134,12 +115,14 @@ export component DatabasePanel inherits Rectangle {
             HorizontalLayout {
                 padding-left: 6px;
                 padding-right: 6px;
-                spacing: 3px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                spacing: 2px;
                 alignment: start;
 
                 Picker {
-                    y: 2px;
-                    width: Math.max(88px, parent.width - 232px);
+                    height: 22px;
+                    width: Math.max(88px, parent.width - 236px);
                     choices: root.sources;
                     current-value: root.active-source;
                     min-w: 88px;
@@ -147,54 +130,74 @@ export component DatabasePanel inherits Rectangle {
                     changed(v) => { root.source-changed(v); }
                 }
 
+                Rectangle { width: 4px; }
+
                 ToolButton {
-                    glyph: "\u{F0415}";
-                    tooltip: "Add data source";
-                    tint: Theme.success;
+                    glyph: "ui/plus";
+                    tooltip: "Add Data Source";
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => { root.toolbar("add"); }
                 }
                 ToolButton {
-                    glyph: root.connected ? "\u{F06A6}" : "\u{F06A5}";
+                    glyph: root.connected ? "ui/close" : "ui/connection";
                     tooltip: root.connected ? "Disconnect" : "Connect";
                     enabled: root.active-source != "";
-                    tint: root.connected ? Theme.warning : Theme.success;
+                    hover-tint: root.connected ? Theme.danger : Theme.success;
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => { root.toolbar("connect"); }
                 }
                 ToolButton {
-                    glyph: "\u{F0450}";
+                    glyph: "ui/refresh";
                     tooltip: "Synchronize";
                     enabled: root.connected;
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => { root.toolbar("refresh"); }
                 }
+                StripDivider { }
                 ToolButton {
-                    glyph: "\u{F018D}";
-                    tooltip: "New query console";
+                    glyph: "ui/terminal";
+                    tooltip: "New Query Console";
                     enabled: root.active-source != "";
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => { root.toolbar("console"); }
                 }
                 ToolButton {
-                    glyph: root.querying ? "\u{F04DB}" : "\u{F040A}";
-                    tooltip: root.querying ? "Cancel running query" : "Run focused console";
+                    glyph: root.querying ? "ui/stop" : "ui/run";
+                    tooltip: root.querying ? "Cancel Running Query" : "Run Focused Console";
                     enabled: root.connected;
-                    tint: root.querying ? Theme.danger : Theme.text-muted;
+                    tint: root.querying ? Theme.danger : root.connected ? Theme.success : Theme.text-muted;
+                    hover-tint: root.querying ? Theme.danger : Theme.success;
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => { root.toolbar("run"); }
                 }
+                StripDivider { }
                 ToolButton {
-                    glyph: "\u{F0AA6}";
-                    tooltip: "Collapse all";
-                    enabled: root.connected;
-                    clicked => { root.toolbar("collapse"); }
-                }
-                ToolButton {
-                    glyph: "\u{F0232}";
-                    tooltip: "Filter objects";
+                    glyph: "ui/filter";
+                    tooltip: root.tree-filter-active ? "Hide Filter" : "Filter Objects";
                     active: root.tree-filter-active;
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => { root.toolbar("filter"); }
                 }
                 ToolButton {
-                    glyph: "\u{F0493}";
-                    tooltip: "Data source properties";
+                    glyph: "ui/collapse";
+                    tooltip: "Collapse All";
+                    enabled: root.connected;
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
+                    clicked => { root.toolbar("collapse"); }
+                }
+                ToolButton {
+                    glyph: "ui/settings";
+                    tooltip: "Data Source Properties";
                     enabled: root.active-source != "";
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => { root.toolbar("properties"); }
                 }
             }
@@ -231,14 +234,14 @@ export component DatabasePanel inherits Rectangle {
             clip: true;
 
             if root.sources.length == 0 : EmptyState {
-                glyph: "\u{E64D}";
+                glyph: "ui/database";
                 title: "No data sources";
                 detail: "Add one to browse its tables and run SQL.";
                 action-label: "Add Data Source";
                 action => { root.toolbar("add"); }
             }
             if root.sources.length > 0 && !root.connected : EmptyState {
-                glyph: "\u{F06A5}";
+                glyph: "ui/watch";
                 title: root.connection-label != "" ? "Connection failed" : "Not connected";
                 detail: root.connection-label != "" ? root.connection-label : "Connect to explore the catalog.";
                 action-label: root.connection-label != "" ? "Retry" : "Connect";
@@ -247,75 +250,81 @@ export component DatabasePanel inherits Rectangle {
 
             if root.connected : ListView {
                 for row in root.tree : Rectangle {
-                    height: 20px;
-                    background: row-touch.has-hover ? Theme.fill-muted : transparent;
+                    height: 22px;
+
+                    RowPill { width: 100%; height: 100%; hovered: row-touch.has-hover; }
+
+                    // Indent guides, as in the Project tree.
+                    for lvl in row.depth : Rectangle {
+                        x: 15px + lvl * 14px;
+                        width: 1px;
+                        height: parent.height;
+                        background: Theme.border;
+                        opacity: 0.45;
+                    }
 
                     HorizontalLayout {
-                        padding-left: 6px + row.depth * 12px;
-                        padding-right: 6px;
+                        padding-left: 8px + row.depth * 14px;
+                        padding-right: 10px;
                         spacing: 5px;
                         alignment: start;
 
-                        Text {
-                            width: 10px;
-                            text: !row.has-children ? ""
-                                : row.expanded ? "▾" : "▸";
-                            color: Theme.text-faint;
-                            font-size: 9px;
-                            vertical-alignment: center;
+                        MIconRow {
+                            width: 12px;
+                            name: !row.has-children ? ""
+                                : row.expanded ? "ui/chevron-down" : "ui/chevron-right";
+                            size: 12px;
+                            tint: row-touch.has-hover ? Theme.text-secondary : Theme.text-faint;
                         }
 
-                        Text {
-                            text: row.kind == "source" ? "\u{F048B}"
-                                : row.kind == "database" ? "\u{F01BC}"
-                                : row.kind == "schema" ? "\u{F0645}"
-                                : row.kind == "folder" ? "\u{F024B}"
-                                : row.kind == "table" ? "\u{F04EB}"
-                                : row.kind == "view" ? "\u{F0208}"
-                                : row.kind == "column" ? "\u{F0835}"
-                                : row.kind == "pk" ? "\u{F0306}"
-                                : row.kind == "fk" ? "\u{F0337}"
-                                : row.kind == "index" ? "\u{F0241}"
-                                : row.kind == "sequence" ? "\u{F03A0}"
-                                : row.kind == "function" ? "\u{F0295}"
-                                : "";
-                            color: row.status == "error" ? Theme.danger
+                        MIconRow {
+                            width: 14px;
+                            name: row.kind == "source" ? "ui/database"
+                                : row.kind == "database" ? "ui/database"
+                                : row.kind == "schema" ? "ui/layout"
+                                : row.kind == "folder" ? (row.expanded ? "ui/folder-open" : "ui/folder")
+                                : row.kind == "table" ? "file/csv"
+                                : row.kind == "view" ? "ui/eye"
+                                : row.kind == "column" ? "ui/variables"
+                                : row.kind == "pk" ? "ui/key"
+                                : row.kind == "fk" ? "ui/connection"
+                                : row.kind == "index" ? "ui/filter"
+                                : row.kind == "sequence" ? "ui/clock"
+                                : row.kind == "function" ? "ui/services"
+                                : "ui/dot";
+                            size: 14px;
+                            tint: row.status == "error" ? Theme.danger
                                 : row.kind == "pk" ? Theme.warning
-                                : row.kind == "table" || row.kind == "view" || row.kind == "source" ? Theme.accent
-                                : Theme.text-faint;
-                            font-family: "Symbols Nerd Font";
-                            font-size: 10px;
-                            vertical-alignment: center;
+                                : row.kind == "source" ? Theme.accent
+                                : row.kind == "table" || row.kind == "view" ? Theme.accent
+                                : Theme.text-muted;
                         }
 
                         Text {
                             text: row.label;
                             color: row.status == "error" ? Theme.danger
-                                : row.kind == "table" || row.kind == "view" || row.kind == "source" ? Theme.text-primary
-                                : Theme.text-secondary;
-                            font-size: row.kind == "source" || row.kind == "table" || row.kind == "view"
-                                ? Theme.font-small : 10px;
-                            font-weight: row.kind == "source" ? 600 : 400;
-                            font-family: Theme.font-mono;
+                                : row.kind == "column" || row.kind == "pk" || row.kind == "fk" || row.kind == "index" ? Theme.text-secondary
+                                : Theme.text-primary;
+                            font-size: Theme.font-ui;
+                            font-weight: row.kind == "source" ? 700 : 400;
                             vertical-alignment: center;
                             overflow: elide;
-                            horizontal-stretch: 1;
                         }
 
-                        if row.detail != "" : Text {
+                        Text {
+                            horizontal-stretch: 1;
                             text: row.detail;
                             color: Theme.text-faint;
-                            font-size: 9px;
-                            font-family: Theme.font-mono;
+                            font-size: Theme.font-small;
                             vertical-alignment: center;
                             overflow: elide;
                         }
 
-                        if row.status == "loading" : Text {
-                            text: "…";
-                            color: Theme.warning;
-                            font-size: 10px;
-                            vertical-alignment: center;
+                        if row.status == "loading" : MIconRow {
+                            width: 12px;
+                            name: "ui/sync";
+                            size: 12px;
+                            tint: Theme.warning;
                         }
                     }
 
@@ -334,5 +343,12 @@ export component DatabasePanel inherits Rectangle {
                 }
             }
         }
+    }
+
+    if root.hint != "" : StripTip {
+        y: Theme.tool-header-height + 32px;
+        text: root.hint;
+        anchor-x: root.hint-x - root.absolute-position.x;
+        panel-width: root.width;
     }
 }

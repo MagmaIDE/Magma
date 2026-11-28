@@ -1,5 +1,10 @@
 import { Theme } from "../theme.slint";
+import { MIcon } from "../components/icon.slint";
+import { Button, ToolbarIcon } from "../components/button.slint";
 
+// Quit guard: lists the dirty buffers and offers Save All, Quit without
+// Saving, or Cancel.  Routes back as `quit:save` / `quit:force` /
+// `quit:cancel`.
 export component QuitView inherits Rectangle {
     in property <string> message: "";
     in property <string> files: "";
@@ -18,124 +23,164 @@ export component QuitView inherits Rectangle {
     }
 
     Rectangle {
-        width: 440px;
-        height: 216px;
+        width: 460px;
+        height: body-layout.preferred-height;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         background: Theme.surface-panel;
         border-radius: 8px;
         border-width: 1px;
         border-color: Theme.border;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000077;
+        drop-shadow-offset-y: 6px;
 
-        TouchArea {
-            width: 100%;
-            height: 100%;
-            clicked => { }
-        }
+        // Swallow clicks so only the backdrop cancels.
+        TouchArea { }
 
-        Text {
-            x: 16px;
-            y: 14px;
-            text: "Unsaved Changes";
-            color: Theme.text-primary;
-            font-size: Theme.font-ui;
-            font-weight: 600;
-        }
-
-        Text {
-            x: 16px;
-            y: 42px;
-            width: parent.width - 32px;
-            text: root.message;
-            color: Theme.text-secondary;
-            font-size: Theme.font-ui;
-            wrap: word-wrap;
-        }
-
-        Rectangle {
-            x: 16px;
-            y: 70px;
-            width: parent.width - 32px;
-            height: 100px;
-            border-radius: Theme.radius;
-            border-width: 1px;
-            border-color: Theme.border;
-            background: Theme.chrome;
-            clip: true;
-
-            Text {
-                x: 10px;
-                y: 8px;
-                width: parent.width - 20px;
-                height: parent.height - 16px;
-                text: root.files;
-                color: Theme.text-faint;
-                font-size: Theme.font-small;
-                wrap: word-wrap;
-                overflow: elide;
+        keys := FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.command("quit:cancel");
+                    accept
+                } else {
+                    reject
+                }
             }
         }
 
-        HorizontalLayout {
-            x: 16px;
-            y: parent.height - 40px;
-            width: parent.width - 32px;
-            spacing: 8px;
-            alignment: end;
+        body-layout := VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
 
-            Rectangle {
-                width: 80px;
-                height: 26px;
-                border-radius: Theme.radius;
-                background: cancel-touch.has-hover ? Theme.fill-muted : Theme.fill;
-                Text {
-                    text: "Cancel";
-                    color: Theme.text-primary;
-                    font-size: Theme.font-small;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 30px;
+                        height: 30px;
+                        border-radius: 6px;
+                        background: Theme.warning.with-alpha(0.16);
+                        border-width: 1px;
+                        border-color: Theme.warning.with-alpha(0.32);
+                        MIcon {
+                            width: 100%;
+                            height: 100%;
+                            name: "ui/warning";
+                            size: 16px;
+                            tint: Theme.warning;
+                        }
+                    }
                 }
-                cancel-touch := TouchArea {
-                    mouse-cursor: pointer;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    alignment: start;
+
+                    Text {
+                        text: "Unsaved Changes";
+                        color: Theme.text-primary;
+                        font-size: Theme.font-ui + 1px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: root.message;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-ui;
+                        wrap: word-wrap;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    ToolbarIcon {
+                        glyph: "ui/close";
+                        clicked => { root.command("quit:cancel"); }
+                    }
+                }
+            }
+
+            if root.files != "" : Rectangle {
+                height: 96px;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.chrome;
+                clip: true;
+
+                HorizontalLayout {
+                    padding: 9px;
+                    spacing: 8px;
+
+                    VerticalLayout {
+                        alignment: start;
+                        MIcon {
+                            width: 14px;
+                            height: 14px;
+                            name: "ui/files";
+                            size: 14px;
+                            tint: Theme.text-muted;
+                        }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.files;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-small;
+                        font-family: Theme.font-mono;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                Button {
+                    label: "Cancel";
                     clicked => { root.command("quit:cancel"); }
                 }
-            }
-            Rectangle {
-                width: 130px;
-                height: 26px;
-                border-radius: Theme.radius;
-                background: force-touch.has-hover ? Theme.warning.darker(0.1) : Theme.warning;
-                Text {
-                    text: "Quit without Saving";
-                    color: Theme.chrome;
-                    font-size: Theme.font-small;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                Rectangle { horizontal-stretch: 1; }
+
+                // Destructive choice: warning-tinted outline, not a fill,
+                // so Save All stays the one obvious primary action.
+                force := Rectangle {
+                    height: 26px;
+                    width: force-label.preferred-width + 24px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.warning.with-alpha(0.55);
+                    background: force-touch.pressed ? Theme.warning.with-alpha(0.28)
+                        : force-touch.has-hover ? Theme.warning.with-alpha(0.18)
+                        : Theme.warning.with-alpha(0.08);
+
+                    force-label := Text {
+                        text: "Quit without Saving";
+                        color: Theme.warning;
+                        font-size: Theme.font-small;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    force-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.command("quit:force"); }
+                    }
                 }
-                force-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.command("quit:force"); }
-                }
-            }
-            Rectangle {
-                width: 80px;
-                height: 26px;
-                border-radius: Theme.radius;
-                background: save-touch.has-hover ? Theme.accent.darker(0.1) : Theme.accent;
-                Text {
-                    text: "Save All";
-                    color: Theme.chrome;
-                    font-size: Theme.font-small;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                save-touch := TouchArea {
-                    mouse-cursor: pointer;
+                Button {
+                    label: "Save All";
+                    primary: true;
                     clicked => { root.command("quit:save"); }
                 }
             }
         }
+    }
+
+    init => {
+        keys.focus();
     }
 }

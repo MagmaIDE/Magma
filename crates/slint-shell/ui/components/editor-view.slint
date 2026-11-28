@@ -76,6 +76,17 @@ export component EditorView inherits Rectangle {
         image-fit: fill;
     }
 
+    // Current-line band across gutter and text.  The pane image is opaque,
+    // so the band is a faint overlay; it ignores the blink so it never
+    // flickers with the caret.
+    if root.pane-message == "" && root.enabled : Rectangle {
+        x: 0;
+        y: root.cursor-y;
+        width: root.width - (root.scrollbar-visible ? 12px : 0px) - (root.minimap-visible ? 90px : 0px);
+        height: root.cursor-height;
+        background: Theme.text-primary.transparentize(0.955);
+    }
+
     if root.pane-message != "" : Text {
         text: root.pane-message;
         color: Theme.text-faint;

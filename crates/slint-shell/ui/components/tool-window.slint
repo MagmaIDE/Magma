@@ -1,5 +1,7 @@
 import { Theme } from "../theme.slint";
+import { MIcon, MIconRow } from "icon.slint";
 import { SectionLabel, StatusDot } from "controls.slint";
+import { CountChip } from "panel-kit.slint";
 
 // Shared tool-window furniture for the docked panels (Debug, Commit):
 // collapsible section headers, counts, and designed empty states.  Everything
@@ -20,7 +22,15 @@ export component SectionHeader inherits Rectangle {
     callback action-hovered(string);
 
     height: 26px;
-    background: header-touch.has-hover ? Theme.fill-muted : transparent;
+
+    Rectangle {
+        x: 4px;
+        y: 1px;
+        width: parent.width - 8px;
+        height: parent.height - 2px;
+        border-radius: Theme.radius;
+        background: header-touch.has-hover ? Theme.fill-muted : transparent;
+    }
 
     header-touch := TouchArea {
         mouse-cursor: pointer;
@@ -28,58 +38,48 @@ export component SectionHeader inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 6px;
+        padding-left: 8px;
+        padding-right: 8px;
         spacing: 6px;
         alignment: start;
 
-        Text {
-            width: 12px;
-            text: root.expanded ? "▾" : "▸";
-            color: Theme.text-faint;
-            font-size: 10px;
-            vertical-alignment: center;
+        MIconRow {
+            name: root.expanded ? "ui/chevron-down" : "ui/chevron-right";
+            size: 12px;
+            tint: header-touch.has-hover ? Theme.text-secondary : Theme.text-faint;
         }
 
         Text {
             text: root.label;
-            color: root.accent ? Theme.accent : Theme.text-muted;
-            font-size: 10px;
+            color: root.accent ? Theme.danger : Theme.text-primary;
+            font-size: Theme.font-small;
             font-weight: 700;
             vertical-alignment: center;
         }
 
-        if root.count >= 0 : Rectangle {
-            y: (parent.height - 14px) / 2;
-            width: count-text.preferred-width + 10px;
-            height: 14px;
-            border-radius: 7px;
-            background: Theme.fill-muted;
-            count-text := Text {
-                text: root.count;
-                color: Theme.text-muted;
-                font-size: 9px;
-                font-weight: 600;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+        if root.count >= 0 : VerticalLayout {
+            alignment: center;
+            CountChip {
+                count: root.count;
+                tint: root.accent ? Theme.danger : Theme.text-muted;
+                strong: root.accent;
             }
         }
 
         Rectangle { horizontal-stretch: 1; }
 
         for action[i] in root.actions : Rectangle {
-            y: (parent.height - 18px) / 2;
-            width: 18px;
-            height: 18px;
+            y: (parent.height - 20px) / 2;
+            width: 20px;
+            height: 20px;
             border-radius: Theme.radius;
             background: act-touch.has-hover ? Theme.fill : transparent;
-            Text {
-                text: action;
-                color: act-touch.has-hover ? Theme.text-primary : Theme.text-faint;
-                font-family: "Symbols Nerd Font";
-                font-size: 12px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            MIcon {
+                width: 100%;
+                height: 100%;
+                name: action;
+                size: 13px;
+                tint: act-touch.has-hover ? Theme.text-primary : Theme.text-faint;
             }
             act-touch := TouchArea {
                 mouse-cursor: pointer;
@@ -112,12 +112,10 @@ export component EmptyState inherits Rectangle {
         padding-left: 24px;
         padding-right: 24px;
 
-        if root.glyph != "" : Text {
-            text: root.glyph;
-            color: Theme.text-faint;
-            font-family: "Symbols Nerd Font";
-            font-size: 24px;
-            horizontal-alignment: center;
+        if root.glyph != "" : MIconRow {
+            name: root.glyph;
+            size: 28px;
+            tint: Theme.text-faint;
         }
         Text {
             text: root.title;

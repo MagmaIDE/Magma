@@ -1,8 +1,10 @@
 import { Theme } from "../theme.slint";
+import { MIcon, MIconRow } from "icon.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Field } from "controls.slint";
 import { EmptyState } from "tool-window.slint";
 import { DbTabInfo, DbGridColumn, DbCell, DbGridRow, ToolButton } from "database-panel.slint";
+import { StripDivider, StripTip } from "panel-kit.slint";
 
 component GridHeaderCell inherits Rectangle {
     in property <string> name;
@@ -38,12 +40,12 @@ component GridHeaderCell inherits Rectangle {
             vertical-alignment: center;
             overflow: elide;
         }
-        Text {
-            text: root.sort == "asc" ? "▲" : root.sort == "desc" ? "▼" : "";
-            color: Theme.accent;
-            font-size: 8px;
-            vertical-alignment: center;
+        MIconRow {
+            name: root.sort == "asc" ? "ui/chevron-up" : root.sort == "desc" ? "ui/chevron-down" : "";
+            size: 10px;
+            tint: Theme.accent;
             width: 8px;
+            height: 10px;
         }
     }
 
@@ -101,6 +103,8 @@ export component DatabaseDataView inherits Rectangle {
 
     background: Theme.surface;
 
+    property <string> hint;
+    property <length> hint-x;
     property <length> grid-width: root.columns.length == 0 ? 0px
         : 30px + root.columns[root.columns.length - 1].width * root.columns.length;
     property <int> editing-row: -1;
@@ -140,7 +144,7 @@ export component DatabaseDataView inherits Rectangle {
 
         // ── Grid toolbar ─────────────────────────────────────────────────
         Rectangle {
-            height: 28px;
+            height: 30px;
             background: Theme.chrome;
 
             Rectangle {
@@ -152,95 +156,159 @@ export component DatabaseDataView inherits Rectangle {
             HorizontalLayout {
                 padding-left: 6px;
                 padding-right: 6px;
-                spacing: 4px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                spacing: 2px;
                 alignment: start;
 
                 ToolButton {
-                    glyph: "\u{F0415}";
-                    tooltip: "Insert row (staged)";
+                    glyph: "ui/plus";
+                    tooltip: "Add Row";
                     enabled: root.can-edit;
+                    hover-tint: Theme.success;
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => {
                         root.commit-editing();
                         root.grid-action("insert");
                     }
                 }
                 ToolButton {
-                    glyph: "\u{F0374}";
-                    tooltip: "Delete selected row (staged)";
+                    glyph: "ui/minus";
+                    tooltip: "Delete Row";
                     enabled: root.can-edit;
+                    hover-tint: Theme.danger;
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => {
                         root.commit-editing();
                         root.grid-action("delete");
                     }
                 }
+                StripDivider { }
                 ToolButton {
-                    glyph: "\u{F012C}";
-                    tooltip: "Apply pending changes";
-                    enabled: root.can-edit;
-                    tint: root.pending-count > 0 ? Theme.success : Theme.text-faint;
+                    glyph: "ui/check";
+                    tooltip: "Submit Changes";
+                    enabled: root.can-edit && root.pending-count > 0;
+                    tint: root.pending-count > 0 ? Theme.success : Theme.text-muted;
+                    hover-tint: Theme.success;
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => {
                         root.commit-editing();
                         root.grid-action("apply");
                     }
                 }
                 ToolButton {
-                    glyph: "\u{F054C}";
-                    tooltip: "Revert pending changes";
-                    enabled: root.can-edit;
+                    glyph: "ui/restart";
+                    tooltip: "Revert Changes";
+                    enabled: root.can-edit && root.pending-count > 0;
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => {
                         root.discard-editing();
                         root.grid-action("revert");
                     }
                 }
+                StripDivider { }
                 ToolButton {
-                    glyph: "\u{F018F}";
-                    tooltip: "Copy selected cell";
-                    clicked => {
-                        root.commit-editing();
-                        root.grid-action("copy-cell");
-                    }
-                }
-                ToolButton {
-                    glyph: "\u{F0450}";
-                    tooltip: "Reload page";
+                    glyph: "ui/refresh";
+                    tooltip: "Reload Page";
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => {
                         root.discard-editing();
                         root.grid-action("refresh");
                     }
                 }
                 ToolButton {
-                    glyph: "\u{EA91}";
-                    tooltip: "Toggle table structure / data";
+                    glyph: "ui/copy";
+                    tooltip: "Copy Cell";
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => {
-                        root.discard-editing();
-                        root.grid-action("structure");
+                        root.commit-editing();
+                        root.grid-action("copy-cell");
                     }
                 }
                 ToolButton {
-                    glyph: "\u{F03CC}";
-                    tooltip: "Jump to referenced row / table";
+                    glyph: "ui/external";
+                    tooltip: "Go to Referenced Row";
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
                     clicked => {
                         root.commit-editing();
                         root.grid-action("follow-fk");
                     }
                 }
+                ToolButton {
+                    glyph: "ui/layout";
+                    tooltip: "Toggle Structure / Data";
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
+                    clicked => {
+                        root.discard-editing();
+                        root.grid-action("structure");
+                    }
+                }
 
                 Rectangle { horizontal-stretch: 1; }
 
-                if root.pending-count > 0 : Text {
-                    text: root.pending-count + " pending";
-                    color: Theme.warning;
-                    font-size: 9px;
-                    vertical-alignment: center;
+                if root.pending-count > 0 : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: pend.preferred-width + 14px;
+                        height: 18px;
+                        border-radius: 9px;
+                        background: Theme.warning.transparentize(0.84);
+                        pend := Text {
+                            text: root.pending-count + " pending";
+                            color: Theme.warning;
+                            font-size: 10px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
                 }
-                Field {
-                    width: 220px;
-                    placeholder: "WHERE filter…";
-                    font-size: 10px;
-                    text <=> root.grid-filter;
-                    accepted => {
-                        root.commit-editing();
-                        root.filter-accepted();
+                Rectangle { width: 6px; }
+                Rectangle {
+                    width: 240px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: where-input.has-focus ? Theme.accent : Theme.border;
+                    background: Theme.surface;
+                    clip: true;
+
+                    where-label := Text {
+                        x: 8px;
+                        text: "WHERE";
+                        color: Theme.accent;
+                        font-family: Theme.font-mono;
+                        font-size: 10px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    where-input := TextInput {
+                        x: 52px;
+                        width: parent.width - 60px;
+                        text <=> root.grid-filter;
+                        color: Theme.text-primary;
+                        font-family: Theme.font-mono;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        accepted => {
+                            root.commit-editing();
+                            root.filter-accepted();
+                        }
+                    }
+                    if root.grid-filter == "" && !where-input.has-focus : Text {
+                        x: 52px;
+                        text: "filter rows…";
+                        color: Theme.text-faint;
+                        font-size: 11px;
+                        vertical-alignment: center;
                     }
                 }
             }
@@ -261,13 +329,13 @@ export component DatabaseDataView inherits Rectangle {
             }
 
             if root.columns.length == 0 && !root.busy && root.status != "" : EmptyState {
-                glyph: root.status-error ? "\u{F0028}" : "\u{F012C}";
+                glyph: root.status-error ? "ui/error" : "ui/info";
                 title: root.status-error ? "Error" : root.status;
                 detail: root.status-error ? root.status : "";
             }
 
             if root.columns.length == 0 && !root.busy && root.status == "" : EmptyState {
-                glyph: "\u{F04EB}";
+                glyph: "file/csv";
                 title: root.connected ? "Nothing open" : "Not connected";
                 detail: root.connected
                     ? "Click a table to browse its data, or run SQL from a console."
@@ -289,7 +357,7 @@ export component DatabaseDataView inherits Rectangle {
 
                 // Header, horizontally bound to the body.
                 Rectangle {
-                    height: 22px;
+                    height: 26px;
                     background: Theme.chrome;
 
                     header-scroll := ScrollView {
@@ -344,14 +412,16 @@ export component DatabaseDataView inherits Rectangle {
                     VerticalLayout {
                         alignment: start;
                         for row[row-no] in root.rows : Rectangle {
-                            height: 20px;
+                            height: 24px;
                             width: root.grid-width;
                             background: row.status == "deleted" ? Theme.danger.transparentize(0.94)
                                 : row.status == "inserted" ? Theme.success.transparentize(0.94)
                                 : root.selected-row == row-no ? Theme.fill-muted
+                                : Math.mod(row-no, 2) == 1 ? Theme.surface-panel.transparentize(0.5)
                                 : transparent;
 
                             Rectangle {
+                                x: 0;
                                 width: 30px;
                                 height: parent.height;
                                 background: Theme.chrome;
@@ -497,15 +567,19 @@ export component DatabaseDataView inherits Rectangle {
 
                 // Footer: pagination + status
                 Rectangle {
-                    height: 22px;
+                    height: 28px;
                     background: root.status-error
                         ? Theme.danger.transparentize(0.92)
                         : Theme.chrome;
 
+                    Rectangle { height: 1px; y: 0; background: Theme.border; }
+
                     HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        spacing: 8px;
+                        padding-left: 10px;
+                        padding-right: 6px;
+                        padding-top: 3px;
+                        padding-bottom: 3px;
+                        spacing: 10px;
 
                         Text {
                             text: root.status;
@@ -543,8 +617,10 @@ export component DatabaseDataView inherits Rectangle {
                             vertical-alignment: center;
                         }
                         ToolButton {
-                            glyph: "◀";
-                            tooltip: "Previous page";
+                            glyph: "ui/back";
+                            tooltip: "Previous Page";
+                            hint <=> root.hint;
+                            hint-x <=> root.hint-x;
                             enabled: root.can-prev-page;
                             clicked => {
                                 root.commit-editing();
@@ -552,8 +628,10 @@ export component DatabaseDataView inherits Rectangle {
                             }
                         }
                         ToolButton {
-                            glyph: "▶";
-                            tooltip: "Next page";
+                            glyph: "ui/forward";
+                            tooltip: "Next Page";
+                            hint <=> root.hint;
+                            hint-x <=> root.hint-x;
                             enabled: root.can-next-page;
                             clicked => {
                                 root.commit-editing();
@@ -564,5 +642,12 @@ export component DatabaseDataView inherits Rectangle {
                 }
             }
         }
+    }
+
+    if root.hint != "" : StripTip {
+        y: 32px;
+        text: root.hint;
+        anchor-x: root.hint-x - root.absolute-position.x;
+        panel-width: root.width;
     }
 }

@@ -1,6 +1,8 @@
 import { Theme } from "../theme.slint";
-import { Button } from "button.slint";
+import { MIcon, MIconRow } from "icon.slint";
 import { ScrollView } from "std-widgets.slint";
+import { RowPill } from "panel-kit.slint";
+import { EmptyState } from "tool-window.slint";
 
 export struct RecentProject {
     name: string,
@@ -8,6 +10,97 @@ export struct RecentProject {
     path: string,
 }
 
+// A launcher action in the left rail: icon tile, label, hint line.
+component LaunchAction inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: 44px;
+    border-radius: 6px;
+    background: touch.pressed ? Theme.fill
+        : touch.has-hover ? Theme.fill-muted : transparent;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 10px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                border-radius: 6px;
+                background: root.primary ? Theme.accent : Theme.surface;
+                border-width: root.primary ? 0px : 1px;
+                border-color: Theme.border;
+                MIcon {
+                    width: 100%;
+                    height: 100%;
+                    name: root.glyph;
+                    size: 15px;
+                    tint: root.primary ? white : Theme.text-secondary;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: root.label;
+                color: Theme.text-primary;
+                font-size: Theme.font-ui;
+                font-weight: 600;
+            }
+            Text {
+                text: root.hint;
+                color: Theme.text-faint;
+                font-size: 10px;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component KeyHint inherits HorizontalLayout {
+    in property <string> keys;
+    in property <string> label;
+    spacing: 5px;
+
+    Rectangle {
+        width: key-text.preferred-width + 10px;
+        height: 16px;
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.surface;
+        key-text := Text {
+            text: root.keys;
+            color: Theme.text-muted;
+            font-family: Theme.font-mono;
+            font-size: 9px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    Text {
+        text: root.label;
+        color: Theme.text-faint;
+        font-size: 10px;
+        vertical-alignment: center;
+    }
+}
+
+// The launcher: brand and actions on the left rail, recent projects on the
+// right — the same chrome/panel layering as the editor's tool windows.
 export component Welcome inherits Rectangle {
     in property <[RecentProject]> recents;
     callback open-folder();
@@ -16,117 +109,196 @@ export component Welcome inherits Rectangle {
 
     background: Theme.surface;
 
-    VerticalLayout {
-        padding: 32px;
-        spacing: 10px;
+    HorizontalLayout {
+        // ── Left rail: brand + actions ───────────────────────────────────
+        Rectangle {
+            width: 224px;
+            background: Theme.chrome;
 
-        Text {
-            text: "Magma";
-            color: Theme.text-primary;
-            font-size: 40px;
-            font-weight: 700;
-        }
-
-        Text {
-            text: "A programmable text editor — Rust kernel, Janet userland.";
-            color: Theme.text-muted;
-            font-size: Theme.font-ui;
-        }
-
-        Text {
-            text: "Open a folder to start editing, or pick a recent project.";
-            color: Theme.text-faint;
-            font-size: Theme.font-small;
-        }
-
-        Rectangle { height: 8px; }
-
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            Button {
-                label: "New Project…";
-                primary: true;
-                width: 140px;
-                clicked => { root.new-project(); }
+            Rectangle {
+                x: parent.width - 1px;
+                width: 1px;
+                background: Theme.border;
             }
-            Button {
-                label: "Open Folder…";
-                width: 140px;
-                clicked => { root.open-folder(); }
-            }
-        }
 
-        Rectangle { height: 6px; }
-
-        Text {
-            text: "RECENT PROJECTS";
-            color: Theme.text-faint;
-            font-size: 10px;
-            font-weight: 600;
-        }
-
-        if root.recents.length == 0 : Text {
-            text: "No recent projects yet.";
-            color: Theme.text-faint;
-            font-size: Theme.font-small;
-        }
-
-        recents-scroll := ScrollView {
-            vertical-stretch: 1;
             VerticalLayout {
-                spacing: 2px;
-                alignment: start;
-                for recent in root.recents : Rectangle {
-                    height: 36px;
-                    border-radius: Theme.radius;
-                    background: recent-touch.has-hover ? Theme.fill-muted : transparent;
+                padding: 16px;
+                padding-top: 22px;
+                spacing: 4px;
 
-                    HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        spacing: 10px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    padding-left: 6px;
+                    Image {
+                        width: 34px;
+                        height: 34px;
+                        source: @image-url("../../../../assets/logo.svg");
+                        image-fit: contain;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 1px;
                         Text {
-                            width: 16px;
-                            text: "\u{EA83}";
-                            color: recent-touch.has-hover ? Theme.accent : Theme.text-faint;
-                            font-family: "Symbols Nerd Font";
-                            font-size: 14px;
-                            vertical-alignment: center;
-                            horizontal-alignment: center;
+                            text: "Magma";
+                            color: Theme.text-primary;
+                            font-size: 18px;
+                            font-weight: 700;
                         }
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            spacing: 1px;
-                            Text {
-                                text: recent.name;
-                                color: Theme.text-primary;
-                                font-size: Theme.font-ui;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: recent.display;
-                                color: Theme.text-faint;
-                                font-size: 10px;
-                                overflow: elide;
-                            }
+                        Text {
+                            text: "Rust kernel · Janet userland";
+                            color: Theme.text-faint;
+                            font-size: 10px;
                         }
                     }
+                }
 
-                    recent-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.open-recent(recent.path); }
-                    }
+                Rectangle { height: 18px; }
+
+                LaunchAction {
+                    glyph: "ui/plus";
+                    label: "New Project…";
+                    hint: "Scaffold from a template";
+                    primary: true;
+                    clicked => { root.new-project(); }
+                }
+                LaunchAction {
+                    glyph: "ui/folder-open";
+                    label: "Open Folder…";
+                    hint: "Browse to an existing project";
+                    clicked => { root.open-folder(); }
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                VerticalLayout {
+                    spacing: 6px;
+                    padding-left: 6px;
+                    KeyHint { keys: "⌃⇧P"; label: "Command palette"; }
+                    KeyHint { keys: "⌃⇧F"; label: "Find in project"; }
+                    KeyHint { keys: "⌃L"; label: "Go to line"; }
                 }
             }
         }
 
+        // ── Right: recent projects ───────────────────────────────────────
+        VerticalLayout {
+            padding-top: 20px;
+            padding-bottom: 12px;
+            spacing: 8px;
 
-        Text {
-            text: "ctrl-f  find    ctrl-shift-f  find in project    ctrl-l  go to line    ctrl-shift-p  commands";
-            color: Theme.text-faint;
-            font-size: 10px;
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 8px;
+                Text {
+                    text: "Recent Projects";
+                    color: Theme.text-primary;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                if root.recents.length > 0 : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: max(18px, cnt.preferred-width + 10px);
+                        height: 15px;
+                        border-radius: 7.5px;
+                        background: Theme.fill-muted;
+                        cnt := Text {
+                            text: root.recents.length;
+                            color: Theme.text-muted;
+                            font-size: 9px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+
+            if root.recents.length == 0 : EmptyState {
+                vertical-stretch: 1;
+                glyph: "ui/clock";
+                title: "No recent projects yet";
+                detail: "Projects you open show up here for one-click access.";
+            }
+
+            if root.recents.length > 0 : ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+
+                VerticalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 0px;
+                    alignment: start;
+
+                    for recent in root.recents : Rectangle {
+                        height: 46px;
+
+                        RowPill {
+                            width: 100%;
+                            height: 100%;
+                            hovered: recent-touch.has-hover;
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 12px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 30px;
+                                    height: 30px;
+                                    border-radius: 6px;
+                                    background: recent-touch.has-hover ? Theme.accent : Theme.accent.transparentize(0.86);
+                                    MIcon {
+                                        width: 100%;
+                                        height: 100%;
+                                        name: "ui/folder";
+                                        size: 15px;
+                                        tint: recent-touch.has-hover ? white : Theme.accent;
+                                    }
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: recent.name;
+                                    color: Theme.text-primary;
+                                    font-size: Theme.font-ui;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: recent.display;
+                                    color: Theme.text-faint;
+                                    font-size: 10px;
+                                    overflow: elide;
+                                }
+                            }
+                            MIconRow {
+                                width: 14px;
+                                name: "ui/chevron-right";
+                                size: 12px;
+                                tint: Theme.text-secondary;
+                                opacity: recent-touch.has-hover ? 1.0 : 0.0;
+                            }
+                        }
+
+                        recent-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.open-recent(recent.path); }
+                        }
+                    }
+                }
+            }
         }
     }
 }

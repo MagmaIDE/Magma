@@ -1,6 +1,14 @@
 import { Theme } from "../theme.slint";
 import { Field, Picker, Check } from "controls.slint";
-import { ToolbarIcon as IconButton } from "button.slint";
+import { Button, ToolbarIcon } from "button.slint";
+import { MIcon } from "icon.slint";
+import { Banner } from "panel-kit.slint";
+
+// Small caps-free field caption above a control.
+component FieldLabel inherits Text {
+    color: Theme.text-muted;
+    font-size: 10px;
+}
 
 // Data Source dialog: JetBrains-style connection form.  URL mode swaps the
 // field grid for a single connection-string field.  `editing` >= 1 means
@@ -43,12 +51,17 @@ export component DbConnectionDialog inherits Rectangle {
     Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        width: 380px;
-        height: dlg.preferred-height + 48px;
+        width: 400px;
+        height: dlg.preferred-height;
         border-radius: 8px;
         background: Theme.surface-panel;
         border-width: 1px;
         border-color: Theme.border;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000077;
+        drop-shadow-offset-y: 6px;
+
+        TouchArea { }   // clicks inside the card never reach the backdrop
 
         focus := FocusScope {
             width: 100%;
@@ -64,21 +77,52 @@ export component DbConnectionDialog inherits Rectangle {
         }
 
         dlg := VerticalLayout {
-            padding: 14px;
-            spacing: 8px;
+            padding: 16px;
+            spacing: 10px;
 
-            Text {
-                text: root.title;
-                color: Theme.text-primary;
-                font-size: Theme.font-ui;
-                font-weight: 700;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+
+                Rectangle {
+                    width: 26px;
+                    height: 26px;
+                    border-radius: 6px;
+                    background: Theme.accent.with-alpha(0.16);
+                    border-width: 1px;
+                    border-color: Theme.accent.with-alpha(0.32);
+                    MIcon {
+                        width: 100%;
+                        height: 100%;
+                        name: "ui/database";
+                        size: 14px;
+                        tint: Theme.accent;
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-ui + 1px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                ToolbarIcon {
+                    glyph: "ui/close";
+                    clicked => { root.cancel(); }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.border;
             }
 
             HorizontalLayout {
                 spacing: 8px;
                 VerticalLayout {
                     spacing: 2px;
-                    Text { text: "Type"; color: Theme.text-faint; font-size: 9px; }
+                    FieldLabel { text: "Type"; }
                     Picker {
                         choices: root.kinds;
                         current-value: root.kinds[root.kind-index];
@@ -88,7 +132,7 @@ export component DbConnectionDialog inherits Rectangle {
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 2px;
-                    Text { text: "Name"; color: Theme.text-faint; font-size: 9px; }
+                    FieldLabel { text: "Name"; }
                     Field { horizontal-stretch: 1; placeholder: "My database"; text <=> root.name; }
                 }
             }
@@ -101,20 +145,20 @@ export component DbConnectionDialog inherits Rectangle {
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 2px;
-                        Text { text: "Host"; color: Theme.text-faint; font-size: 9px; }
+                        FieldLabel { text: "Host"; }
                         Field { horizontal-stretch: 1; placeholder: "localhost"; text <=> root.host; }
                     }
                     VerticalLayout {
                         width: 76px;
                         spacing: 2px;
-                        Text { text: "Port"; color: Theme.text-faint; font-size: 9px; }
+                        FieldLabel { text: "Port"; }
                         Field { placeholder: "5432"; text <=> root.port; }
                     }
                 }
 
                 if root.embedded : VerticalLayout {
                     spacing: 2px;
-                    Text { text: "Database file"; color: Theme.text-faint; font-size: 9px; }
+                    FieldLabel { text: "Database file"; }
                     Field { placeholder: "/path/to/database.sqlite"; text <=> root.host; }
                 }
 
@@ -123,20 +167,20 @@ export component DbConnectionDialog inherits Rectangle {
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 2px;
-                        Text { text: "Database"; color: Theme.text-faint; font-size: 9px; }
+                        FieldLabel { text: "Database"; }
                         Field { horizontal-stretch: 1; placeholder: "postgres"; text <=> root.database; }
                     }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 2px;
-                        Text { text: "User"; color: Theme.text-faint; font-size: 9px; }
+                        FieldLabel { text: "User"; }
                         Field { horizontal-stretch: 1; placeholder: "postgres"; text <=> root.user; }
                     }
                 }
 
                 if !root.embedded : VerticalLayout {
                     spacing: 2px;
-                    Text { text: "Password"; color: Theme.text-faint; font-size: 9px; }
+                    FieldLabel { text: "Password"; }
                     Field {
                         placeholder: "••••••••";
                         text <=> root.password;
@@ -157,7 +201,7 @@ export component DbConnectionDialog inherits Rectangle {
                     VerticalLayout {
                         width: 130px;
                         spacing: 2px;
-                        Text { text: "SSL"; color: Theme.text-faint; font-size: 9px; }
+                        FieldLabel { text: "SSL"; }
                         Picker {
                             choices: root.ssl-choices;
                             current-value: root.ssl-choices[root.ssl-index];
@@ -177,7 +221,7 @@ export component DbConnectionDialog inherits Rectangle {
 
             if root.url-mode : VerticalLayout {
                 spacing: 2px;
-                Text { text: "Connection URL"; color: Theme.text-faint; font-size: 9px; }
+                FieldLabel { text: "Connection URL"; }
                 Field {
                     placeholder: "postgres://user@host:5432/db";
                     text <=> root.url;
@@ -185,90 +229,58 @@ export component DbConnectionDialog inherits Rectangle {
             }
 
             HorizontalLayout {
-                spacing: 4px;
                 alignment: start;
-                Text {
-                    text: root.url-mode ? "Use fields" : "Use URL";
-                    color: Theme.accent;
-                    font-size: 10px;
-                    vertical-alignment: center;
+                Rectangle {
+                    height: 20px;
+                    width: url-row.preferred-width + 10px;
+                    border-radius: Theme.radius;
+                    background: url-touch.has-hover ? Theme.accent.with-alpha(0.12) : transparent;
+
+                    url-row := HorizontalLayout {
+                        x: 5px;
+                        spacing: 5px;
+                        MIcon {
+                            width: 12px;
+                            name: root.url-mode ? "ui/layout" : "ui/connection";
+                            size: 12px;
+                            tint: Theme.accent;
+                        }
+                        Text {
+                            text: root.url-mode ? "Use fields" : "Use connection URL";
+                            color: Theme.accent;
+                            font-size: 10px;
+                            vertical-alignment: center;
+                        }
+                    }
                     url-touch := TouchArea {
                         mouse-cursor: pointer;
                         clicked => { root.url-toggled(); }
                     }
                 }
-                Rectangle { horizontal-stretch: 1; }
             }
 
-            if root.note != "" : Text {
+            if root.note != "" : Banner {
                 text: root.note;
-                color: root.note-error ? Theme.danger : Theme.success;
-                font-size: 10px;
-                wrap: word-wrap;
+                glyph: root.note-error ? "ui/error" : "ui/check";
+                tint: root.note-error ? Theme.danger : Theme.success;
             }
 
             HorizontalLayout {
                 spacing: 8px;
+                Button {
+                    label: root.testing ? "Testing…" : "Test Connection";
+                    enabled: !root.testing;
+                    clicked => { root.test(); }
+                }
                 Rectangle { horizontal-stretch: 1; }
-
-                test-btn := Rectangle {
-                    height: 24px;
-                    width: test-label.preferred-width + 20px;
-                    border-radius: Theme.radius;
-                    background: test-touch.has-hover ? Theme.fill : Theme.fill-muted;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    test-label := Text {
-                        text: root.testing ? "Testing…" : "Test Connection";
-                        color: Theme.text-primary;
-                        font-size: 10px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    test-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        enabled: !root.testing;
-                        clicked => { root.test(); }
-                    }
+                Button {
+                    label: "Cancel";
+                    clicked => { root.cancel(); }
                 }
-
-                Rectangle {
-                    height: 24px;
-                    width: 54px;
-                    border-radius: Theme.radius;
-                    background: cancel-touch.has-hover ? Theme.fill : Theme.fill-muted;
-                    Text {
-                        text: "Cancel";
-                        color: Theme.text-primary;
-                        font-size: 10px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    cancel-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.cancel(); }
-                    }
-                }
-
-                Rectangle {
-                    height: 24px;
-                    width: 54px;
-                    border-radius: Theme.radius;
-                    background: save-touch.has-hover ? Theme.accent.darker(0.1) : Theme.accent;
-                    Text {
-                        text: "Save";
-                        color: white;
-                        font-size: 10px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    save-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.save(); }
-                    }
+                Button {
+                    label: "Save";
+                    primary: true;
+                    clicked => { root.save(); }
                 }
             }
         }

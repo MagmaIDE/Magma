@@ -1,4 +1,6 @@
 import { Theme } from "../theme.slint";
+import { MIcon } from "../components/icon.slint";
+import { Button, ToolbarIcon } from "../components/button.slint";
 
 // A question the editor needs answered before it acts — install a
 // pinned language server, enable a project's plugin.  Accept and
@@ -21,85 +23,110 @@ export component OfferView inherits Rectangle {
         clicked => { root.command("offer:decline"); }
     }
 
-    Rectangle {
-        width: 400px;
-        height: 170px;
+    card := Rectangle {
+        width: 420px;
+        height: body-layout.preferred-height;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         background: Theme.surface-panel;
         border-radius: 8px;
         border-width: 1px;
         border-color: Theme.border;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000077;
+        drop-shadow-offset-y: 6px;
 
-        TouchArea {
-            width: 100%;
-            height: 100%;
-            clicked => { }
-        }
+        // Swallow clicks so only the backdrop declines.
+        TouchArea { }
 
-        Text {
-            x: 16px;
-            y: 14px;
-            text: root.title;
-            color: Theme.text-primary;
-            font-size: Theme.font-ui;
-            font-weight: 600;
-            wrap: word-wrap;
-            width: parent.width - 32px;
-        }
-
-        Text {
-            x: 16px;
-            y: 46px;
-            width: parent.width - 32px;
-            text: root.body;
-            color: Theme.text-secondary;
-            font-size: Theme.font-ui;
-            wrap: word-wrap;
-        }
-
-        HorizontalLayout {
-            x: 16px;
-            y: parent.height - 40px;
-            width: parent.width - 32px;
-            spacing: 8px;
-            alignment: end;
-
-            Rectangle {
-                width: 90px;
-                height: 26px;
-                border-radius: Theme.radius;
-                background: decline-touch.has-hover ? Theme.fill-muted : Theme.fill;
-                Text {
-                    text: "Not now";
-                    color: Theme.text-primary;
-                    font-size: Theme.font-small;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                decline-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.command("offer:decline"); }
+        keys := FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.command("offer:decline");
+                    accept
+                } else if event.text == Key.Return {
+                    root.command("offer:accept");
+                    accept
+                } else {
+                    reject
                 }
             }
-            Rectangle {
-                width: 90px;
-                height: 26px;
-                border-radius: Theme.radius;
-                background: accept-touch.has-hover ? Theme.accent.darker(0.1) : Theme.accent;
-                Text {
-                    text: root.accept-label;
-                    color: Theme.chrome;
-                    font-size: Theme.font-small;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+        }
+
+        body-layout := VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 30px;
+                        height: 30px;
+                        border-radius: 6px;
+                        background: Theme.accent.with-alpha(0.16);
+                        border-width: 1px;
+                        border-color: Theme.accent.with-alpha(0.32);
+                        MIcon {
+                            width: 100%;
+                            height: 100%;
+                            name: "ui/plugins";
+                            size: 16px;
+                            tint: Theme.accent;
+                        }
+                    }
                 }
-                accept-touch := TouchArea {
-                    mouse-cursor: pointer;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    alignment: start;
+
+                    Text {
+                        text: root.title;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-ui + 1px;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.body;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-ui;
+                        wrap: word-wrap;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    ToolbarIcon {
+                        glyph: "ui/close";
+                        clicked => { root.command("offer:decline"); }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+
+                Button {
+                    label: "Not now";
+                    clicked => { root.command("offer:decline"); }
+                }
+                Button {
+                    label: root.accept-label;
+                    primary: true;
                     clicked => { root.command("offer:accept"); }
                 }
             }
         }
+    }
+
+    init => {
+        keys.focus();
     }
 }

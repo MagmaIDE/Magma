@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { MIcon, MIconRow } from "icon.slint";
 import { ListView } from "std-widgets.slint";
 import { ToolWindowHeader } from "controls.slint";
 import { EmptyState } from "tool-window.slint";
@@ -32,7 +33,7 @@ export component BuildToolsPanel inherits Rectangle {
     VerticalLayout {
         ToolWindowHeader {
             title: "Build Tools";
-            glyph: "\u{F0AD}";
+            glyph: "ui/build";
             status-text: root.status-text;
             status-tint: root.running ? Theme.warning : Theme.text-faint;
 
@@ -41,19 +42,19 @@ export component BuildToolsPanel inherits Rectangle {
                 alignment: end;
 
                 ToolButton {
-                    glyph: "\u{F021}";
+                    glyph: "ui/refresh";
                     tooltip: "Reload build tools";
                     clicked => { root.toolbar("reload"); }
                 }
                 ToolButton {
-                    glyph: "\u{F04D}";
+                    glyph: "ui/stop";
                     tooltip: "Stop running task";
                     enabled: root.running;
                     tint: root.running ? Theme.danger : Theme.text-faint;
                     clicked => { root.toolbar("stop"); }
                 }
                 ToolButton {
-                    glyph: "\u{F0147}";
+                    glyph: "ui/trash";
                     tooltip: "Collapse all";
                     clicked => { root.toolbar("collapse"); }
                 }
@@ -62,7 +63,7 @@ export component BuildToolsPanel inherits Rectangle {
 
         if root.rows.length == 0 : EmptyState {
             vertical-stretch: 1;
-            glyph: "\u{F0AD}";
+            glyph: "ui/build";
             title: "No build tools detected";
             detail: "Open a project with a recognized build file (Cargo.toml, CMakeLists.txt, package.json, go.mod, build.gradle, …).";
         }
@@ -90,30 +91,24 @@ export component BuildToolsPanel inherits Rectangle {
                     spacing: 6px;
                     alignment: stretch;
 
-                    if row.kind == "tool" : Text {
-                        text: row.expanded ? "\u{F078}" : "\u{F054}";
-                        color: Theme.text-faint;
-                        font-family: "Symbols Nerd Font";
-                        font-size: 10px;
+                    if row.kind == "tool" : MIconRow {
                         width: 12px;
-                        vertical-alignment: center;
-                        horizontal-alignment: center;
+                        name: row.expanded ? "ui/chevron-down" : "ui/chevron-right";
+                        size: 11px;
+                        tint: Theme.text-faint;
                     }
 
-                    if row.kind == "action" : Text {
-                        text: row.status == "running" ? "\u{F110}"
-                            : row.status == "ok" ? "\u{F00C}"
-                            : row.status == "failed" ? "\u{F00D}"
-                            : "\u{F04B}";
-                        color: row.status == "running" ? Theme.warning
+                    if row.kind == "action" : MIconRow {
+                        width: 12px;
+                        name: row.status == "ok" ? "ui/check"
+                            : row.status == "failed" ? "ui/close"
+                            : row.status == "running" ? "ui/sync"
+                            : "ui/run";
+                        size: 11px;
+                        tint: row.status == "running" ? Theme.warning
                             : row.status == "ok" ? Theme.success
                             : row.status == "failed" ? Theme.danger
                             : Theme.accent;
-                        font-family: "Symbols Nerd Font";
-                        font-size: 10px;
-                        width: 12px;
-                        vertical-alignment: center;
-                        horizontal-alignment: center;
                     }
 
                     Text {
@@ -143,19 +138,19 @@ export component BuildToolsPanel inherits Rectangle {
                         alignment: end;
 
                         ToolButton {
-                            glyph: "\u{F04B}";
+                            glyph: "ui/run";
                             tooltip: "Run";
                             tint: Theme.success;
                             clicked => { root.row-run(row.key); }
                         }
                         if row.debuggable : ToolButton {
-                            glyph: "\u{EAAF}";
+                            glyph: "ui/debug";
                             tooltip: "Debug";
                             tint: Theme.accent;
                             clicked => { root.row-debug(row.key); }
                         }
                         ToolButton {
-                            glyph: row.saved ? "\u{F02E}" : "\u{F097}";
+                            glyph: row.saved ? "ui/save" : "ui/save";
                             tooltip: "Save as run configuration";
                             tint: row.saved ? Theme.accent : Theme.text-muted;
                             clicked => { root.row-save(row.key); }

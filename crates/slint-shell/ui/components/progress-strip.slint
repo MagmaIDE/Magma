@@ -23,34 +23,48 @@ export component ProgressStrip inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 16px;
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        spacing: 6px;
         alignment: start;
 
-        for t in tasks : HorizontalLayout {
-            spacing: 6px;
-            pulse := Rectangle {
-                width: 6px;
-                height: 6px;
-                y: (parent.height - self.height) / 2;
-                border-radius: 3px;
-                background: Theme.accent;
-                opacity: 0.3 + 0.7 * abs(sin(360deg * animation-tick() / 1.2s));
-            }
+        for t in tasks : Rectangle {
+            border-radius: 7px;
+            background: Theme.fill-muted;
+            border-width: 1px;
+            border-color: Theme.border;
+            width: chip.preferred-width + 16px;
 
-            Text {
-                text: t.label;
-                color: Theme.text-muted;
-                font-size: Theme.font-small;
-                vertical-alignment: center;
-            }
+            chip := HorizontalLayout {
+                x: 8px;
+                spacing: 6px;
 
-            if t.detail != "" : Text {
-                text: t.detail;
-                color: Theme.text-faint;
-                font-size: Theme.font-small;
-                vertical-alignment: center;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: Theme.accent;
+                        opacity: 0.3 + 0.7 * abs(sin(360deg * animation-tick() / 1.2s));
+                    }
+                }
+
+                Text {
+                    text: t.label;
+                    color: Theme.text-secondary;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                }
+
+                if t.detail != "" : Text {
+                    text: t.detail;
+                    color: Theme.text-faint;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                }
             }
         }
 
@@ -68,8 +82,8 @@ export component ProgressStrip inherits Rectangle {
         sweep := Rectangle {
             width: parent.width / 4;
             height: 100%;
-            background: Theme.accent;
-            opacity: 0.75;
+            border-radius: 1px;
+            background: @linear-gradient(90deg, Theme.accent.transparentize(1) 0%, Theme.accent 50%, Theme.accent.transparentize(1) 100%);
             x: mod(animation-tick() / 1.4s, 1.0) * (parent.width + self.width) - self.width;
         }
     }
