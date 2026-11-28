@@ -4,7 +4,34 @@ use kernel::state::Editor;
 use kernel::state::options::{OPTION_SPECS, OptionCategory, OptionKind};
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::{PluginRow, SettingsRow};
+use crate::{KeybindRow, PluginRow, SettingsRow};
+
+/// Active keybindings across all layers, filtered by `query` (case-insensitive
+/// substring match on layer, chord, or command name).
+pub fn keybinding_rows(ed: &Editor, query: &str) -> Vec<KeybindRow> {
+    let q = query.trim().to_lowercase();
+    let mut rows: Vec<(String, String, String)> = Vec::new();
+    for (layer, pairs) in ed.keymaps.list_all() {
+        for (key, command) in pairs {
+            if !q.is_empty()
+                && !layer.to_lowercase().contains(&q)
+                && !key.to_lowercase().contains(&q)
+                && !command.to_lowercase().contains(&q)
+            {
+                continue;
+            }
+            rows.push((layer.clone(), key, command));
+        }
+    }
+    rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.cmp(&b.2)).then_with(|| a.1.cmp(&b.1)));
+    rows.into_iter()
+        .map(|(layer, key, command)| KeybindRow {
+            layer: layer.into(),
+            key: key.into(),
+            command: command.into(),
+        })
+        .collect()
+}
 
 /// Theme picker choices as `(label, id)` pairs, family-grouped: the
 /// editor's own magma family leads, the plugin families follow

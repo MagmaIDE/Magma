@@ -1022,6 +1022,10 @@ Requests implementations for the symbol at the cursor; single results arrive via
 
 Requests the declaration for the symbol at the cursor; responses arrive via `lsp-definition`.
 
+### `(lsp/document-symbols language-id)` → nil
+
+Requests document symbols (`textDocument/documentSymbol`) for the focused buffer to populate the Outline panel.
+
 ### `(lsp/formatting language-id &opt tab-size insert-spaces)` → nil
 
 Requests full-document formatting for the focused buffer; responses arrive via `lsp-response`.

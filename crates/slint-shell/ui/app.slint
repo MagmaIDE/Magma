@@ -7,6 +7,8 @@ import { MenuBar as CustomMenuBar, MenuItem as CustomMenuItem } from "components
 import { MenuPopup } from "components/menu-popup.slint";
 import { ToolBar } from "components/tool-bar.slint";
 import { ToolRail, RightRail } from "components/tool-rail.slint";
+import { OutlinePanel, OutlineRow } from "components/outline-panel.slint";
+import { RefactorPreviewView, RefactorFileRow } from "views/refactor-preview-view.slint";
 import { TabStrip, TabItem } from "components/tab-strip.slint";
 import { Breadcrumb } from "components/breadcrumb.slint";
 import { ProjectTree, TreeItem } from "components/project-tree.slint";
@@ -38,7 +40,7 @@ import {
 } from "components/agent-conversation.slint";
 import { ProviderCard, AuthPanelView } from "components/agent-onboarding.slint";
 import { PickerChoice } from "components/agent-composer.slint";
-import { SettingsView, SettingsRow, PluginRow } from "views/settings-view.slint";
+import { SettingsView, SettingsRow, PluginRow, KeybindRow } from "views/settings-view.slint";
 import { RunConfigView, RunConfigItem, RunConfigOptionRow } from "views/run-config-view.slint";
 import { GalleryView, GalleryRow } from "views/icon-gallery-view.slint";
 import { PickerView, PickerRow } from "views/picker-view.slint";
@@ -417,6 +419,16 @@ export component AppWindow inherits Window {
     callback tree-toolbar(string);
     callback tree-filter-edited();
     callback rail-selected(int);
+    in property <[OutlineRow]> outline-rows;
+    callback outline-clicked(int, int);
+    callback outline-refresh();
+    in property <bool> refactor-preview-visible: false;
+    in property <string> refactor-preview-title: "Refactor Preview";
+    in property <[RefactorFileRow]> refactor-preview-files;
+    callback refactor-preview-apply();
+    callback refactor-preview-cancel();
+    in property <[KeybindRow]> settings-keybinding-rows;
+    callback rebind-key(string, string, string, string);
     callback db-toggle();
     callback db-source-changed(string);
     callback db-toolbar(string);
@@ -706,6 +718,7 @@ export component AppWindow inherits Window {
             selected(i) => { root.tab-clicked(i); }
             closed(i) => { root.tab-closed(i); }
             context-menu(i, x, y) => { root.tab-context(i, x, y); }
+            split-requested => { root.command("window-vsplit"); }
         }
 
         Breadcrumb {
@@ -790,6 +803,13 @@ export component AppWindow inherits Window {
                 bp-toggle(f, l, on) => { root.debug-bp-toggle(f, l, on); }
                 bp-remove(f, l) => { root.debug-bp-remove(f, l); }
                 bp-open(f, l) => { root.debug-bp-open(f, l); }
+            }
+
+            if root.active-rail == 3 && root.sidebar-open : OutlinePanel {
+                width: root.sidebar-width;
+                rows: root.outline-rows;
+                activated(line, col) => { root.outline-clicked(line, col); }
+                refresh-requested => { root.outline-refresh(); }
             }
 
             // Drag handle: resize the left dock between the rail and editor.
@@ -1213,6 +1233,8 @@ export component AppWindow inherits Window {
     if root.settings-visible : SettingsView {
         rows: root.settings-rows;
         plugin-rows: root.settings-plugin-rows;
+        keybinding-rows: root.settings-keybinding-rows;
+        rebind-key(l, o, n, c) => { root.rebind-key(l, o, n, c); }
         settings-category <=> root.settings-category;
         settings-search <=> root.settings-search;
         settings-app-font-name <=> root.settings-app-font-name;
@@ -1393,13 +1415,21 @@ export component AppWindow inherits Window {
         close => { root.rc-close(); }
     }
 
+    if root.refactor-preview-visible : RefactorPreviewView {
+        title: root.refactor-preview-title;
+        files: root.refactor-preview-files;
+        apply => { root.refactor-preview-apply(); }
+        cancel => { root.refactor-preview-cancel(); }
+    }
+
     // ── Hover card / completion popup / quickfix menu ────────────────────
     // These coordinates are editor-view-relative (the shell computes them
     // from cell metrics); editor-pane.absolute-position converts them to
     // window coordinates so the popups track the caret.
     // Editor popups never float above a modal surface.
     property <bool> modal-open: root.settings-visible || root.db-dialog-visible
-        || root.rc-dialog-visible || root.file-conflict-visible || root.picker-visible || root.offer-visible;
+        || root.rc-dialog-visible || root.file-conflict-visible || root.picker-visible
+        || root.offer-visible || root.refactor-preview-visible;
 
     if root.hover-visible && !root.modal-open : HoverCard {
         hover-x: editor-pane.absolute-position.x + root.hover-x;

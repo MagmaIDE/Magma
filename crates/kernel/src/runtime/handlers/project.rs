@@ -60,9 +60,12 @@ fn handle_project_event(ed: &mut Editor, event: crate::project::Event) {
             ed.search
                 .results
                 .truncate(crate::task::QUICKFIX_MAX_RESULTS);
+            ed.search.results_epoch += 1;
         }
         Event::GrepDone { generation } if generation == ed.search.generation => {
             ed.search.index = 0;
+            ed.search.in_progress = false;
+            ed.search.results_epoch += 1;
         }
         // Stale generations fall through here: a newer search superseded them.
         _ => {}

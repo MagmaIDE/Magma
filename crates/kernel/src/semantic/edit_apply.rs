@@ -12,6 +12,76 @@ struct EditRange {
     new_text: String,
 }
 
+/// Summary of pending edits for one file in a multi-file refactor preview.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceEditSummary {
+    pub file_path: String,
+    pub edit_count: usize,
+    pub preview: String,
+}
+
+/// A staged multi-file WorkspaceEdit awaiting user confirmation in the UI.
+#[derive(Debug, Clone)]
+pub struct PendingRefactor {
+    pub title: String,
+    pub edit_json: serde_json::Value,
+    pub files: Vec<WorkspaceEditSummary>,
+}
+
+/// Summarize a WorkspaceEdit JSON into per-file edit counts and preview snippets.
+pub fn summarize_workspace_edit(json: &serde_json::Value) -> Vec<WorkspaceEditSummary> {
+    let mut by_file: std::collections::BTreeMap<String, Vec<EditRange>> =
+        std::collections::BTreeMap::new();
+
+    if let Some(changes) = json.get("changes").and_then(|c| c.as_object()) {
+        for (uri, text_edits) in changes {
+            let path = super::lsp_proto::uri_to_path(uri);
+            if let Some(edits) = text_edits.as_array() {
+                for edit in edits {
+                    if let Some(range) = parse_text_edit(edit) {
+                        by_file.entry(path.clone()).or_default().push(range);
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(doc_changes) = json.get("documentChanges").and_then(|d| d.as_array()) {
+        for entry in doc_changes {
+            if let Some(text_doc) = entry.get("textDocument")
+                && let Some(raw_uri) = text_doc.get("uri").and_then(|u| u.as_str())
+            {
+                let path = super::lsp_proto::uri_to_path(raw_uri);
+                if let Some(edits) = entry.get("edits").and_then(|e| e.as_array()) {
+                    for e in edits {
+                        if let Some(range) = parse_text_edit(e) {
+                            by_file.entry(path.clone()).or_default().push(range);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    by_file
+        .into_iter()
+        .map(|(file_path, ranges)| {
+            let edit_count = ranges.len();
+            let preview = ranges
+                .iter()
+                .take(3)
+                .map(|r| format!("L{}: → {:?}", r.start.0 + 1, r.new_text))
+                .collect::<Vec<_>>()
+                .join("  ·  ");
+            WorkspaceEditSummary {
+                file_path,
+                edit_count,
+                preview,
+            }
+        })
+        .collect()
+}
+
 /// Apply a parsed WorkspaceEdit to open buffers.
 pub fn apply_workspace_edit(ed: &mut Editor, json: &serde_json::Value) {
     let mut edits_by_uri: std::collections::HashMap<String, Vec<EditRange>> =

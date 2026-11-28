@@ -118,7 +118,12 @@
       (lsp/rename lang-id (if (empty? new-name) "new_name" new-name)))))
 
 (event/on "lsp-rename-result"
-  (fn [ev] (def edit (get ev :edit)) (when edit (lsp/apply-edit edit) (editor/log-message "[rename] applied"))))
+  (fn [ev]
+    (def edit (get ev :edit))
+    (when edit
+      (if (= (option/get "refactor-preview") "false")
+        (do (lsp/apply-edit edit) (editor/log-message "[rename] applied"))
+        (editor/log-message "[rename] preview ready")))))
 
 (event/on "lsp-progress"
   (fn [ev]

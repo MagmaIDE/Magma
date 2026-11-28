@@ -152,6 +152,10 @@
 (keymap/set "ctrl--" "zoom-out" :editor)
 (keymap/set "ctrl-0" "zoom-reset" :editor)
 
+# Splits
+(keymap/set "ctrl-\\" "window-vsplit" :editor)
+(keymap/set "ctrl-shift-\\" "window-split" :editor)
+
 # Session (global)
 (keymap/set "ctrl-s" "save-buffer")
 (keymap/set "ctrl-z" "undo")

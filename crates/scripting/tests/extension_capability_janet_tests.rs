@@ -329,3 +329,27 @@ jt!(
          (number? (task/define "noop-task" "true")))"#,
     "true"
 );
+
+jt!(
+    editor_access_blocks_unprivileged_mutations,
+    r#"(do
+         (extension/declare "no-ed" "1.0" "u.janet" @[])
+         (def [ok1 e1] (protect (buffer/insert 0 0 "x")))
+         (def [ok2 e2] (protect (buffer/delete 0 0 1)))
+         (def [ok3 e3] (protect (option/set "tab-width" "2")))
+         (def [ok4 e4] (protect (command/run "noop")))
+         (and (not ok1) (not (nil? (string/find ":editor-access" e1)))
+              (not ok2) (not (nil? (string/find ":editor-access" e2)))
+              (not ok3) (not (nil? (string/find ":editor-access" e3)))
+              (not ok4) (not (nil? (string/find ":editor-access" e4)))))"#,
+    "true"
+);
+
+jt!(
+    editor_access_allows_privileged_mutations,
+    r#"(do
+         (extension/declare "has-ed" "1.0" "p.janet" @[:editor-access])
+         (option/set "test-cap-opt" "yes")
+         (= (option/get "test-cap-opt") "yes"))"#,
+    "true"
+);

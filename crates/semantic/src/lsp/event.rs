@@ -21,6 +21,21 @@ impl<T: EventSink + ?Sized> EventSink for std::sync::Arc<T> {
     }
 }
 
+/// One flattened entry from `textDocument/documentSymbol` (either a
+/// hierarchical `DocumentSymbol` or a flat `SymbolInformation`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentSymbolItem {
+    pub name: String,
+    pub kind: String,
+    pub detail: String,
+    /// 0-based line of the symbol's selection range.
+    pub line: usize,
+    /// 0-based column of the symbol's selection range.
+    pub column: usize,
+    /// Nesting depth (0 for top-level symbols).
+    pub depth: usize,
+}
+
 /// An event produced by a live language server or its startup thread.
 #[derive(Debug, Clone)]
 pub enum Event {
@@ -96,6 +111,13 @@ pub enum Event {
     RenameResult {
         path: String,
         edit: String,
+        buf_key: Option<usize>,
+        revision: u64,
+    },
+    /// Parsed `textDocument/documentSymbol` outline items.
+    DocumentSymbols {
+        path: String,
+        symbols: Vec<DocumentSymbolItem>,
         buf_key: Option<usize>,
         revision: u64,
     },

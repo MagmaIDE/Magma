@@ -186,7 +186,11 @@ where
 {
     loop {
         match crate::semantic::lsp_proto::read_message(&mut read) {
-            Err(e) => { logging::error!("dap_client.rs:188: {e:?}"); break }
+            Err(crate::semantic::lsp_proto::FrameError::Eof) => break,
+            Err(e) => {
+                logging::error!("dap_client.rs:188: {e:?}");
+                break;
+            }
             Ok(msg) => dispatch_dap_message(&core, &msg, &sink, session_id),
         }
     }

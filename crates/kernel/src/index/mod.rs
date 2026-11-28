@@ -290,18 +290,27 @@ impl IndexStore {
 
     /// Persist when dirty; clears the flag.
     pub fn flush(&mut self) -> Result<(), String> {
-        if !self.dirty {
-            return Ok(());
-        }
-        let Some(root) = &self.loaded_root else {
+        let Some((path, records)) = self.take_flush_snapshot() else {
             return Ok(());
         };
-        let path = store::index_path_for_root(root, &crate::state::persist::state_dir());
-        let result = store::save(&path, &self.records);
-        if result.is_ok() {
-            self.dirty = false;
+        let result = store::save(&path, &records);
+        if result.is_err() {
+            self.dirty = true;
         }
         result
+    }
+
+    /// Snapshot the dirty index for off-thread persistence, clearing `dirty`.
+    pub fn take_flush_snapshot(
+        &mut self,
+    ) -> Option<(std::path::PathBuf, HashMap<String, store::FileRecord>)> {
+        if !self.dirty {
+            return None;
+        }
+        let root = self.loaded_root.as_ref()?;
+        let path = store::index_path_for_root(root, &crate::state::persist::state_dir());
+        self.dirty = false;
+        Some((path, self.records.clone()))
     }
 
     /// Whether a file's stamps say its record is current.

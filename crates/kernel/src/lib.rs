@@ -35,6 +35,7 @@ pub mod completion_lsp;
 pub mod completion_db;
 pub mod completion_words;
 pub mod inlay_hints;
+pub mod outline;
 pub mod snippet;
 pub mod terminal;
 pub use util;

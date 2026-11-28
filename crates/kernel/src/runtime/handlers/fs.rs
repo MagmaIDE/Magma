@@ -159,11 +159,21 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
         }
         BackgroundEvent::AutoSaveTick => {
             // The heartbeat doubles as the maintenance tick: persist the
-            // project index when it has pending changes.
-            if ed.index.is_dirty()
-                && let Err(e) = ed.index.flush()
-            {
-                debug!("index flush failed: {e}");
+            // project index off-thread when it has pending changes.
+            if let Some((path, records)) = ed.index.take_flush_snapshot() {
+                if let Some(bg) = ed.background.clone() {
+                    bg.spawn_on(
+                        crate::runtime::Lane::Maintenance,
+                        Some("index-flush"),
+                        move || {
+                            if let Err(e) = crate::index::store::save(&path, &records) {
+                                debug!("index flush failed: {e}");
+                            }
+                        },
+                    );
+                } else if let Err(e) = crate::index::store::save(&path, &records) {
+                    debug!("index flush failed: {e}");
+                }
             }
             crash_snapshot_dirty_buffers(ed);
             // Opt-in only: the editor must never rewrite user files uninvited.

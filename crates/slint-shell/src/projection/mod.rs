@@ -33,6 +33,7 @@ pub use db::{
     db_truncated,
 };
 pub use debug_view::snapshot as debug_snapshot;
+pub use settings::keybinding_rows;
 pub use menus::{menu_items, menu_title};
 pub use settings::{disabled_plugins, plugin_rows, settings_rows};
 pub use tree::{project_root_display, tree_rows};

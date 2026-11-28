@@ -374,10 +374,30 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
             buf_key,
             revision,
         } if revision_current(ed, buf_key, revision) => {
+            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&edit) {
+                let files = crate::semantic::edit_apply::summarize_workspace_edit(&json);
+                if !files.is_empty() {
+                    ed.pending_refactor = Some(crate::semantic::edit_apply::PendingRefactor {
+                        title: "Rename Symbol".into(),
+                        edit_json: json,
+                        files,
+                    });
+                }
+            }
             ed.events.emit_typed(
                 keys::events::LSP_RENAME_RESULT,
                 LspRenameResultPayload { path, edit },
             );
+        }
+        Event::DocumentSymbols {
+            symbols,
+            buf_key,
+            revision,
+            ..
+        } if revision_current(ed, buf_key, revision) => {
+            if let Some(key) = buf_key {
+                ed.outline.set_symbols(key, symbols);
+            }
         }
         Event::SemanticTokens {
             tokens,

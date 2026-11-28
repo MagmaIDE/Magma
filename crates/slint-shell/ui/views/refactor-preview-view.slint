@@ -1,0 +1,141 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Button } from "../components/button.slint";
+
+export struct RefactorFileRow {
+    path: string,
+    count: int,
+    preview: string,
+}
+
+export component RefactorPreviewView inherits Rectangle {
+    in property <string> title: "Refactor Preview";
+    in property <[RefactorFileRow]> files;
+    callback apply();
+    callback cancel();
+
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.cancel(); }
+    }
+
+    FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.cancel();
+                return accept;
+            }
+            if event.text == Key.Return {
+                root.apply();
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(620px, parent.width - 48px);
+            height: min(440px, parent.height - 64px);
+            background: Theme.surface-panel;
+            border-width: 1px;
+            border-color: Theme.border;
+            border-radius: 6px;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #00000066;
+
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: root.title;
+                        color: Theme.text-primary;
+                        font-size: 14px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.files.length + " file(s)";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.border;
+                }
+
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        for f in root.files : Rectangle {
+                            height: 44px;
+                            border-radius: Theme.radius;
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+
+                            VerticalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                padding-top: 5px;
+                                padding-bottom: 5px;
+                                spacing: 2px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text {
+                                        text: f.path;
+                                        color: Theme.text-primary;
+                                        font-size: Theme.font-small;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                    }
+                                    Text {
+                                        text: f.count + " edit(s)";
+                                        color: Theme.accent;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                    }
+                                }
+
+                                Text {
+                                    text: f.preview;
+                                    color: Theme.text-muted;
+                                    font-size: 10px;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+
+                    Button {
+                        label: "Cancel";
+                        clicked => { root.cancel(); }
+                    }
+                    Button {
+                        label: "Apply Changes";
+                        primary: true;
+                        clicked => { root.apply(); }
+                    }
+                }
+            }
+        }
+    }
+}

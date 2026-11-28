@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use kernel::command::args::ArgValue;
 use kernel::command::execute_command;
-use kernel::task::QuickfixEntry;
+use kernel::project::search::{ProjectSearchOptions, start_project_search};
 use slint::ComponentHandle;
 
 use crate::{AppState, AppWindow, sync::refresh};
@@ -157,63 +157,24 @@ fn run_replace(weak: &slint::Weak<AppWindow>, s: &mut AppState, all: bool) {
     find_in_buffer(s, &query);
 }
 
-/// Project search: scan the walk's files for the query (smart case) and
-/// publish the hits to `search.results`, the Search panel's own model.
+/// Project search: scan the walk's files off the UI thread and stream hits
+/// to `search.results`, the Search panel's own model.
 pub(crate) fn run_project_search(s: &mut AppState, needle: &str) {
-    let needle = needle.trim().to_string();
-    if needle.is_empty() {
-        return;
-    }
-    let Some(root) = s.editor.project_manager.project.root.clone() else {
-        s.message = "Open a project to search it.".into();
-        return;
+    let opts = ProjectSearchOptions {
+        pattern: needle.to_string(),
+        regex: s.find_regex,
+        include_glob: None,
+        exclude_glob: None,
     };
-    let files = s.editor.project_manager.project.files.clone();
-    let smart_case = !needle.chars().any(char::is_uppercase);
-    let needle_lower = needle.to_lowercase();
-    let mut entries: Vec<QuickfixEntry> = Vec::new();
-    let mut scanned = 0usize;
-    'outer: for rel in &files {
-        let path = root.join(rel);
-        let Ok(meta) = std::fs::metadata(&path) else {
-            continue;
-        };
-        if !meta.is_file() || meta.len() > 1_000_000 {
-            continue;
+    match start_project_search(&mut s.editor, opts) {
+        Ok(_) => {
+            s.message = format!("Searching for “{}”…", needle.trim());
+            s.editor.frame_dirty = true;
         }
-        let Ok(content) = std::fs::read_to_string(&path) else {
-            continue;
-        };
-        scanned += 1;
-        for (i, line) in content.lines().enumerate() {
-            let hit = if smart_case {
-                line.to_lowercase().contains(&needle_lower)
-            } else {
-                line.contains(&needle)
-            };
-            if hit {
-                let col = line
-                    .to_lowercase()
-                    .find(&needle_lower)
-                    .map(|i| i + 1)
-                    .unwrap_or(1);
-                entries.push(QuickfixEntry {
-                    filename: path.to_string_lossy().into_owned(),
-                    line: i + 1,
-                    col,
-                    message: line.trim().to_string(),
-                    severity: kernel::semantic::provider::DiagnosticSeverity::Info,
-                });
-                if entries.len() >= kernel::task::QUICKFIX_MAX_RESULTS {
-                    break 'outer;
-                }
-            }
+        Err(msg) => {
+            s.message = msg;
+            s.editor.frame_dirty = true;
         }
     }
-    let count = entries.len();
-    s.editor.search.set_results(entries);
-    s.editor.quickfix_focus = kernel::task::QuickfixList::Search;
-    s.message = format!("{count} match(es) for “{needle}” in {scanned} files");
-    s.editor.frame_dirty = true;
 }
 

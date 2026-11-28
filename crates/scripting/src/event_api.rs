@@ -36,10 +36,14 @@ unsafe fn call_in_registration_context(
     fn_val: Janet,
     arg: Janet,
 ) {
-    unsafe {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
         super::extension_api::with_context(ctx, || {
             call_janet_fn_with_arg(fn_val, arg);
         });
+    }));
+    if let Err(payload) = result {
+        let msg = super::panic_payload_string(payload);
+        error!("panic caught in Janet event handler: {msg}");
     }
 }
 

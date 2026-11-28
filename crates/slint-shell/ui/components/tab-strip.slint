@@ -147,6 +147,7 @@ export component TabStrip inherits Rectangle {
     callback selected(int);
     callback closed(int);
     callback context-menu(int, length, length);
+    callback split-requested();
 
     height: Theme.tab-height;
     background: Theme.chrome;
@@ -163,7 +164,7 @@ export component TabStrip inherits Rectangle {
     Flickable {
         x: 0;
         y: 0;
-        width: parent.width;
+        width: parent.width - 32px;
         height: parent.height;
 
         HorizontalLayout {
@@ -178,6 +179,30 @@ export component TabStrip inherits Rectangle {
                 closed => { root.closed(i); }
                 context-menu(x, y) => { root.context-menu(i, x, y); }
             }
+        }
+    }
+
+    Rectangle {
+        x: parent.width - 30px;
+        y: (parent.height - 22px) / 2;
+        width: 24px;
+        height: 22px;
+        border-radius: Theme.radius;
+        background: split-touch.has-hover ? Theme.fill : transparent;
+
+        MIcon {
+            width: 100%;
+            height: 100%;
+            name: "ui/split";
+            size: 14px;
+            tint: split-touch.has-hover ? Theme.text-primary : Theme.text-faint;
+        }
+
+        split-touch := TouchArea {
+            mouse-cursor: pointer;
+            accessible-role: button;
+            accessible-label: "Split Editor Right";
+            clicked => { root.split-requested(); }
         }
     }
 }

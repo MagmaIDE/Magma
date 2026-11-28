@@ -196,6 +196,10 @@ pub struct Editor {
     pub command_history: Vec<String>,
     /// Search dialog / repeat-search / grep pipeline state (R-24).
     pub search: SearchState,
+    /// Per-buffer document outline symbols from LSP `textDocument/documentSymbol`.
+    pub outline: crate::outline::OutlineState,
+    /// Staged multi-file rename/replace awaiting user confirmation.
+    pub pending_refactor: Option<crate::semantic::edit_apply::PendingRefactor>,
     /// Yank/put, macro, change-list, and last-motion state (R-24).
     pub editing: EditingState,
     pub clipboard: Clipboard,
@@ -374,6 +378,8 @@ impl Editor {
             registers: std::collections::HashMap::new(),
             marks: std::collections::HashMap::new(),
             command_history: Vec::new(),
+            outline: crate::outline::OutlineState::default(),
+            pending_refactor: None,
             search: crate::state::search::SearchState {
                 pattern: None,
                 forward: true,

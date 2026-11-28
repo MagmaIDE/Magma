@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use crate::run_config::RunConfigManager;
 
 pub use project::{Event, detect, framework, gitignore, targets, toolchain};
+pub mod search;
 pub mod tree;
 mod walk;
 

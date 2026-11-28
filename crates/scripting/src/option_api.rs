@@ -3,6 +3,7 @@
 use super::conv;
 use super::with_editor;
 use evil_janet::*;
+use kernel::extension::Capability;
 
 unsafe extern "C-unwind" fn c_option_list(_argc: i32, _argv: *mut Janet) -> Janet {
     with_editor(|ed| unsafe {
@@ -27,6 +28,9 @@ unsafe extern "C-unwind" fn c_option_get(argc: i32, argv: *mut Janet) -> Janet {
 }
 
 unsafe extern "C-unwind" fn c_option_set(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::EditorAccess) {
+        conv::signal_err("option/set: missing :editor-access capability");
+    }
     with_editor(|ed| unsafe {
         let Some(name) = conv::get_str(argc, argv, 0) else {
             conv::signal_err("option/set requires a name")
@@ -59,6 +63,9 @@ unsafe extern "C-unwind" fn c_option_get_local(argc: i32, argv: *mut Janet) -> J
 }
 
 unsafe extern "C-unwind" fn c_option_set_local(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::EditorAccess) {
+        conv::signal_err("option/set-local: missing :editor-access capability");
+    }
     with_editor(|ed| unsafe {
         let Some(key) = conv::get_str(argc, argv, 0) else {
             conv::signal_err("option/set-local requires a key")

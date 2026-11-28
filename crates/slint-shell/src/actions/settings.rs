@@ -20,7 +20,7 @@ pub(super) const CATEGORY_APPEARANCE: i32 = 0;
 
 /// The highest valid settings category — keep in sync with the view's
 /// sidebar and page branches.
-pub(super) const CATEGORY_LAST: i32 = 4;
+pub(super) const CATEGORY_LAST: i32 = 5;
 
 pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
@@ -136,6 +136,27 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             }
             let mut s = state.borrow_mut();
             s.settings_category = category;
+            s.settings_rows_dirty = true;
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_rebind_key(move |layer, old_key, new_key, command| {
+            let new_key = new_key.trim().to_string();
+            if new_key.is_empty() {
+                return;
+            }
+            let mut s = state.borrow_mut();
+            if layer.is_empty() || layer == "global" {
+                s.editor.keymaps.unset(&old_key);
+                s.editor.keymaps.set(&new_key, &command);
+            } else {
+                s.editor.keymaps.unset_layer(&layer, &old_key);
+                s.editor.keymaps.set_layer(&layer, &new_key, &command);
+            }
+            s.message = format!("Rebound `{command}` to `{new_key}`");
             s.settings_rows_dirty = true;
             refresh(&weak, &mut s);
         });

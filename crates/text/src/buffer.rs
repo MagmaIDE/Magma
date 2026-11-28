@@ -54,6 +54,9 @@ pub struct Buffer {
     pub lsp_diagnostics: Vec<crate::diagnostic::Diagnostic>,
     /// Tool (build/compiler) diagnostics for this buffer, typed.
     pub tool_diagnostics: Vec<crate::diagnostic::Diagnostic>,
+    /// Start/end anchors corresponding 1:1 with `lsp_diagnostics` and `tool_diagnostics`.
+    lsp_diag_anchors: Vec<(Anchor, Anchor)>,
+    tool_diag_anchors: Vec<(Anchor, Anchor)>,
     /// Per-buffer options that shadow global `editor.options`.
     pub local_options: std::collections::HashMap<String, String>,
     /// When true, `buffer/insert` and `buffer/delete` are no-ops via the Janet API.
@@ -87,6 +90,8 @@ impl Buffer {
             encoding: "utf-8".to_string(),
             lsp_diagnostics: Vec::new(),
             tool_diagnostics: Vec::new(),
+            lsp_diag_anchors: Vec::new(),
+            tool_diag_anchors: Vec::new(),
             local_options: std::collections::HashMap::new(),
             read_only: false,
             ephemeral: false,
@@ -222,6 +227,7 @@ impl Buffer {
         for (_, anchor) in &mut self.bp_anchors {
             *anchor = txn.transform_anchor(*anchor);
         }
+        self.transform_diagnostic_anchors(&txn);
         self.undo.record(txn.clone(), cursor_before, cursor_after);
         self.pending_changes.push(txn.clone());
         self.txn_seq += 1;
@@ -514,13 +520,90 @@ impl Buffer {
 
     // ── Diagnostics ──
 
+    fn offset_of_line_col(&self, line: usize, col: usize) -> usize {
+        let li = self.doc.line_index();
+        let line_count = li.line_count();
+        if line_count == 0 {
+            return 0;
+        }
+        let clamped_line = line.min(line_count - 1);
+        let start = li.line_start(clamped_line).unwrap_or(0);
+        let line_text = self.line(clamped_line).unwrap_or_default();
+        let col_bytes: usize = line_text
+            .chars()
+            .take(col)
+            .map(char::len_utf8)
+            .sum();
+        (start + col_bytes).min(self.doc.len())
+    }
+
+    fn anchors_for_diagnostics(
+        &self,
+        diags: &[crate::diagnostic::Diagnostic],
+    ) -> Vec<(Anchor, Anchor)> {
+        diags
+            .iter()
+            .map(|d| {
+                let start = self.offset_of_line_col(d.line, d.column);
+                let end = self.offset_of_line_col(d.end_line, d.end_column).max(start);
+                (Anchor::after(start), Anchor::before(end))
+            })
+            .collect()
+    }
+
+    fn transform_diagnostic_anchors(&mut self, txn: &EditTransaction) {
+        fn pos_of(doc: &Document, offset: usize) -> Position {
+            let offset = offset.min(doc.len());
+            let li = doc.line_index();
+            let line = li.line_of(offset);
+            let start = li.line_start(line).unwrap_or(0);
+            let column = doc.chars_between(start, offset);
+            Position { line, column, offset }
+        }
+        let doc = &self.doc;
+        if self.lsp_diag_anchors.len() == self.lsp_diagnostics.len() {
+            for (d, (s, e)) in self
+                .lsp_diagnostics
+                .iter_mut()
+                .zip(self.lsp_diag_anchors.iter_mut())
+            {
+                *s = txn.transform_anchor(*s);
+                *e = txn.transform_anchor(*e);
+                let sp = pos_of(doc, s.offset);
+                let ep = pos_of(doc, e.offset.max(s.offset));
+                d.line = sp.line;
+                d.column = sp.column;
+                d.end_line = ep.line;
+                d.end_column = ep.column;
+            }
+        }
+        if self.tool_diag_anchors.len() == self.tool_diagnostics.len() {
+            for (d, (s, e)) in self
+                .tool_diagnostics
+                .iter_mut()
+                .zip(self.tool_diag_anchors.iter_mut())
+            {
+                *s = txn.transform_anchor(*s);
+                *e = txn.transform_anchor(*e);
+                let sp = pos_of(doc, s.offset);
+                let ep = pos_of(doc, e.offset.max(s.offset));
+                d.line = sp.line;
+                d.column = sp.column;
+                d.end_line = ep.line;
+                d.end_column = ep.column;
+            }
+        }
+    }
+
     /// Replace the LSP-owned diagnostics for this buffer.
     pub fn set_lsp_diagnostics(&mut self, diagnostics: Vec<crate::diagnostic::Diagnostic>) {
+        self.lsp_diag_anchors = self.anchors_for_diagnostics(&diagnostics);
         self.lsp_diagnostics = diagnostics;
     }
 
     /// Replace the tool-owned (build/compiler) diagnostics for this buffer.
     pub fn set_tool_diagnostics(&mut self, diagnostics: Vec<crate::diagnostic::Diagnostic>) {
+        self.tool_diag_anchors = self.anchors_for_diagnostics(&diagnostics);
         self.tool_diagnostics = diagnostics;
     }
 

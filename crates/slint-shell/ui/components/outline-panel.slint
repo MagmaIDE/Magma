@@ -1,0 +1,142 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { MIcon } from "icon.slint";
+import { EmptyState } from "tool-window.slint";
+
+export struct OutlineRow {
+    name: string,
+    kind: string,
+    detail: string,
+    line: int,
+    col: int,
+    depth: int,
+}
+
+export component OutlinePanel inherits Rectangle {
+    in property <[OutlineRow]> rows;
+    callback activated(int, int);
+    callback refresh-requested();
+
+    background: Theme.surface-panel;
+    accessible-role: list;
+    accessible-label: "Document Outline";
+
+    VerticalLayout {
+        Rectangle {
+            height: 30px;
+            background: Theme.chrome;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 6px;
+                alignment: space-between;
+
+                Text {
+                    text: "OUTLINE";
+                    color: Theme.text-muted;
+                    font-size: 10px;
+                    font-weight: 700;
+                    letter-spacing: 0.6px;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    y: (parent.height - 22px) / 2;
+                    width: 22px;
+                    height: 22px;
+                    border-radius: Theme.radius;
+                    background: ref-touch.has-hover ? Theme.fill : transparent;
+                    MIcon {
+                        width: 100%;
+                        height: 100%;
+                        name: "ui/refresh";
+                        size: 13px;
+                        tint: ref-touch.has-hover ? Theme.text-primary : Theme.text-faint;
+                    }
+                    ref-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        accessible-role: button;
+                        accessible-label: "Refresh Outline";
+                        clicked => { root.refresh-requested(); }
+                    }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                width: 100%;
+                background: Theme.border;
+            }
+        }
+
+        if root.rows.length == 0 : EmptyState {
+            vertical-stretch: 1;
+            glyph: "ui/layout";
+            title: "No symbols";
+            detail: "Open a source file to inspect its outline.";
+        }
+
+        if root.rows.length > 0 : ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                padding-top: 4px;
+                padding-bottom: 8px;
+                spacing: 1px;
+
+                for row in root.rows : Rectangle {
+                    height: 24px;
+                    background: row-touch.has-hover ? Theme.fill-muted : transparent;
+                    accessible-role: list-item;
+                    accessible-label: row.name;
+
+                    row-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.activated(row.line, row.col); }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 8px + row.depth * 14px;
+                        padding-right: 8px;
+                        spacing: 6px;
+                        alignment: start;
+
+                        Rectangle {
+                            y: (parent.height - 16px) / 2;
+                            height: 16px;
+                            min-width: 26px;
+                            border-radius: 3px;
+                            background: Theme.fill;
+                            HorizontalLayout {
+                                padding-left: 4px;
+                                padding-right: 4px;
+                                Text {
+                                    text: row.kind;
+                                    color: Theme.accent;
+                                    font-size: 9px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: row.name;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-small;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+
+                        Text {
+                            text: ":" + (row.line + 1);
+                            color: Theme.text-faint;
+                            font-size: 10px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

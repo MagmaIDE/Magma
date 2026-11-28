@@ -148,6 +148,10 @@ pub(crate) fn items_for(target: &ContextTarget, has_selection: bool) -> Vec<Menu
             item("Close to the Right", "context:tab-close-right"),
             item("Close All", "context:tab-close-all"),
             separator(),
+            item("Split Right", "window-vsplit"),
+            item("Split Down", "window-split"),
+            item("Close Split", "window-close"),
+            separator(),
             item("Copy Path", "context:tab-copy-path"),
         ],
         ContextTarget::Tree(_) => vec![

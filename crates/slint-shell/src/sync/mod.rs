@@ -190,6 +190,8 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
         app.set_gutter(slint::Image::default());
     }
     tool_windows::sync_tabs(&app, state);
+    tool_windows::sync_outline(&app, state);
+    tool_windows::sync_refactor_preview(&app, state);
     let ed = &mut state.editor;
 
     app.set_active_rail(state.rail);
@@ -239,10 +241,10 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     app.set_bottom_tool(state.bottom);
     app.set_bottom_terminal_count(ed.io.terminals.sessions.len() as i32);
     app.set_terminal_text(projection::terminal_text(ed).into());
-    let search_gen = ed.search.generation;
-    if state.find_rows_cache.as_ref().map(|(g, _)| *g) != Some(search_gen) {
+    let search_epoch = ed.search.results_epoch;
+    if state.find_rows_cache.as_ref().map(|(g, _)| *g) != Some(search_epoch) {
         let rows = projection::find_rows(ed);
-        state.find_rows_cache = Some((search_gen, rows.clone()));
+        state.find_rows_cache = Some((search_epoch, rows.clone()));
         state.m_find_rows.set(rows, |m| app.set_find_rows(m));
     }
     app.set_find_status(find_status(ed).as_str().into());
@@ -370,6 +372,9 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
 fn find_status(ed: &Editor) -> String {
     let count = ed.search.results.len();
     match ed.search.pattern.as_deref() {
+        Some(pattern) if ed.search.in_progress => {
+            format!("Searching ({count} hits) · “{pattern}”")
+        }
         Some(pattern) if count > 0 => format!("{count} hits · “{pattern}”"),
         Some(pattern) => format!("no hits · “{pattern}”"),
         _ => String::new(),

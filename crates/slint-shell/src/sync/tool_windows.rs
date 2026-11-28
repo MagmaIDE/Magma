@@ -220,3 +220,41 @@ pub(super) fn sync_debug(app: &AppWindow, state: &mut AppState) {
     app.set_debug_console(ModelRc::new(VecModel::from(snapshot.console)));
     app.set_debug_console_total(snapshot.console_total as i32);
 }
+
+pub(super) fn sync_outline(app: &AppWindow, state: &AppState) {
+    if state.rail != 3 || !state.sidebar_open {
+        return;
+    }
+    let buf_key = kernel::input::focused_buffer_id(&state.editor);
+    let rows: Vec<crate::OutlineRow> = kernel::outline::effective_symbols(&state.editor, buf_key)
+        .into_iter()
+        .map(|s| crate::OutlineRow {
+            name: s.name.into(),
+            kind: s.kind.into(),
+            detail: s.detail.into(),
+            line: s.line as i32,
+            col: s.column as i32,
+            depth: s.depth as i32,
+        })
+        .collect();
+    app.set_outline_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+pub(super) fn sync_refactor_preview(app: &AppWindow, state: &AppState) {
+    if let Some(pending) = &state.editor.pending_refactor {
+        app.set_refactor_preview_visible(true);
+        app.set_refactor_preview_title(pending.title.as_str().into());
+        let rows: Vec<crate::RefactorFileRow> = pending
+            .files
+            .iter()
+            .map(|f| crate::RefactorFileRow {
+                path: f.file_path.as_str().into(),
+                count: f.edit_count as i32,
+                preview: f.preview.as_str().into(),
+            })
+            .collect();
+        app.set_refactor_preview_files(ModelRc::new(VecModel::from(rows)));
+    } else {
+        app.set_refactor_preview_visible(false);
+    }
+}

@@ -24,6 +24,11 @@ pub struct SearchState {
     /// Whether the last search ran in regex mode — `n`/`N` must step the
     /// same match set the find bar highlighted.
     pub regex: bool,
+    /// Monotonic counter bumped whenever `results` or `in_progress` changes,
+    /// so UI projections can cache without missing streamed batches.
+    pub results_epoch: u64,
+    /// True while an async project search is still streaming batches.
+    pub in_progress: bool,
 }
 
 impl SearchState {
@@ -33,13 +38,27 @@ impl SearchState {
         self.forward = forward;
     }
 
+    /// Begin a new async project search, clearing previous hits and bumping
+    /// the generation so in-flight batches from older searches are dropped.
+    pub fn begin_project_search(&mut self, pattern: impl Into<String>) -> u64 {
+        self.pattern = Some(pattern.into());
+        self.results.clear();
+        self.index = 0;
+        self.generation += 1;
+        self.in_progress = true;
+        self.results_epoch += 1;
+        self.generation
+    }
+
     /// Replace the find results (truncated to the cap) and reset the cursor.
     pub fn set_results(&mut self, results: Vec<QuickfixEntry>) {
         self.results = results;
         self.results.truncate(QUICKFIX_MAX_RESULTS);
         self.index = 0;
+        self.in_progress = false;
         // A foreground set supersedes whatever generation was in flight;
-        // the shell's Find-panel projection caches on this counter.
+        // the shell's Find-panel projection caches on `results_epoch`.
         self.generation += 1;
+        self.results_epoch += 1;
     }
 }

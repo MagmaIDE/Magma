@@ -34,6 +34,12 @@ export struct PluginRow {
     description: string,
 }
 
+export struct KeybindRow {
+    layer: string,
+    key: string,
+    command: string,
+}
+
 component OptionRow inherits Rectangle {
     in property <SettingsRow> spec;
     callback set(string, string);
@@ -203,6 +209,8 @@ export component SettingsView inherits Rectangle {
     in property <[PluginRow]> plugin-rows;
     in property <[string]> available-fonts;
     in-out property <int> settings-category: 0;
+    in property <[KeybindRow]> keybinding-rows;
+    callback rebind-key(string, string, string, string);
     in-out property <string> settings-app-font-name: "";
     in-out property <int> settings-app-font-size: 12;
     in-out property <string> settings-editor-font-name: "";
@@ -304,7 +312,7 @@ export component SettingsView inherits Rectangle {
                     tint: Theme.text-faint;
                 }
                 Text {
-                    text: ["Appearance", "Editing", "Behavior", "Plugins", "Agent"][root.settings-category];
+                    text: ["Appearance", "Editing", "Behavior", "Plugins", "Agent", "Keybindings"][root.settings-category];
                     color: Theme.text-secondary;
                     font-size: Theme.font-ui;
                     vertical-alignment: center;
@@ -360,6 +368,7 @@ export component SettingsView inherits Rectangle {
                     CategoryRow { label: "Behavior"; glyph: "ui/settings"; selected: root.settings-category == 2; picked => { root.select-category(2); } }
                     CategoryRow { label: "Plugins"; glyph: "ui/plugins"; selected: root.settings-category == 3; picked => { root.select-category(3); } }
                     CategoryRow { label: "Agent"; glyph: "ui/agent"; selected: root.settings-category == 4; picked => { root.select-category(4); } }
+                    CategoryRow { label: "Keybindings"; glyph: "ui/key"; selected: root.settings-category == 5; picked => { root.select-category(5); } }
                 }
 
                 Rectangle { vertical-stretch: 1; }
@@ -402,7 +411,7 @@ export component SettingsView inherits Rectangle {
                     VerticalLayout {
                         spacing: 2px;
                         Text {
-                            text: ["Appearance", "Editing", "Behavior", "Plugins", "Agent"][root.settings-category];
+                            text: ["Appearance", "Editing", "Behavior", "Plugins", "Agent", "Keybindings"][root.settings-category];
                             color: Theme.text-primary;
                             font-size: 16px;
                             font-weight: 700;
@@ -412,7 +421,8 @@ export component SettingsView inherits Rectangle {
                                    "Editor font, indentation, and text behavior.",
                                    "How the editor responds while you work.",
                                    "Installed plugins and what they provide.",
-                                   "The coding agent's defaults."][root.settings-category];
+                                   "The coding agent's defaults.",
+                                   "Inspect and rebind keyboard shortcuts (press Enter to apply)."][root.settings-category];
                             color: Theme.text-muted;
                             font-size: Theme.font-small;
                         }
@@ -629,8 +639,67 @@ export component SettingsView inherits Rectangle {
                         }
                     }
 
+                    // ── Keybindings ──────────────────────────────────
+                    if root.settings-category == 5 : VerticalLayout {
+                        spacing: 6px;
+                        for kb in root.keybinding-rows : Rectangle {
+                            height: 34px;
+                            border-radius: Theme.radius;
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 8px;
+                                spacing: 8px;
+                                alignment: start;
+
+                                Rectangle {
+                                    y: (parent.height - 18px) / 2;
+                                    height: 18px;
+                                    min-width: 44px;
+                                    border-radius: 3px;
+                                    background: Theme.fill;
+                                    HorizontalLayout {
+                                        padding-left: 6px;
+                                        padding-right: 6px;
+                                        Text {
+                                            text: kb.layer;
+                                            color: Theme.accent;
+                                            font-size: 10px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: kb.command;
+                                    color: Theme.text-primary;
+                                    font-size: Theme.font-small;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+
+                                Field {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 140px;
+                                    text: kb.key;
+                                    accepted => { root.rebind-key(kb.layer, kb.key, self.text, kb.command); }
+                                }
+                            }
+                        }
+                        if root.keybinding-rows.length == 0 : Text {
+                            text: "No keybindings match the current filter.";
+                            color: Theme.text-muted;
+                            font-size: Theme.font-small;
+                        }
+                    }
+
                     // ── No search results ────────────────────────────
-                    if root.settings-search != "" && root.rows.length == 0 : Text {
+                    if root.settings-category != 5 && root.settings-search != "" && root.rows.length == 0 : Text {
                         text: "No settings match “" + root.settings-search + "”.";
                         color: Theme.text-muted;
                         font-size: Theme.font-ui;

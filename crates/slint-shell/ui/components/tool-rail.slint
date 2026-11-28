@@ -30,6 +30,8 @@ export component RailButton inherits Rectangle {
 
     touch := TouchArea {
         mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: root.name;
         clicked => { root.clicked(); }
     }
 }
@@ -67,6 +69,12 @@ export component ToolRail inherits Rectangle {
             name: "Debugger";
             active: root.active == 2;
             clicked => { root.selected(2); }
+        }
+        RailButton {
+            glyph: "ui/layout";
+            name: "Outline";
+            active: root.active == 3;
+            clicked => { root.selected(3); }
         }
     }
 }

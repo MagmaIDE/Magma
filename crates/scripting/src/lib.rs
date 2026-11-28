@@ -218,11 +218,31 @@ pub(crate) mod conv {
 /// Access the current thread's Editor from within a Janet C function
 /// callback.  Signals a clean Janet error outside any scope.
 #[cfg(feature = "janet")]
+fn panic_payload_string(payload: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(s) = payload.downcast_ref::<&str>() {
+        (*s).to_string()
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "unknown panic".to_string()
+    }
+}
+
+#[cfg(feature = "janet")]
 pub(crate) fn with_editor<F: FnOnce(&mut kernel::state::Editor) -> evil_janet::Janet>(
     f: F,
 ) -> evil_janet::Janet {
     EDITOR_PTR.with(|cell| match cell.get() {
-        Some(ptr) => unsafe { f(&mut *ptr) },
+        Some(ptr) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+            f(&mut *ptr)
+        })) {
+            Ok(v) => v,
+            Err(payload) => {
+                let msg = panic_payload_string(payload);
+                logging::error!("panic caught at Janet FFI boundary: {msg}");
+                conv::signal_err(&format!("internal panic: {msg}"))
+            }
+        },
         None => conv::signal_err("editor not initialised"),
     })
 }

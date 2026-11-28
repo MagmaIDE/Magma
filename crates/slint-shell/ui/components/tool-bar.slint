@@ -4,6 +4,7 @@ import { Picker } from "controls.slint";
 
 export component ToolButton inherits Rectangle {
     in property <string> glyph;
+    in property <string> label: "";
     in property <color> tint: Theme.text-muted;
     in property <bool> enabled: true;
     callback clicked();
@@ -24,6 +25,8 @@ export component ToolButton inherits Rectangle {
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: root.label != "" ? root.label : root.glyph;
         clicked => { root.clicked(); }
     }
 }
@@ -57,36 +60,43 @@ export component ToolBar inherits Rectangle {
         }
         ToolButton {
             glyph: "ui/more";
+            label: "Edit Run Configurations";
             tint: Theme.text-muted;
             clicked => { root.edit-run-configs(); }
         }
         ToolButton {
             glyph: "ui/run";
+            label: "Run";
             tint: Theme.success;
             clicked => { root.run(); }
         }
         ToolButton {
             glyph: "ui/debug";
+            label: "Debug";
             tint: Theme.text-muted;
             clicked => { root.debug(); }
         }
         ToolButton {
             glyph: "ui/stop";
+            label: "Stop";
             tint: Theme.danger;
             clicked => { root.stop(); }
         }
         ToolButton {
             glyph: "ui/build";
+            label: "Build";
             tint: Theme.text-muted;
             clicked => { root.build(); }
         }
         ToolButton {
             glyph: "file/flask";
+            label: "Test";
             tint: Theme.text-muted;
             clicked => { root.test(); }
         }
         ToolButton {
             glyph: "ui/settings";
+            label: "Settings";
             tint: Theme.text-muted;
             clicked => { root.settings(); }
         }

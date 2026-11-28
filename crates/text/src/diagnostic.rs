@@ -92,4 +92,23 @@ mod tests {
             assert_eq!(sev.code(), code);
         }
     }
+
+    #[test]
+    fn diagnostics_track_inserts_deletes_and_undo() {
+        let mut buf = crate::Buffer::from_string(id::BufferId::from_u64(1), "a.rs", "line0\nline1\nfoo bar\n");
+        buf.set_lsp_diagnostics(vec![Diagnostic {
+            message: "bad".into(),
+            severity: DiagnosticSeverity::Error,
+            line: 2,
+            column: 4,
+            end_line: 2,
+            end_column: 7,
+        }]);
+        buf.insert(0, "new\n");
+        assert_eq!(buf.lsp_diagnostics[0].line, 3);
+        assert_eq!(buf.lsp_diagnostics[0].column, 4);
+        buf.undo();
+        assert_eq!(buf.lsp_diagnostics[0].line, 2);
+        assert_eq!(buf.lsp_diagnostics[0].column, 4);
+    }
 }

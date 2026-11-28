@@ -4,10 +4,14 @@ use super::conv;
 use super::with_editor;
 use evil_janet::*;
 use kernel::command::args::ArgValue;
+use kernel::extension::Capability;
 use std::collections::HashMap;
 
 /// (command/run name &opt kvs*) — execute a command with `:key value` pairs.
 unsafe extern "C-unwind" fn c_command_run(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::EditorAccess) {
+        conv::signal_err("command/run: missing :editor-access capability");
+    }
     with_editor(|ed| unsafe {
         let Some(name) = conv::get_str(argc, argv, 0) else {
             return conv::nil();

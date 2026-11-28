@@ -10,6 +10,7 @@
 //! and document revision each request was made against.  Stale responses are
 //! dropped by the application.
 
+mod document_symbols;
 mod event;
 mod protocol;
 mod registry;
@@ -29,7 +30,8 @@ use serde_json::{Value, json};
 
 use crate::lsp_proto;
 
-pub use event::{Event, EventSink};
+pub use document_symbols::parse_document_symbols;
+pub use event::{DocumentSymbolItem, Event, EventSink};
 pub use protocol::{
     all_locations, extract_hover_text, first_location, is_cancellation, parse_diagnostics,
 };

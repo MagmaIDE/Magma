@@ -129,8 +129,72 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 s.sidebar_open = true;
                 if index == 1 {
                     let _ = execute_command(&mut s.editor, "vc-refresh", &HashMap::new());
+                } else if index == 3 {
+                    let buf_key = kernel::input::focused_buffer_id(&s.editor);
+                    kernel::outline::request(&mut s.editor, buf_key);
                 }
             }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_outline_clicked(move |line, col| {
+            let mut s = state.borrow_mut();
+            let mut args = HashMap::new();
+            args.insert(
+                "line".to_string(),
+                kernel::command::args::ArgValue::Integer((line + 1) as i64),
+            );
+            let _ = execute_command(&mut s.editor, "goto-line", &args);
+            let buf_key = kernel::input::focused_buffer_id(&s.editor);
+            if let Some(view) = s.editor.view_of_buffer_mut(buf_key) {
+                let target_col = col.max(0) as usize;
+                let max_len = view
+                    .buffer
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .len();
+                let new_off = (view.cursor.offset + target_col).min(max_len);
+                view.set_cursor(new_off);
+            }
+            s.editor.frame_dirty = true;
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_outline_refresh(move || {
+            let mut s = state.borrow_mut();
+            let buf_key = kernel::input::focused_buffer_id(&s.editor);
+            kernel::outline::request(&mut s.editor, buf_key);
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_refactor_preview_apply(move || {
+            let mut s = state.borrow_mut();
+            if let Some(pending) = s.editor.pending_refactor.take() {
+                let count = pending.files.len();
+                kernel::semantic::edit_apply::apply_workspace_edit(&mut s.editor, &pending.edit_json);
+                s.message = format!("{} applied across {count} file(s)", pending.title);
+                s.editor.frame_dirty = true;
+            }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_refactor_preview_cancel(move || {
+            let mut s = state.borrow_mut();
+            s.editor.pending_refactor = None;
+            s.message = "Refactor cancelled".into();
+            s.editor.frame_dirty = true;
             refresh(&weak, &mut s);
         });
     }

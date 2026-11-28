@@ -208,15 +208,21 @@ export component EditorView inherits Rectangle {
         }
     }
 
-    // Invisible IME capture surface. Receives composition commits and
-    // forwards them; normal key handling stays on the FocusScope above.
+    // IME capture + visible preedit composition overlay at the caret.
+    // While idle the field stays minimal; when an input method is composing
+    // (CJK, dead keys, accents), the preedit text renders directly at the
+    // caret with an accent underline so the user sees what they are composing.
     ime := TextInput {
         x: root.cursor-x;
         y: root.cursor-y;
-        width: 2px;
+        width: self.text != "" ? max(16px, self.preferred-width + 8px) : 2px;
         height: root.cursor-height;
-        opacity: 0.01;
+        color: Theme.text-primary;
+        selection-background-color: Theme.accent;
+        opacity: self.text != "" ? 1.0 : 0.01;
         enabled: root.enabled;
+        accessible-role: text-input;
+        accessible-label: "Code Editor";
 
         edited => {
             if (self.text != "") {

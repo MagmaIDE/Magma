@@ -99,6 +99,34 @@ unsafe extern "C-unwind" fn c_lsp_formatting(argc: i32, argv: *mut Janet) -> Jan
     })
 }
 
+/// (lsp/document-symbols language-id) → nil
+unsafe extern "C-unwind" fn c_lsp_document_symbols(argc: i32, argv: *mut Janet) -> Janet {
+    with_editor(|ed| unsafe {
+        let Some(language) = conv::get_str(argc, argv, 0) else {
+            return conv::nil();
+        };
+        let Some(server) = ed.lsp.get(&language).cloned() else {
+            return conv::nil();
+        };
+        let (buf_key, revision) = focused_revision(ed);
+        let Some(arc) = ed.buffers.get(buf_key).cloned() else {
+            return conv::nil();
+        };
+        let uri = {
+            let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+            match buf.path.as_deref() {
+                Some(p) => lsp_proto::path_to_uri(p),
+                None => format!("untitled:{}", buf.name),
+            }
+        };
+        let params = serde_json::json!({
+            "textDocument": { "uri": uri },
+        });
+        server.request("textDocument/documentSymbol", params, buf_key, revision);
+        conv::nil()
+    })
+}
+
 /// (lsp/apply-text-edits edits-json &opt buf-id) → nil
 unsafe extern "C-unwind" fn c_lsp_apply_text_edits(argc: i32, argv: *mut Janet) -> Janet {
     unsafe {
@@ -141,6 +169,15 @@ pub fn register() -> Vec<JanetReg> {
             cfun: Some(c_lsp_declaration as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
             documentation: c"Request declaration at the cursor; response via lsp-definition"
                 .as_ptr() as *const _,
+        },
+        JanetReg {
+            name: c"lsp/document-symbols".as_ptr() as *const _,
+            cfun: Some(
+                c_lsp_document_symbols as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
+            ),
+            documentation:
+                c"Request document symbols for the focused buffer; populates the Outline panel"
+                    .as_ptr() as *const _,
         },
         JanetReg {
             name: c"lsp/formatting".as_ptr() as *const _,

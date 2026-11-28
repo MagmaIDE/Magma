@@ -4,8 +4,12 @@ use super::conv;
 use super::with_editor;
 use evil_janet::*;
 use kernel::event::keys;
+use kernel::extension::Capability;
 
 unsafe extern "C-unwind" fn c_buffer_insert(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::EditorAccess) {
+        conv::signal_err("buffer/insert: missing :editor-access capability");
+    }
     with_editor(|ed| unsafe {
         let key = conv::get_int(argc, argv, 0).unwrap_or(-1) as usize;
         let pos = conv::get_int(argc, argv, 1).unwrap_or(0) as usize;
@@ -39,6 +43,9 @@ unsafe extern "C-unwind" fn c_buffer_insert(argc: i32, argv: *mut Janet) -> Jane
 }
 
 unsafe extern "C-unwind" fn c_buffer_delete(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::EditorAccess) {
+        conv::signal_err("buffer/delete: missing :editor-access capability");
+    }
     with_editor(|ed| unsafe {
         let key = conv::get_int(argc, argv, 0).unwrap_or(-1) as usize;
         let start = conv::get_int(argc, argv, 1).unwrap_or(0) as usize;

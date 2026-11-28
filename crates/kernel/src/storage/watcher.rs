@@ -161,10 +161,23 @@ impl FileWatcher {
     /// frame; outgoing-project files must not stay watched after a switch.
     pub fn clear_watched_files(&mut self) {
         let mut w = self.watched.lock().unwrap_or_else(|e| e.into_inner());
-        for p in w.drain() {
-            let parent = std::path::Path::new(&p).parent().map(Path::to_path_buf);
-            if let Some(parent) = parent {
-                logging::LogErr::log_err(self._watcher.unwatch(&parent));
+        let roots = self
+            .project_roots
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let parents: HashSet<PathBuf> = w
+            .drain()
+            .filter_map(|p| std::path::Path::new(&p).parent().map(Path::to_path_buf))
+            .collect();
+        for parent in parents {
+            if roots.contains(parent.to_string_lossy().as_ref()) {
+                continue;
+            }
+            if let Err(e) = self._watcher.unwatch(&parent)
+                && !matches!(e.kind, notify::ErrorKind::WatchNotFound)
+            {
+                logging::error!("watcher unwatch failed for {parent:?}: {e}");
             }
         }
     }

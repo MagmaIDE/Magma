@@ -237,6 +237,15 @@ pub(super) fn dispatch<S: EventSink>(core: &Arc<Core>, language_id: &str, sink: 
                         buf_key: p.buf_key,
                         revision: p.revision,
                     },
+                    "textDocument/documentSymbol" => Event::DocumentSymbols {
+                        path: language_id.to_string(),
+                        symbols: result
+                            .as_ref()
+                            .map(super::document_symbols::parse_document_symbols)
+                            .unwrap_or_default(),
+                        buf_key: p.buf_key,
+                        revision: p.revision,
+                    },
                     "textDocument/semanticTokens/full" => Event::SemanticTokens {
                         path: language_id.to_string(),
                         tokens: result
