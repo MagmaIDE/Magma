@@ -9,6 +9,7 @@ pub mod views;
 pub use font;
 pub mod completion;
 pub mod cursor;
+pub mod design;
 pub mod editing;
 pub mod gutter;
 pub mod icons_theme;

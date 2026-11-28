@@ -296,6 +296,8 @@ mod debug_api;
 #[cfg(feature = "janet")]
 mod decoration_api;
 #[cfg(feature = "janet")]
+mod design_api;
+#[cfg(feature = "janet")]
 mod display_api;
 #[cfg(feature = "janet")]
 mod ecosystem_api;

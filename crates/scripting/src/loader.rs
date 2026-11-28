@@ -149,6 +149,7 @@ pub fn init_vm() {
         regs.extend(super::gutter_api::register());
         regs.extend(super::hover_api::register());
         regs.extend(super::decoration_api::register());
+        regs.extend(super::design_api::register());
         regs.extend(super::modality_api::register());
         regs.extend(super::eval_api::register());
         regs.extend(super::fs_api::register());
@@ -278,6 +279,10 @@ pub fn init_vm() {
     load_builtin(
         "builtins/preview.janet",
         include_str!("../../../builtins/preview.janet"),
+    );
+    load_builtin(
+        "builtins/design.janet",
+        include_str!("../../../builtins/design.janet"),
     );
     load_builtin(
         "builtins/treesitter.janet",
