@@ -1333,3 +1333,22 @@ fn mainstream_plugins_declare_toolchains_with_actions() {
         }
     });
 }
+
+#[test]
+fn plugin_entry_sees_magma_plugin_dir_and_loads_sibling_files() {
+    janet_test!(ed, {
+        let plugins_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../plugins")
+            .canonicalize()
+            .unwrap();
+        let dir_str = plugins_dir.to_string_lossy().into_owned();
+        scripting::eval_result(&format!(r#"(plugin/discover "{dir_str}")"#)).unwrap();
+
+        let r = scripting::eval_result(r#"(plugin/enable "markdown")"#).unwrap();
+        assert_eq!(r, ":ok", "markdown plugin must load hover.janet via :magma/plugin-dir");
+        assert!(
+            ed.plugin_registry.get("markdown").unwrap().loaded,
+            "markdown plugin must be marked loaded"
+        );
+    });
+}

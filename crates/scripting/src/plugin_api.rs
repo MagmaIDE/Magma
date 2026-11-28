@@ -116,11 +116,15 @@ unsafe extern "C-unwind" fn c_plugin_register(argc: i32, argv: *mut Janet) -> Ja
 
 /// Evaluate `source` in the core environment, extracting the Janet error
 /// value on failure — janet_dostring leaves it in the out parameter, where
-/// the generic `eval_result` discards it.
-unsafe fn eval_entry(source: &str) -> Result<(), String> {
+/// the generic `eval_result` discards it.  `janet_dostring` runs in a fresh
+/// fiber that does not inherit the caller's dynamic bindings, so
+/// `:magma/plugin-dir` is bound on the same first line to preserve line numbers.
+unsafe fn eval_entry(source: &str, root: &str) -> Result<(), String> {
     unsafe {
+        let escaped_root = root.replace('\\', "\\\\").replace('"', "\\\"");
+        let wrapped = format!(r#"(setdyn :magma/plugin-dir "{escaped_root}") {source}"#);
         let c_name = std::ffi::CString::new("plugin-entry").map_err(|e| e.to_string())?;
-        let c_source = std::ffi::CString::new(source).map_err(|e| e.to_string())?;
+        let c_source = std::ffi::CString::new(wrapped).map_err(|e| e.to_string())?;
         let mut result = std::mem::MaybeUninit::<Janet>::zeroed();
         let status = janet_dostring(
             janet_core_env(std::ptr::null_mut()),
@@ -195,7 +199,7 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
 
         // janet_dostring — safe from within a C callback.
         let result = with_context(ExecContext::Extension(name.clone()), || unsafe {
-            eval_entry(&source)
+            eval_entry(&source, &root)
         });
         match result {
             Ok(()) => {
