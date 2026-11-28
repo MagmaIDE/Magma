@@ -1,0 +1,255 @@
+import { Theme } from "../theme.slint";
+import { MIcon } from "icon.slint";
+import { ScrollView } from "std-widgets.slint";
+import { EmptyState } from "tool-window.slint";
+
+component TerminalTab inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback selected();
+    callback closed();
+
+    property <bool> hot: touch.has-hover || close-touch.has-hover;
+
+    height: 28px;
+    width: Math.max(96px, label-text.preferred-width + 54px);
+
+    Rectangle {
+        x: 2px;
+        y: 3px;
+        width: parent.width - 4px;
+        height: parent.height - 6px;
+        border-radius: Theme.radius;
+        background: root.active ? Theme.surface : (root.hot ? Theme.fill-muted : transparent);
+        border-width: root.active ? 1px : 0px;
+        border-color: Theme.border;
+    }
+
+    if root.active : Rectangle {
+        x: 10px;
+        y: parent.height - 2px;
+        width: parent.width - 20px;
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.accent;
+    }
+
+    touch := TouchArea {
+        width: root.width - 24px;
+        height: root.height;
+        mouse-cursor: pointer;
+        clicked => { root.selected(); }
+    }
+
+    MIcon {
+        x: 10px;
+        y: (root.height - 13px) / 2;
+        width: 13px;
+        height: 13px;
+        name: "ui/terminal";
+        size: 13px;
+        tint: root.active ? Theme.accent : Theme.text-faint;
+    }
+
+    label-text := Text {
+        x: 29px;
+        width: Math.max(0px, root.width - 53px);
+        text: root.label;
+        color: root.active || root.hot ? Theme.text-primary : Theme.text-muted;
+        font-size: Theme.font-small;
+        font-weight: root.active ? 600 : 400;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Rectangle {
+        x: root.width - 23px;
+        y: (root.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        border-radius: Theme.radius;
+        opacity: (root.active || root.hot) ? 1.0 : 0.0;
+        background: close-touch.has-hover ? Theme.fill : transparent;
+
+        MIcon {
+            x: (parent.width - 11px) / 2;
+            y: (parent.height - 11px) / 2;
+            width: 11px;
+            height: 11px;
+            name: "ui/close";
+            size: 11px;
+            tint: close-touch.has-hover ? Theme.danger : Theme.text-muted;
+        }
+
+        close-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                if root.active || root.hot {
+                    root.closed();
+                }
+            }
+        }
+    }
+}
+
+export component TerminalView inherits Rectangle {
+    in property <string> text;
+    in property <image> image;
+    in property <[string]> sessions;
+    in property <int> active-session: 0;
+    in property <length> body-height: 0px;
+    in property <int> focus-seq: 0;
+    in property <bool> scrollbar-visible: false;
+    in property <float> scrollbar-size: 1;
+    in property <float> scrollbar-pos: 1;
+    callback new-session();
+    callback terminal-focus(int);
+    callback terminal-close(int);
+    callback terminal-scroll(length);
+    callback terminal-scrollbar-dragged(float);
+    callback terminal-send(string);
+    callback terminal-key(string, bool, bool, bool, bool);
+
+    background: Theme.surface;
+
+    property <length> tabs-h: sessions.length > 0 ? 30px : 0px;
+
+    init => { term-focus.focus(); }
+    changed focus-seq => { term-focus.focus(); }
+
+    term-focus := FocusScope {
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+
+        key-pressed(event) => {
+            root.terminal-key(event.text, event.modifiers.control, event.modifiers.shift,
+                              event.modifiers.alt, event.modifiers.meta);
+            accept
+        }
+    }
+
+    // ── Session tabs ────────────────────────────────────────────────────
+    if sessions.length > 0 : Rectangle {
+        y: 0;
+        height: 30px;
+        background: Theme.chrome;
+        clip: true;
+
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.border;
+        }
+
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-top: 1px;
+            spacing: 0px;
+            alignment: start;
+
+            for s[i] in root.sessions : TerminalTab {
+                label: s;
+                active: i == root.active-session;
+                selected => {
+                    term-focus.focus();
+                    root.terminal-focus(i);
+                }
+                closed => { root.terminal-close(i); }
+            }
+        }
+    }
+
+    if sessions.length == 0 : EmptyState {
+        glyph: "ui/terminal";
+        title: "No terminal session";
+        detail: "Start one to use the shell.";
+        action-label: "Start Terminal";
+        action => {
+            term-focus.focus();
+            root.new-session();
+        }
+    }
+
+    // Anchor the blitted grid to the bottom of the body so any sub-row
+    // remainder sits above row 0 rather than leaving a gap below the prompt.
+    if image.width > 0 : Image {
+        y: max(root.tabs-h, root.height - root.body-height);
+        width: 100%;
+        height: root.body-height;
+        source: root.image;
+        image-fit: fill;
+        image-rendering: pixelated;
+    }
+
+    ScrollView {
+        visible: root.text != "" && image.width == 0;
+        y: root.tabs-h;
+        height: root.height - root.tabs-h;
+        Text {
+            text: root.text;
+            color: Theme.text-secondary;
+            font-size: 11px;
+            wrap: no-wrap;
+        }
+    }
+
+    if sessions.length > 0 : TouchArea {
+        y: root.tabs-h;
+        width: root.scrollbar-visible ? root.width - 12px : root.width;
+        height: root.height - root.tabs-h;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                term-focus.focus();
+                root.terminal-focus(root.active-session);
+            }
+        }
+        scroll-event(event) => {
+            root.terminal-scroll(event.delta-y);
+            accept
+        }
+    }
+
+    if sessions.length > 0 && root.scrollbar-visible : Rectangle {
+        x: root.width - self.width;
+        y: root.tabs-h;
+        width: 12px;
+        height: root.height - root.tabs-h;
+
+        property <length> thumb-h: max(24px, root.scrollbar-size * self.height);
+        property <length> thumb-y: root.scrollbar-pos * (self.height - self.thumb-h);
+
+        Rectangle {
+            x: parent.width - 8px;
+            y: parent.thumb-y;
+            width: 6px;
+            height: parent.thumb-h;
+            border-radius: 3px;
+            background: sb-touch.pressed ? Theme.accent
+                : sb-touch.has-hover ? Theme.text-faint : Theme.fill-strong;
+            animate background { duration: 120ms; }
+        }
+
+        sb-touch := TouchArea {
+            mouse-cursor: pointer;
+            function drag() {
+                root.terminal-scrollbar-dragged(clamp(
+                    (self.mouse-y - parent.thumb-h / 2) / max(1px, parent.height - parent.thumb-h),
+                    0, 1));
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    self.drag();
+                }
+            }
+            moved => {
+                if (self.pressed) { self.drag(); }
+            }
+            scroll-event(event) => {
+                root.terminal-scroll(event.delta-y);
+                accept
+            }
+        }
+    }
+}
+

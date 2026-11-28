@@ -1,0 +1,35 @@
+// Row shapes projected into the bottom dock's views.
+
+export struct FindRow {
+    title: string,
+    detail: string,
+    path: string,
+    line: int,
+}
+
+export struct ProblemRow {
+    severity: string,   // error | warning | info
+    message: string,
+    location: string,   // "file:line:col", already formatted
+    path: string,
+    line: int,
+}
+
+export struct GitHistoryRow {
+    hash: string,
+    author: string,
+    date: string,
+    message: string,
+}
+
+// One formatted row of task output; `path`/`line` are set when the row
+// carries a source location, making it a clickable jump into the editor.
+export struct OutputLine {
+    kind: string,       // command | section | error | warning | note | success | test-pass | test-fail | code | plain
+    badge: string,      // ERR | WARN | PASS | FAIL | DONE | STEP | NOTE | HELP | CMD | LOC
+    text: string,
+    detail: string,     // short location chip ("src/main.rs:12")
+    path: string,
+    line: int,
+}
+

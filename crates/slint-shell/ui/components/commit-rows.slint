@@ -1,0 +1,205 @@
+import { Theme } from "../theme.slint";
+import { MIcon } from "icon.slint";
+import { RowPill } from "panel-kit.slint";
+
+// One change in the working tree or index.  `kind` is the backend's own
+// classification — the panel groups on it and never invents states.
+export struct ChangeRow {
+    path: string,
+    name: string,
+    dir: string,
+    code: string,
+    kind: string,    // staged | unstaged | untracked | conflict
+    staged: bool,
+}
+
+// Status letter whose shape+tint matches the change kind, so state never
+// rides on color alone: filled square = staged, tinted square = modified,
+// outlined = untracked, circle = conflict.
+component StatusBadge inherits Rectangle {
+    in property <string> code;
+    in property <string> kind;
+
+    property <color> tint: kind == "conflict" ? Theme.danger
+        : kind == "untracked" ? Theme.success
+        : kind == "staged" ? Theme.success
+        : code == "D" ? Theme.danger
+        : Theme.accent;
+
+    width: 16px;
+    height: 16px;
+    border-radius: kind == "conflict" ? 8px : 3px;
+    border-width: kind == "untracked" ? 1px : 0px;
+    border-color: root.tint.transparentize(0.3);
+    background: kind == "untracked" ? transparent : root.tint.transparentize(0.82);
+
+    Text {
+        text: root.code;
+        color: root.tint;
+        font-family: Theme.font-mono;
+        font-size: 9px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component RowAction inherits Rectangle {
+    in property <string> glyph;
+    in property <color> hover-tint: Theme.text-primary;
+    in property <bool> shown: true;
+    callback clicked();
+    callback hovered(bool);
+
+    width: 20px;
+    height: 20px;
+    border-radius: Theme.radius;
+    opacity: root.shown ? 1.0 : 0.0;
+    background: act.has-hover ? Theme.fill : transparent;
+
+    MIcon {
+        width: 100%;
+        height: 100%;
+        name: root.glyph;
+        size: 13px;
+        tint: act.has-hover ? root.hover-tint : Theme.text-muted;
+    }
+
+    act := TouchArea {
+        enabled: root.shown;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { root.hovered(self.has-hover); }
+    }
+}
+
+component ResolveChip inherits Rectangle {
+    in property <string> label;
+    in property <color> tint;
+    callback clicked();
+    callback hovered(bool);
+
+    width: chip-text.preferred-width + 12px;
+    height: 18px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: chip.has-hover ? root.tint : root.tint.transparentize(0.5);
+    background: chip.has-hover ? root.tint : root.tint.transparentize(0.86);
+
+    chip-text := Text {
+        text: root.label;
+        color: chip.has-hover ? white : root.tint;
+        font-size: 9px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    chip := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { root.hovered(self.has-hover); }
+    }
+}
+
+// A change row: badge, file name, dimmed directory, and hover actions.
+// Row actions stay hidden until the row is hovered so the list reads as a
+// clean file list, like the Project tree.
+export component ChangeRowView inherits Rectangle {
+    in property <ChangeRow> change;
+    callback clicked();
+    callback staged(string, bool);
+    callback discarded(string);
+    callback resolved(string, bool);
+    callback action-hovered(string);
+
+    property <bool> any-action-hover: false;
+
+    height: Theme.row-height;
+
+    RowPill { width: 100%; height: 100%; hovered: touch.has-hover || root.any-action-hover; }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 8px;
+        spacing: 7px;
+        alignment: start;
+
+        VerticalLayout { alignment: center; StatusBadge { code: change.code; kind: change.kind; } }
+
+        Text {
+            text: change.name == "" ? change.dir + "/" : change.name;
+            color: change.kind == "conflict" ? Theme.danger
+                : change.code == "D" ? Theme.text-muted
+                : Theme.text-primary;
+            font-size: Theme.font-ui;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: self.preferred-width;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: change.name == "" ? "" : change.dir;
+            color: Theme.text-faint;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if change.kind == "conflict" : HorizontalLayout {
+            spacing: 4px;
+            alignment: center;
+            VerticalLayout {
+                alignment: center;
+                ResolveChip {
+                    label: "Ours";
+                    tint: Theme.success;
+                    clicked => { root.resolved(change.path, true); }
+                    hovered(h) => { root.action-hovered(h ? "Accept Ours (keep local) — " + change.name : ""); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                ResolveChip {
+                    label: "Theirs";
+                    tint: Theme.accent;
+                    clicked => { root.resolved(change.path, false); }
+                    hovered(h) => { root.action-hovered(h ? "Accept Theirs (keep incoming) — " + change.name : ""); }
+                }
+            }
+        }
+
+        if change.kind == "unstaged" || change.kind == "untracked" : VerticalLayout {
+            alignment: center;
+            RowAction {
+                glyph: "ui/restart";
+                hover-tint: Theme.danger;
+                shown: touch.has-hover || root.any-action-hover;
+                clicked => { root.discarded(change.path); }
+                hovered(h) => {
+                    root.any-action-hover = h;
+                    root.action-hovered(h ? "Discard Changes — " + change.name : "");
+                }
+            }
+        }
+
+        if change.kind != "conflict" : VerticalLayout {
+            alignment: center;
+            RowAction {
+                glyph: change.staged ? "ui/minus" : "ui/plus";
+                hover-tint: change.staged ? Theme.warning : Theme.success;
+                shown: touch.has-hover || root.any-action-hover;
+                clicked => { root.staged(change.path, change.staged); }
+                hovered(h) => {
+                    root.any-action-hover = h;
+                    root.action-hovered(h ? ((change.staged ? "Unstage — " : "Stage — ") + change.name) : "");
+                }
+            }
+        }
+    }
+}

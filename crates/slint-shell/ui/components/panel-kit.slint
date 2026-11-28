@@ -1,0 +1,231 @@
+import { Theme } from "../theme.slint";
+import { MIcon, MIconRow } from "icon.slint";
+
+// The tool-window design kit shared by every dock: the action strip under a
+// header, its icon buttons and floating hint, inset list-row pills, inline
+// banners, and count badges.  The Project and Agent windows set the look;
+// everything else composes these so the docks read as one family.
+
+// Icon button for an action strip.  `active` marks a toggled-on mode; the
+// hovered button publishes its label (and its x) through `hint`/`hint-x` so
+// the owning panel can float a single tooltip above its content.
+export component StripButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label: "";
+    in property <bool> enabled: true;
+    in property <bool> active: false;
+    in property <color> tint: Theme.text-muted;
+    in property <color> hover-tint: Theme.text-primary;
+    in-out property <string> hint;
+    in-out property <length> hint-x;
+    out property <bool> hovered: touch.has-hover;
+    callback clicked();
+
+    width: 24px;
+    height: 22px;
+    border-radius: Theme.radius;
+    border-width: root.active ? 1px : 0px;
+    border-color: root.active ? Theme.accent.transparentize(0.55) : transparent;
+    background: root.active ? Theme.accent.transparentize(0.84)
+        : root.enabled && touch.pressed ? Theme.fill-strong
+        : root.enabled && touch.has-hover ? Theme.fill : transparent;
+
+    MIcon {
+        width: 100%;
+        height: 100%;
+        name: root.glyph;
+        size: 14px;
+        tint: !root.enabled ? Theme.text-faint
+            : root.active ? Theme.accent
+            : touch.has-hover ? root.hover-tint
+            : root.tint;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if root.enabled {
+                root.clicked();
+            }
+        }
+        changed has-hover => {
+            if self.has-hover && root.label != "" {
+                root.hint = root.label;
+                root.hint-x = root.absolute-position.x;
+            } else if root.hint == root.label {
+                root.hint = "";
+            }
+        }
+    }
+}
+
+// Thin vertical rule between groups of strip buttons.
+export component StripDivider inherits Rectangle {
+    width: 9px;
+    Rectangle {
+        x: 4px;
+        y: (parent.height - 14px) / 2;
+        width: 1px;
+        height: 14px;
+        background: Theme.border;
+    }
+}
+
+// The 28px action strip that sits under a tool-window header.  Children are
+// laid out left to right; put a stretching Rectangle between groups.
+export component ActionStrip inherits Rectangle {
+    height: 28px;
+    background: Theme.chrome;
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        spacing: 2px;
+        alignment: start;
+        @children
+    }
+}
+
+// Floating hint card.  Place it last in the panel so it paints on top; `x`
+// is clamped by the caller's width.
+export component StripTip inherits Rectangle {
+    in property <string> text;
+    in property <length> anchor-x;
+    in property <length> panel-width;
+
+    x: clamp(root.anchor-x, 6px, max(6px, root.panel-width - self.width - 6px));
+    width: tip.preferred-width + 14px;
+    height: 20px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.chrome;
+    drop-shadow-blur: 6px;
+    drop-shadow-color: #00000055;
+    drop-shadow-offset-y: 2px;
+
+    tip := Text {
+        text: root.text;
+        color: Theme.text-primary;
+        font-size: 10px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Inset rounded hover/selection background for a list row, with the accent
+// bar on the selected row (JetBrains New UI).  Put it first in the row.
+export component RowPill inherits Rectangle {
+    in property <bool> selected: false;
+    in property <bool> hovered: false;
+    in property <color> bar: Theme.accent;
+
+    Rectangle {
+        x: 4px;
+        y: 1px;
+        width: parent.width - 8px;
+        height: parent.height - 2px;
+        border-radius: Theme.radius;
+        background: root.selected ? Theme.selection
+            : root.hovered ? Theme.fill-muted : transparent;
+    }
+
+    if root.selected : Rectangle {
+        x: 4px;
+        y: 4px;
+        width: 2px;
+        height: parent.height - 8px;
+        border-radius: 1px;
+        background: root.bar;
+    }
+}
+
+// Rounded count chip used in section headers, tabs, and toolbars.
+export component CountChip inherits Rectangle {
+    in property <int> count;
+    in property <color> tint: Theme.text-muted;
+    in property <bool> strong: false;
+
+    width: max(18px, count-text.preferred-width + 10px);
+    height: 15px;
+    border-radius: 7.5px;
+    background: root.strong ? root.tint.transparentize(0.8) : Theme.fill-muted;
+
+    count-text := Text {
+        text: root.count;
+        color: root.tint;
+        font-size: 9px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Inline notice card: tinted, rounded, icon + wrapped message.  Used for
+// errors and guards that sit between a panel's list and its composer.
+export component Banner inherits Rectangle {
+    in property <string> text;
+    in property <string> glyph: "ui/error";
+    in property <color> tint: Theme.danger;
+
+    height: banner-body.preferred-height;
+
+    banner-body := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 6px;
+        padding-bottom: 2px;
+
+        Rectangle {
+            height: banner-text.preferred-height + 14px;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: root.tint.transparentize(0.6);
+            background: root.tint.transparentize(0.9);
+
+            HorizontalLayout {
+                padding-left: 9px;
+                padding-right: 10px;
+                padding-top: 7px;
+                padding-bottom: 7px;
+                spacing: 8px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: start;
+                    MIconRow {
+                        width: 13px;
+                        name: root.glyph;
+                        size: 13px;
+                        tint: root.tint;
+                    }
+                }
+                banner-text := Text {
+                    horizontal-stretch: 1;
+                    text: root.text;
+                    color: root.tint;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+// A rounded card container (agent drawers, composers).
+export component Card inherits Rectangle {
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.chrome;
+    clip: true;
+}
