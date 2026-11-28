@@ -31,7 +31,7 @@ covers 4..6). Diagonals are 45°. Corners use the rx=4 family; circles are
 drawn optically oversized against squares (+0.5).
 
 **Affordance rule.** Things the user triggers *now* (run, stop, breakpoint,
-record dot, step-into target, the build hammer's head) are solid-filled; navigational and state icons
+record dot, step-into target) are solid-filled; navigational and state icons
 are stroked. No other filled shapes appear in the interface family.
 
 **Cutout rule (file marks).** Interior detail (lines, letters, marks) is cut

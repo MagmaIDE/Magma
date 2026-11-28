@@ -46,17 +46,16 @@ UI = {
                '<rect x="12.5" y="12.5" width="8" height="8" rx="2"/>'
                '<path d="M14.5 4.5h1.5a3 3 0 0 1 3 3V10"/>'
                '<path d="M17 8l2 2 2-2"/>',
-    "source-control": '<circle cx="7" cy="5.5" r="2.5"/>'
-                      '<circle cx="7" cy="18.5" r="2.5"/>'
-                      '<circle cx="17.5" cy="12" r="2.5"/>'
-                      '<path d="M7 8v8"/>'
-                      '<path d="M9.5 5.9H12a4 4 0 0 1 4 4v.1"/>'
-                      '<path d="M15 13.9a4.6 4.6 0 0 1-3.3 4.1H9.5"/>',
-    "branch": '<circle cx="6.5" cy="5.5" r="2.5"/>'
-              '<circle cx="17.5" cy="5.5" r="2.5"/>'
-              '<circle cx="12" cy="18.5" r="2.5"/>'
-              '<path d="M6.5 8v2a5 5 0 0 0 5 5h3"/>'
-              '<path d="M17.5 8v1a5 5 0 0 1-3 4.6"/>',
+    "source-control": '<circle cx="6.5" cy="6" r="2.5"/>'
+                      '<circle cx="6.5" cy="18" r="2.5"/>'
+                      '<circle cx="17.5" cy="6" r="2.5"/>'
+                      '<path d="M6.5 8.5v7"/>'
+                      '<path d="M17.5 8.5v.5a5 5 0 0 1-5 5H6.5"/>',
+    "branch": '<circle cx="6.5" cy="6" r="2.5"/>'
+              '<circle cx="17.5" cy="6" r="2.5"/>'
+              '<circle cx="12" cy="18" r="2.5"/>'
+              '<path d="M6.5 8.5v1A2.5 2.5 0 0 0 9 12h6a2.5 2.5 0 0 0 2.5-2.5v-1"/>'
+              '<path d="M12 12v3.5"/>',
     "commit": '<path d="M3 12h5.5"/>'
               '<path d="M15.5 12H21"/>'
               '<circle cx="12" cy="12" r="3.5"/>',
@@ -71,11 +70,12 @@ UI = {
                 '<path d="M12.5 15.5h4.5"/>',
     "run": f'<path d="M8 5.8v12.4a1.2 1.2 0 0 0 1.85 1L19.6 13a1.2 1.2 0 0 0 0-2L9.85 4.8A1.2 1.2 0 0 0 8 5.8z" {FILLED}/>',
     "stop": f'<rect x="6.5" y="6.5" width="11" height="11" rx="2" {FILLED}/>',
-    "debug": '<path d="M12 8.5c-2.5 0-3.8 1.9-3.8 4.6s1.3 5.4 3.8 5.4 3.8-2.7 3.8-5.4S14.5 8.5 12 8.5z"/>'
-             '<path d="M8.2 11.5H5M8.2 15.5H5M15.8 11.5H19M15.8 15.5H19"/>'
-             '<path d="M9.7 8.2L7.8 5.8M14.3 8.2l1.9-2.4"/>'
-             '<path d="M12 8.5V18.5"/>'
-             '<path d="M9.5 8.2a2.5 2.5 0 0 1 5 0"/>',
+    "debug": '<path d="M9 9.5V8a3 3 0 0 1 6 0v1.5"/>'
+             '<path d="M9.5 5.8L7.5 3.8M14.5 5.8l2-2"/>'
+             '<path d="M7.5 9.5h9v5a4.5 4.5 0 0 1-9 0v-5z"/>'
+             '<path d="M7.5 11.5L4 9.5M16.5 11.5L20 9.5"/>'
+             '<path d="M7.5 14.5H3.5M16.5 14.5H20.5"/>'
+             '<path d="M8.5 17.5L4.5 19.5M15.5 17.5l4 2"/>',
     "breakpoint": f'<circle cx="12" cy="12" r="5.2" {FILLED}/>',
     "variables": '<path d="M9 4c-2.2 0-3 1.2-3 3s.3 3-2.5 3v2c2.8 0 2.5 1.2 2.5 3s.8 3 3 3"/>'
                  '<path d="M15 4c2.2 0 3 1.2 3 3s-.3 3 2.5 3v2c-2.8 0-2.5 1.2-2.5 3s-.8 3-3 3"/>'
@@ -97,10 +97,10 @@ UI = {
     "info": '<circle cx="12" cy="12" r="8.5"/>'
             '<path d="M12 11.2v5"/>'
             f'<circle cx="12" cy="8" r="1.4" {DOT}/>',
-    # hammer at 45°: solid head (trigger-now affordance, flat face +
-    # tapered peen) on a single-stroke handle
-    "build": f'<path d="M11.91 3.34 19.34 10.76 19.51 14.83 15.45 14.65 8.02 7.23z" {FILLED}/>'
-             '<path d="M12.62 12.53L4.49 20.66"/>',
+    # carpenter's hammer at 45°: stroked head (flat face + curved claw) on a
+    # rounded handle so it sits at even visual weight beside rail/bar icons
+    "build": '<path d="M11 10.9L4.3 17.6a1.5 1.5 0 0 0 2.1 2.1l6.7-6.7"/>'
+             '<path d="M13.1 13l2.2 2.2 4-4-4.5-4.5A6.5 6.5 0 0 0 8.5 4.8l1.6 1.6a2.2 2.2 0 0 1 .9 2.5L11 10.9"/>',
     "services": '<rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/>'
                 '<rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/>'
                 '<rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/>'
@@ -147,8 +147,8 @@ UI = {
             f'<circle cx="18.5" cy="12" r="1.7" {DOT}/>',
     "bell": '<path d="M12 3.5a6 6 0 0 1 6 6v3.5c0 1.2 1 2.4 1.6 3.1.6.7.1 1.9-.8 1.9H5.2c-.9 0-1.4-1.2-.8-1.9.6-.7 1.6-1.9 1.6-3.1V9.5a6 6 0 0 1 6-6z"/>'
             '<path d="M10 18v.5a2 2 0 0 0 4 0V18"/>',
-    "refresh": '<path d="M20.5 12A8.5 8.5 0 1 1 18 6"/>'
-               '<path d="M20.5 3.5V8H16"/>',
+    "refresh": '<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6l2.5 2.5"/>'
+               '<path d="M20.5 4v4.5H16"/>',
     "filter": '<path d="M4 5h16l-6.2 7.3V19l-3.6 1.8v-8.5z"/>',
     "new-file": '<path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h4"/>'
                 '<path d="M13.5 3.5V8H18"/>'
@@ -186,10 +186,9 @@ UI = {
     "step-over": '<path d="M4.5 13a7.5 7.5 0 0 1 14.6-2.4"/>'
                  '<path d="M20.2 6.3l-1.1 4.3-4.3-1.1"/>'
                  f'<circle cx="12" cy="18" r="2" {FILLED}/>',
-    # counter-clockwise loop around a solid play: "run it again"
-    "restart": '<path d="M4.5 12A7.5 7.5 0 1 0 7 6.4"/>'
-               '<path d="M3.5 3v4.5H8"/>'
-               f'<path d="M10.5 9.3v5.4a.7.7 0 0 0 1.05.6l4.3-2.7a.7.7 0 0 0 0-1.2l-4.3-2.7a.7.7 0 0 0-1.05.6z" {FILLED}/>',
+    # counter-clockwise loop arrow (mirror of `refresh`) — replay / restart / revert
+    "restart": '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/>'
+               '<path d="M3.5 4v4.5H8"/>',
     "sync": '<path d="M20.5 11A8.5 8.5 0 0 0 6 5.5"/>'
             '<path d="M6 2v4h4"/>'
             '<path d="M3.5 13a8.5 8.5 0 0 0 14.5 5.5"/>'
