@@ -21,6 +21,5 @@
                          "run"    {:program "rebar3" :args ["shell"]}
                          "clean"  {:program "rebar3" :args ["clean"]}}
                :options [{:key "verbose" :label "Verbose tests" :description "Verbose test output (-v)" :kind "bool" :default "false" :apply {:flag "-v"} :actions ["test" "ct"]}
-                         {:key "suite" :label "Test suite" :description "Specific EUnit module or CT suite" :kind "str" :apply {:flag-value "--suite"} :actions ["ct"]}
-                         {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to rebar3" :kind "str" :apply :split-args}]}
+                         {:key "suite" :label "Test suite" :description "Specific EUnit module or CT suite" :kind "str" :apply {:flag-value "--suite"} :actions ["ct"]}]}
    :capabilities [:process-execution :editor-access]})

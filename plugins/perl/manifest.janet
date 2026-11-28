@@ -14,6 +14,5 @@
                          "lint"   {:program "perlcritic" :args ["."]}
                          "format" {:program "perltidy" :args ["-b"]}}
                :options [{:key "verbose" :label "Verbose tests" :description "Print all test lines (-v)" :kind "bool" :default "false" :apply {:flag "-v"} :actions ["test"]}
-                         {:key "jobs" :label "Parallel jobs" :description "Concurrent test jobs (-j, 0 = default)" :kind "int" :default "0" :omit-default true :apply {:prefix "-j"} :actions ["test"]}
-                         {:key "extra-args" :label "Extra arguments" :description "Additional arguments passed to prove" :kind "str" :apply :split-args}]}
+                         {:key "jobs" :label "Parallel jobs" :description "Concurrent test jobs (-j, 0 = default)" :kind "int" :default "0" :omit-default true :apply {:prefix "-j"} :actions ["test"]}]}
    :capabilities [:process-execution :editor-access]})

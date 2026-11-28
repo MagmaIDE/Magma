@@ -29,8 +29,7 @@
                            {:key "generator" :label "Generator" :description "CMake build system generator (-G, e.g. Ninja)" :kind "str" :apply {:flag-value "-G"} :actions ["configure"]}
                            {:key "target" :label "Build target" :description "Specific CMake target to build (--target)" :kind "str" :apply {:flag-value "--target"} :actions ["build"]}
                            {:key "jobs" :label "Parallel jobs" :description "Concurrent build jobs (-j, 0 = default)" :kind "int" :default "0" :omit-default true :apply {:prefix "-j"} :actions ["build"]}
-                           {:key "test-filter" :label "Test regex" :description "Run CTest tests matching regex (-R)" :kind "str" :apply {:flag-value "-R"} :actions ["test"]}
-                           {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to cmake/ctest" :kind "str" :apply :split-args}]}
+                           {:key "test-filter" :label "Test regex" :description "Run CTest tests matching regex (-R)" :kind "str" :apply {:flag-value "-R"} :actions ["test"]}]}
                 {:id "cpp.meson"
                  :language "cpp"
                  :detect ["meson.build"]
@@ -41,8 +40,7 @@
                            "test"      {:program "meson" :args ["test" "-C" "build"]}
                            "clean"     {:program "meson" :args ["compile" "-C" "build" "--clean"]}}
                  :options [{:key "build-type" :label "Build type" :description "Meson build type (--buildtype)" :kind "enum" :default "debug" :choices ["debug" "debugoptimized" "release" "minsize"] :omit-default true :apply {:prefix "--buildtype="} :actions ["configure"]}
-                           {:key "jobs" :label "Parallel jobs" :description "Concurrent compile jobs (-j, 0 = default)" :kind "int" :default "0" :omit-default true :apply {:prefix "-j"} :actions ["build"]}
-                           {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to meson" :kind "str" :apply :split-args}]}
+                           {:key "jobs" :label "Parallel jobs" :description "Concurrent compile jobs (-j, 0 = default)" :kind "int" :default "0" :omit-default true :apply {:prefix "-j"} :actions ["build"]}]}
                 {:id "cpp.makefile"
                  :language "cpp"
                  :detect ["Makefile"]
@@ -54,6 +52,5 @@
                            "clean" {:program "make" :args ["clean"]}
                            "lint"  {:program "clang-tidy" :args []}}
                  :options [{:key "jobs" :label "Parallel jobs" :description "Concurrent make jobs (-j, 0 = default)" :kind "int" :default "0" :omit-default true :apply {:prefix "-j"} :actions ["build" "test"]}
-                           {:key "target" :label "Make target" :description "Specific Makefile target" :kind "str" :apply :positional :actions ["build"]}
-                           {:key "extra-args" :label "Extra arguments" :description "Additional flags or variables (e.g. CXXFLAGS=-O2)" :kind "str" :apply :split-args}]}]
+                           {:key "target" :label "Make target" :description "Specific Makefile target" :kind "str" :apply :positional :actions ["build"]}]}]
    :capabilities [:process-execution :editor-access]})

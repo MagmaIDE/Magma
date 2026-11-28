@@ -22,8 +22,7 @@
                            "doc"    {:program "cabal" :args ["haddock"]}}
                  :options [{:key "optimize" :label "Optimization" :description "GHC optimization level (-O0, -O1, -O2)" :kind "enum" :default "default" :choices ["default" "0" "1" "2"] :omit-default true :apply {:prefix "-O"} :actions ["build" "test" "run"]}
                            {:key "target" :label "Target" :description "Cabal target or component name" :kind "str" :apply :positional :actions ["build" "test" "run"]}
-                           {:key "flags" :label "Cabal flags" :description "Package flags (--flags=...)" :kind "str" :apply {:prefix "--flags="} :actions ["build" "test" "run"]}
-                           {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to cabal" :kind "str" :apply :split-args}]}
+                           {:key "flags" :label "Cabal flags" :description "Package flags (--flags=...)" :kind "str" :apply {:prefix "--flags="} :actions ["build" "test" "run"]}]}
                 {:id "haskell.stack"
                  :language "haskell"
                  :detect ["stack.yaml"]
@@ -35,6 +34,5 @@
                            "lint"   {:program "hlint" :args ["."]}
                            "format" {:program "fourmolu" :args ["-i" "."]}}
                  :options [{:key "fast" :label "Fast build" :description "Disable optimization for faster builds (--fast)" :kind "bool" :default "false" :apply {:flag "--fast"} :actions ["build" "test" "run"]}
-                           {:key "pedantic" :label "Pedantic" :description "Turn on -Wall and -Werror (--pedantic)" :kind "bool" :default "false" :apply {:flag "--pedantic"} :actions ["build" "test"]}
-                           {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to stack" :kind "str" :apply :split-args}]}]
+                           {:key "pedantic" :label "Pedantic" :description "Turn on -Wall and -Werror (--pedantic)" :kind "bool" :default "false" :apply {:flag "--pedantic"} :actions ["build" "test"]}]}]
    :capabilities [:process-execution :editor-access]})

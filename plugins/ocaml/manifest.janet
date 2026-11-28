@@ -17,6 +17,5 @@
                          "format" {:program "dune" :args ["fmt"]}
                          "doc"    {:program "dune" :args ["build" "@doc"]}}
                :options [{:key "profile" :label "Dune profile" :description "Build profile (--profile)" :kind "enum" :default "dev" :choices ["dev" "release"] :omit-default true :apply {:flag-value "--profile"} :actions ["build" "test" "run"]}
-                         {:key "watch" :label "Watch mode" :description "Rebuild automatically on file changes (-w)" :kind "bool" :default "false" :apply {:flag "-w"} :actions ["build" "test"]}
-                         {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to dune" :kind "str" :apply :split-args}]}
+                         {:key "watch" :label "Watch mode" :description "Rebuild automatically on file changes (-w)" :kind "bool" :default "false" :apply {:flag "-w"} :actions ["build" "test"]}]}
    :capabilities [:process-execution :editor-access]})

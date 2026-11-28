@@ -19,6 +19,5 @@
                          "format" {:program "nix" :args ["fmt"]}
                          "update" {:program "nix" :args ["flake" "update"]}}
                :options [{:key "print-build-logs" :label "Print build logs" :description "Print full build logs on stderr (-L)" :kind "bool" :default "false" :apply {:flag "-L"} :actions ["build" "test" "run"]}
-                         {:key "show-trace" :label "Show trace" :description "Print detailed evaluation stack trace (--show-trace)" :kind "bool" :default "false" :apply {:flag "--show-trace"} :actions ["build" "test" "run"]}
-                         {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to nix" :kind "str" :apply :split-args}]}
+                         {:key "show-trace" :label "Show trace" :description "Print detailed evaluation stack trace (--show-trace)" :kind "bool" :default "false" :apply {:flag "--show-trace"} :actions ["build" "test" "run"]}]}
    :capabilities [:process-execution :editor-access]})

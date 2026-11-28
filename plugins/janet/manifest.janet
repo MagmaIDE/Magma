@@ -19,6 +19,5 @@
                          "run"    {:program "janet" :args ["main.janet"]}
                          "clean"  {:program "jpm" :args ["clean"]}
                          "format" {:program "janet-format" :args ["-i"]}}
-               :options [{:key "verbose" :label "Verbose output" :description "Print commands executed by jpm (--verbose)" :kind "bool" :default "false" :apply {:flag "--verbose"} :actions ["build" "test" "clean"]}
-                         {:key "extra-args" :label "Extra arguments" :description "Additional arguments passed to jpm/janet" :kind "str" :apply :split-args}]}
+               :options [{:key "verbose" :label "Verbose output" :description "Print commands executed by jpm (--verbose)" :kind "bool" :default "false" :apply {:flag "--verbose"} :actions ["build" "test" "clean"]}]}
    :capabilities [:process-execution :editor-access]})

@@ -27,7 +27,5 @@
                          {:key "verbose" :label "Verbose output" :description "Print packages and test logs (-v)" :kind "bool" :default "false" :apply {:flag "-v"} :actions ["build" "test"]}
                          {:key "tags" :label "Build tags" :description "Comma-separated build constraint tags (-tags)" :kind "str" :apply {:flag-value "-tags"} :actions ["build" "test" "run"]}
                          {:key "ldflags" :label "Linker flags" :description "Arguments passed to go tool link (-ldflags)" :kind "str" :apply {:flag-value "-ldflags"} :actions ["build" "run"]}
-                         {:key "test-filter" :label "Test regex" :description "Run only tests matching regex (-run)" :kind "str" :apply {:flag-value "-run"} :actions ["test"]}
-                         {:key "count" :label "Test count" :description "Run each test N times (-count, 1 disables cache)" :kind "str" :apply {:flag-value "-count"} :actions ["test"]}
-                         {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to go" :kind "str" :apply :split-args}]}
+                         {:key "test-filter" :label "Test regex" :description "Run only tests matching regex (-run)" :kind "str" :apply {:flag-value "-run"} :actions ["test"]}]}
    :capabilities [:process-execution :editor-access]})

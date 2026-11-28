@@ -21,6 +21,5 @@
                          "lint"    {:program "bundle" :args ["exec" "rubocop"]}
                          "format"  {:program "bundle" :args ["exec" "rubocop" "-A"]}}
                :options [{:key "rails-env" :label "RAILS_ENV" :description "Rails/Rack environment" :kind "enum" :default "default" :choices ["default" "development" "test" "production"] :omit-default true :apply {:env "RAILS_ENV"} :actions ["test" "spec" "run"]}
-                         {:key "spec-filter" :label "Spec example filter" :description "Run RSpec examples matching string (-e)" :kind "str" :apply {:flag-value "-e"} :actions ["spec"]}
-                         {:key "extra-args" :label "Extra arguments" :description "Additional arguments passed to bundle/rspec" :kind "str" :apply :split-args}]}
+                         {:key "spec-filter" :label "Spec example filter" :description "Run RSpec examples matching string (-e)" :kind "str" :apply {:flag-value "-e"} :actions ["spec"]}]}
    :capabilities [:process-execution :editor-access]})

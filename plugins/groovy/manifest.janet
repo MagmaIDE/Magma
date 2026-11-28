@@ -18,7 +18,5 @@
                          "clean" {:program "gradle" :args ["clean"]}}
                :options [{:key "offline" :label "Offline mode" :description "Execute without accessing network resources" :kind "bool" :default "false" :apply {:flag "--offline"} :actions ["build" "test" "check" "run"]}
                          {:key "info" :label "Info logging" :description "Set log level to info (--info)" :kind "bool" :default "false" :apply {:flag "--info"} :actions ["build" "test" "check" "run"]}
-                         {:key "test-filter" :label "Test filter" :description "Filter tests (--tests)" :kind "str" :apply {:flag-value "--tests"} :actions ["test"]}
-                         {:key "jvm-args" :label "GRADLE_OPTS" :description "JVM options for Gradle" :kind "str" :apply {:env "GRADLE_OPTS"} :actions ["build" "test" "run"]}
-                         {:key "extra-args" :label "Extra arguments" :description "Additional Gradle arguments" :kind "str" :apply :split-args}]}
+                         {:key "test-filter" :label "Test filter" :description "Filter tests (--tests)" :kind "str" :apply {:flag-value "--tests"} :actions ["test"]}]}
    :capabilities [:process-execution :editor-access]})

@@ -20,7 +20,5 @@
                          "run"           {:program "zig" :args ["build" "run"] :debuggable true}
                          "format"        {:program "zig" :args ["fmt" "."]}}
                :options [{:key "optimize" :label "Optimize mode" :description "Zig optimization level (-Doptimize=...)" :kind "enum" :default "Debug" :choices ["Debug" "ReleaseSafe" "ReleaseFast" "ReleaseSmall"] :omit-default true :apply {:prefix "-Doptimize="} :actions ["build" "test" "run"]}
-                         {:key "target" :label "Target triple" :description "Cross-compilation target (-Dtarget=...)" :kind "str" :apply {:prefix "-Dtarget="} :actions ["build" "build-release" "test" "run"]}
-                         {:key "summary" :label "Build summary" :description "Print build step summary (--summary all)" :kind "bool" :default "false" :apply {:flag "--summary=all"} :actions ["build" "build-release" "test" "run"]}
-                         {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to zig" :kind "str" :apply :split-args}]}
+                         {:key "target" :label "Target triple" :description "Cross-compilation target (-Dtarget=...)" :kind "str" :apply {:prefix "-Dtarget="} :actions ["build" "build-release" "test" "run"]}]}
    :capabilities [:process-execution :editor-access]})

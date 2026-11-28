@@ -15,9 +15,7 @@
                            "run"    {:program "sbt" :args ["run"]}
                            "clean"  {:program "sbt" :args ["clean"]}
                            "format" {:program "sbt" :args ["scalafmtAll"]}}
-                 :options [{:key "batch" :label "Batch mode" :description "Run sbt non-interactively (-batch)" :kind "bool" :default "false" :apply {:flag "-batch"} :actions ["build" "test" "run" "clean"]}
-                           {:key "sbt-opts" :label "SBT_OPTS" :description "JVM options for sbt" :kind "str" :apply {:env "SBT_OPTS"} :actions ["build" "test" "run"]}
-                           {:key "extra-args" :label "Extra arguments" :description "Additional arguments passed to sbt" :kind "str" :apply :split-args}]}
+                 :options [{:key "batch" :label "Batch mode" :description "Run sbt non-interactively (-batch)" :kind "bool" :default "false" :apply {:flag "-batch"} :actions ["build" "test" "run" "clean"]}]}
                 {:id "scala.scala-cli"
                  :language "scala"
                  :detect ["project.scala"]
@@ -28,6 +26,5 @@
                            "clean"  {:program "scala-cli" :args ["clean" "."]}
                            "format" {:program "scala-cli" :args ["fmt" "."]}}
                  :options [{:key "scala-version" :label "Scala version" :description "Override Scala version (-S)" :kind "str" :apply {:flag-value "-S"} :actions ["build" "test" "run"]}
-                           {:key "main-class" :label "Main class" :description "Specify main class (-M)" :kind "str" :apply {:flag-value "-M"} :actions ["run"]}
-                           {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to scala-cli" :kind "str" :apply :split-args}]}]
+                           {:key "main-class" :label "Main class" :description "Specify main class (-M)" :kind "str" :apply {:flag-value "-M"} :actions ["run"]}]}]
    :capabilities [:process-execution :editor-access]})

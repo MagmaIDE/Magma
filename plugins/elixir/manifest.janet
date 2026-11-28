@@ -23,6 +23,5 @@
                          "doc"    {:program "mix" :args ["docs"]}}
                :options [{:key "mix-env" :label "MIX_ENV" :description "Mix environment (dev, test, prod)" :kind "enum" :default "dev" :choices ["dev" "test" "prod"] :omit-default true :apply {:env "MIX_ENV"} :actions ["build" "test" "run"]}
                          {:key "trace" :label "Trace tests" :description "Run ExUnit tests with detailed trace (--trace)" :kind "bool" :default "false" :apply {:flag "--trace"} :actions ["test"]}
-                         {:key "test-filter" :label "Test file/line" :description "Specific test file or path:line" :kind "str" :apply :positional :actions ["test"]}
-                         {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to mix" :kind "str" :apply :split-args}]}
+                         {:key "test-filter" :label "Test file/line" :description "Specific test file or path:line" :kind "str" :apply :positional :actions ["test"]}]}
    :capabilities [:process-execution :editor-access]})

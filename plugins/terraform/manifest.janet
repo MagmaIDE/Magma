@@ -19,9 +19,7 @@
                          "format" {:program "terraform" :args ["fmt" "-recursive"]}
                          "lint"   {:program "tflint" :args []}}
                :options [{:key "var-file" :label "Var file" :description "Variable definitions file (-var-file=...)" :kind "str" :apply {:prefix "-var-file="} :actions ["plan"]}
-                         {:key "target" :label "Target resource" :description "Limit plan to a resource address (-target=...)" :kind "str" :apply {:prefix "-target="} :actions ["plan"]}
-                         {:key "no-color" :label "No color" :description "Disable ANSI color output (-no-color)" :kind "bool" :default "false" :apply {:flag "-no-color"} :actions ["init" "check" "plan"]}
-                         {:key "extra-args" :label "Extra arguments" :description "Additional flags passed to terraform" :kind "str" :apply :split-args}]}
+                         {:key "target" :label "Target resource" :description "Limit plan to a resource address (-target=...)" :kind "str" :apply {:prefix "-target="} :actions ["plan"]}]}
    # The shipped grammar is the HCL one; its C entry point keeps the
    # upstream name (see grammars.toml).
    :grammar-symbols {"terraform" "tree_sitter_hcl"}
