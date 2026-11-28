@@ -19,7 +19,6 @@ mod pane;
 mod projection;
 mod sync;
 mod theme;
-mod window_chrome;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -274,7 +273,6 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
     actions::install(&app, Rc::clone(&state));
     actions::settings::install_window(&app, &settings_win, Rc::clone(&state));
     lifecycle::install(&app, Rc::clone(&state));
-    window_chrome::install(&app);
 
     // The launcher routes into the same actions as the editor menus, then
     // refreshes the editor projection so the new project's first frame is

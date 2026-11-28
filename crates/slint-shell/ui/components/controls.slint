@@ -88,6 +88,7 @@ export component Field inherits Rectangle {
     in property <string> placeholder: "";
     in property <bool> enabled: true;
     in property <length> font-size: Theme.font-ui;
+    in property <bool> mono: false;
     in property <bool> password: false;
     in property <bool> invalid: false;
     in property <bool> auto-focus: false;
@@ -115,6 +116,7 @@ export component Field inherits Rectangle {
         height: parent.height;
         text <=> root.text;
         color: Theme.text-primary;
+        font-family: root.mono ? Theme.font-mono : "";
         font-size: root.font-size;
         vertical-alignment: center;
         enabled: root.enabled;
@@ -131,6 +133,7 @@ export component Field inherits Rectangle {
         height: parent.height;
         text: root.placeholder;
         color: Theme.text-faint;
+        font-family: root.mono ? Theme.font-mono : "";
         font-size: root.font-size;
         vertical-alignment: center;
         overflow: elide;
@@ -258,6 +261,7 @@ export component Picker inherits Rectangle {
     in-out property <string> current-value;
     in property <string> placeholder: "";
     in property <bool> enabled: true;
+    in property <bool> borderless: false;
     in property <length> min-w: 100px;
     callback changed(string);
     callback changed-value(string);
@@ -265,9 +269,11 @@ export component Picker inherits Rectangle {
     width: max(root.min-w, value.preferred-width + 40px);
     height: Theme.control-height;
     border-radius: Theme.radius;
-    border-width: 1px;
+    border-width: root.borderless ? 0px : 1px;
     border-color: Theme.border;
-    background: touch.pressed ? Theme.fill-muted : (touch.has-hover ? Theme.fill : Theme.surface);
+    background: root.borderless
+        ? (touch.pressed ? Theme.fill-strong : (touch.has-hover ? Theme.fill : transparent))
+        : (touch.pressed ? Theme.fill-muted : (touch.has-hover ? Theme.fill : Theme.surface));
 
     value := Text {
         x: 8px;

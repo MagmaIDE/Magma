@@ -9,16 +9,17 @@ export component ToolButton inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
 
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 22px;
     border-radius: Theme.radius;
-    background: enabled && touch.has-hover ? Theme.fill : transparent;
+    background: enabled && touch.pressed ? Theme.fill-strong
+        : (enabled && touch.has-hover ? Theme.fill : transparent);
 
     MIcon {
         width: 100%;
         height: 100%;
         name: root.glyph;
-        size: 16px;
+        size: 14px;
         tint: root.enabled ? root.tint : Theme.text-faint;
     }
 
@@ -45,60 +46,119 @@ export component ToolBar inherits Rectangle {
     callback settings();
 
     HorizontalLayout {
-        spacing: 2px;
+        spacing: 4px;
         alignment: end;
 
-        if root.run-configs.length > 0 : VerticalLayout {
+        // JetBrains New UI grouped Run Widget pill.
+        VerticalLayout {
             alignment: center;
-            Picker {
-                choices: root.run-configs;
-                current-value: root.active-run-config;
-                placeholder: "Configuration";
-                min-w: 96px;
-                changed(name) => { root.select-run-config(name); }
+
+            Rectangle {
+                height: 24px;
+                border-radius: Theme.radius-pill;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.surface;
+
+                HorizontalLayout {
+                    padding-left: root.run-configs.length > 0 ? 2px : 4px;
+                    padding-right: 2px;
+                    spacing: 1px;
+                    alignment: center;
+
+                    if root.run-configs.length > 0 : VerticalLayout {
+                        alignment: center;
+                        Picker {
+                            choices: root.run-configs;
+                            current-value: root.active-run-config;
+                            placeholder: "Configuration";
+                            borderless: true;
+                            min-w: 96px;
+                            height: 20px;
+                            changed(name) => { root.select-run-config(name); }
+                        }
+                    }
+
+                    if root.run-configs.length > 0 : Rectangle {
+                        width: 1px;
+                        height: 14px;
+                        y: (parent.height - self.height) / 2;
+                        background: Theme.border;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        ToolButton {
+                            glyph: "ui/run";
+                            label: "Run";
+                            tint: Theme.success;
+                            clicked => { root.run(); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        ToolButton {
+                            glyph: "ui/debug";
+                            label: "Debug";
+                            tint: Theme.text-muted;
+                            clicked => { root.debug(); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        ToolButton {
+                            glyph: "ui/stop";
+                            label: "Stop";
+                            tint: Theme.danger;
+                            clicked => { root.stop(); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        ToolButton {
+                            glyph: "ui/more";
+                            label: "Edit Run Configurations";
+                            tint: Theme.text-muted;
+                            clicked => { root.edit-run-configs(); }
+                        }
+                    }
+                }
             }
         }
-        ToolButton {
-            glyph: "ui/more";
-            label: "Edit Run Configurations";
-            tint: Theme.text-muted;
-            clicked => { root.edit-run-configs(); }
+
+        Rectangle {
+            width: 1px;
+            height: 14px;
+            y: (parent.height - self.height) / 2;
+            background: Theme.border;
         }
-        ToolButton {
-            glyph: "ui/run";
-            label: "Run";
-            tint: Theme.success;
-            clicked => { root.run(); }
+
+        VerticalLayout {
+            alignment: center;
+            ToolButton {
+                glyph: "ui/build";
+                label: "Build";
+                tint: Theme.text-muted;
+                clicked => { root.build(); }
+            }
         }
-        ToolButton {
-            glyph: "ui/debug";
-            label: "Debug";
-            tint: Theme.text-muted;
-            clicked => { root.debug(); }
+        VerticalLayout {
+            alignment: center;
+            ToolButton {
+                glyph: "file/flask";
+                label: "Test";
+                tint: Theme.text-muted;
+                clicked => { root.test(); }
+            }
         }
-        ToolButton {
-            glyph: "ui/stop";
-            label: "Stop";
-            tint: Theme.danger;
-            clicked => { root.stop(); }
-        }
-        ToolButton {
-            glyph: "ui/build";
-            label: "Build";
-            tint: Theme.text-muted;
-            clicked => { root.build(); }
-        }
-        ToolButton {
-            glyph: "file/flask";
-            label: "Test";
-            tint: Theme.text-muted;
-            clicked => { root.test(); }
-        }
-        ToolButton {
-            glyph: "ui/settings";
-            label: "Settings";
-            tint: Theme.text-muted;
-            clicked => { root.settings(); }
+        VerticalLayout {
+            alignment: center;
+            ToolButton {
+                glyph: "ui/settings";
+                label: "Settings";
+                tint: Theme.text-muted;
+                clicked => { root.settings(); }
+            }
         }
     }
 }

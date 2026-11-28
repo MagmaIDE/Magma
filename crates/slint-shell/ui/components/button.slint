@@ -3,12 +3,13 @@ import { MIcon } from "icon.slint";
 
 export component Button inherits Rectangle {
     in property <string> label;
+    in property <string> glyph: "";
     in property <bool> primary: false;
     in property <bool> enabled: true;
     callback clicked();
 
     height: 26px;
-    width: label-text.preferred-width + 24px;
+    width: content.preferred-width;
     border-radius: Theme.radius;
     border-width: primary ? 0px : 1px;
     border-color: Theme.border;
@@ -19,12 +20,32 @@ export component Button inherits Rectangle {
                 : (touch.has-hover ? Theme.accent.darker(0.08) : Theme.accent))
             : (touch.has-hover ? Theme.fill : Theme.fill-muted);
 
-    label-text := Text {
-        text: root.label;
-        color: !root.enabled ? Theme.text-faint : (root.primary ? white : Theme.text-primary);
-        font-size: Theme.font-small;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    content := HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: root.glyph != "" ? 6px : 0px;
+        alignment: center;
+
+        if root.glyph != "" : VerticalLayout {
+            alignment: center;
+            MIcon {
+                width: 13px;
+                height: 13px;
+                name: root.glyph;
+                size: 13px;
+                tint: !root.enabled ? Theme.text-faint : (root.primary ? white : Theme.text-secondary);
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: !root.enabled ? Theme.text-faint : (root.primary ? white : Theme.text-primary);
+            font-size: Theme.font-small;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
     }
 
     touch := TouchArea {

@@ -240,6 +240,9 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
         let model = std::rc::Rc::new(slint::VecModel::from(segments));
         app.set_status_segments(slint::ModelRc::new(model));
     }
+    let has_buffer = projection::focused_key(ed).is_some_and(|k| ed.buffers.get(k).is_some());
+    app.set_editor_has_buffer(has_buffer);
+    app.set_editor_loading(ed.project_manager.project.indexing || ed.session_restore_pending > 0);
     app.set_pane_message(projection::pane_message(ed).as_str().into());
 
     app.set_bottom_tool(state.bottom);

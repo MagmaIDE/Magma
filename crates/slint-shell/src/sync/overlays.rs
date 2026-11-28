@@ -144,9 +144,11 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     let breadcrumb_enabled =
         ed.options.get("breadcrumb-enabled").map(|v| v.as_str()) != Some("false");
     app.set_breadcrumb_enabled(breadcrumb_enabled);
+    let has_buffer = crate::projection::focused_key(ed)
+        .is_some_and(|k| ed.buffers.get(k).is_some());
     {
         let enabled = ed.options.get("minimap-enabled").map(|v| v.as_str()) == Some("true");
-        app.set_minimap_visible(enabled);
+        app.set_minimap_visible(enabled && has_buffer);
         if enabled
             && let Some(pane) = ed
                 .view_tree
@@ -196,7 +198,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
         let caret_h = row_h * 0.75;
         app.set_cursor_y(cy + (row_h - caret_h) / 2.0);
         app.set_cursor_height(caret_h.max(1.0));
-        app.set_caret_visible(focused && in_view && state.caret_blink_on);
+        app.set_caret_visible(has_buffer && focused && in_view && state.caret_blink_on);
         let (cr, cg, cb) = ed.theme_color("cursor");
         app.set_caret_color(slint::Color::from_rgb_u8(cr, cg, cb));
     }

@@ -26,6 +26,7 @@ import { ProgressTask } from "components/progress-strip.slint";
 import { StatusBar, StatusSegment } from "components/status-bar.slint";
 import { NotificationStack, NotificationCard } from "components/notification-stack.slint";
 import { EditorView } from "components/editor-view.slint";
+import { EditorEmptyState } from "components/editor-empty-state.slint";
 import { PreviewPane, PreviewModeBar, MarkdownBlockRow, MarkdownLinkRow } from "components/preview-pane.slint";
 import { DiffBar } from "components/diff-bar.slint";
 import { FindBar } from "components/find-bar.slint";
@@ -50,18 +51,15 @@ import { OfferView } from "views/offer-view.slint";
 import { FileConflictView } from "views/file-conflict-view.slint";
 import { LanguageItem, NewProjectView, TemplateItem, TemplateVar } from "views/new-project-view.slint";
 import { HoverCard, CompletionPopup, QuickfixMenu, CompletionEntry, HoverLine } from "views/overlays.slint";
-import { WindowControls, WindowResizeEdges } from "components/window-chrome.slint";
 import { ComboBox, SpinBox } from "std-widgets.slint";
 export component AppWindow inherits Window {
+    title: root.tree-root-name != "" ? root.tree-root-name + " — Magma" : "Magma";
     preferred-width: 1280px;
     preferred-height: 800px;
     min-width: 480px;
     min-height: 360px;
     max-width: 100000px;
     max-height: 100000px;
-    // No native decorations: the chrome band drags the window, the window
-    // controls close/minimize, and WindowResizeEdges resizes.
-    no-frame: true;
     icon: @image-url("../../../assets/logo.svg");
     background: Theme.surface;
     default-font-family: root.app-font-name;
@@ -77,6 +75,8 @@ export component AppWindow inherits Window {
     in property <float> scrollbar-pos: 0;
     callback scrollbar-dragged(float);
     in property <string> pane-message;
+    in property <bool> editor-has-buffer: false;
+    in property <bool> editor-loading: false;
     in property <image> minimap;
     in property <bool> minimap-visible: false;
     in property <image> gutter;
@@ -576,6 +576,7 @@ export component AppWindow inherits Window {
     in-out property <bool> rc-edit-debuggable: false;
     callback rc-select(string);
     callback rc-new();
+    callback rc-duplicate();
     callback rc-delete();
     callback rc-field-edited();
     callback rc-before-changed(string);
@@ -593,9 +594,6 @@ export component AppWindow inherits Window {
     callback agent-resized(length);
     callback menu-opened(string, length);
     callback command(string);
-    // Frameless-window resize, applied by the shell (see window_chrome.rs).
-    callback window-resize-begin(int);
-    callback window-resize-move(int, length, length);
 
     MenuBar {
         Menu {
@@ -668,18 +666,15 @@ export component AppWindow inherits Window {
     VerticalLayout {
         visible: !root.new-project-solo;
 
-        // ── Menu + main toolbar (JetBrains New UI single band) ───────────
-        // The band is also the frameless window's drag handle; child
-        // TouchAreas (toolbar, controls) still get their clicks.
+        // ── Main toolbar (JetBrains New UI single band) ──────────────────
         Rectangle {
             height: Theme.menu-height;
             background: Theme.chrome;
 
-            WindowMoveArea {
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 6px;
-                    spacing: 8px;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 8px;
 
                     // ── Left: workspace identity + quick search pill ─────
                     HorizontalLayout {
@@ -793,18 +788,8 @@ export component AppWindow inherits Window {
                             test => { root.command("task-test"); }
                             settings => { root.command("dialog:settings"); }
                         }
-
-                        WindowControls {
-                            minimizable: true;
-                            maximizable: true;
-                            maximized <=> root.maximized;
-                            minimize => { root.minimized = true; }
-                            maximize => { root.maximized = !root.maximized; }
-                            quit => { root.close(); }
-                        }
                     }
                 }
-            }
 
             Rectangle {
                 y: parent.height - 1px;
@@ -942,7 +927,7 @@ export component AppWindow inherits Window {
 
                     Breadcrumb {
                         segments: root.breadcrumbs;
-                        visible: root.breadcrumb-enabled && !root.db-has-tab;
+                        visible: root.breadcrumb-enabled && root.editor-has-buffer && !root.db-has-tab;
                         segment-clicked(i) => { root.breadcrumb-clicked(i); }
                     }
 
@@ -976,8 +961,8 @@ export component AppWindow inherits Window {
                                 horizontal-stretch: root.preview-mode == "preview" ? 0 : 1;
                                 max-width: root.preview-mode == "preview" ? 0px : 100000px;
                                 height: 100%;
-                                visible: root.preview-mode != "preview";
-                                enabled: !root.db-dialog-visible && !root.db-has-tab && root.preview-mode != "preview";
+                                visible: root.editor-has-buffer && root.preview-mode != "preview";
+                                enabled: root.editor-has-buffer && !root.db-dialog-visible && !root.db-has-tab && root.preview-mode != "preview";
                         pane: root.pane;
                         pane-width: root.pane-width;
                         pane-height: root.pane-height;
@@ -1044,6 +1029,17 @@ export component AppWindow inherits Window {
                             open-external(u) => { root.preview-open-external(u); }
                             copy-code(c) => { root.preview-copy-code(c); }
                         }
+                        }
+
+                        if !root.editor-has-buffer : EditorEmptyState {
+                            width: 100%;
+                            height: 100%;
+                            loading: root.editor-loading;
+                            status-text: root.pane-message;
+                            command(cmd) => { root.command(cmd); }
+                            key(text, ctrl, shift, alt, meta) => {
+                                root.key(text, ctrl, shift, alt, meta);
+                            }
                         }
 
                         if root.preview-available || root.preview-open : PreviewModeBar {
@@ -1523,6 +1519,7 @@ export component AppWindow inherits Window {
         edit-debuggable <=> root.rc-edit-debuggable;
         select-config(n) => { root.rc-select(n); }
         new-config => { root.rc-new(); }
+        duplicate-config => { root.rc-duplicate(); }
         delete-config => { root.rc-delete(); }
         field-edited => { root.rc-field-edited(); }
         before-changed(v) => { root.rc-before-changed(v); }
@@ -1574,19 +1571,5 @@ export component AppWindow inherits Window {
         quickfix-y: editor-pane.absolute-position.y + root.quickfix-y;
         quickfix-items: root.quickfix-items;
         quickfix-selected: root.quickfix-selected;
-    }
-
-    // ── Frameless-window perimeter border ────────────────────────────────
-    Rectangle {
-        width: 100%;
-        height: 100%;
-        border-width: 1px;
-        border-color: Theme.border;
-    }
-
-    // ── Frameless-window resize zones ─────────────────────────────────────
-    WindowResizeEdges {
-        begin(dir) => { root.window-resize-begin(dir); }
-        drag(dir, dx, dy) => { root.window-resize-move(dir, dx, dy); }
     }
 }
