@@ -2387,3 +2387,129 @@ status chip, and `new-project-cancel` aborts an in-flight generation.
 Substitution never executes anything — unknown variables, path escapes,
 symlinks in the template, and occupied destinations are rejected, and a
 failed generation rolls back everything it created.
+
+## Frameworks, targets, and monorepos
+
+### `(project/detect-frameworks &opt root)` → `[{:id :name :kind :source} …]`
+
+Detect frameworks in `root` (or the active project) using built-in and plugin-registered content-aware rules.
+
+### `(project/discover-targets &opt root)` → `[{:name :kind :command :args :cwd :source} …]`
+
+Discover runnable scripts, Make/just targets, Cargo binaries, and Docker Compose services in `root` or the active project.
+
+### `(project/subprojects &opt root)` → `[{:path :language :frameworks} …]`
+
+Discover monorepo workspace sub-projects from Cargo, npm/yarn, or pnpm workspace declarations.
+
+### `(framework/register spec)` → `:ok`
+
+Register a custom framework detection rule with `:id`, `:name`, `:kind`, `:files`, `:dep-file`, and `:dep-keys`.
+
+## Multi-LSP and tree-sitter injections
+
+### `(lsp/attach-buffer buf-id language-id)` → `:ok`
+
+Attach an additional language server to a buffer so multiple servers can serve one file.
+
+### `(lsp/detach-buffer buf-id language-id)` → `:ok`
+
+Detach a language server from a buffer.
+
+### `(lsp/buffer-servers buf-id)` → `[string …]`
+
+Return the ordered list of language server ids attached to a buffer.
+
+### `(ts/register-injection host-language query)` → `:ok`
+
+Register a tree-sitter injection query for embedded languages inside `host-language`.
+
+### `(ts/injections buf-id &opt host-language)` → `[{:start :end :language} …]`
+
+Extract embedded language byte ranges inside a buffer.
+
+## Custom viewers and live previews
+
+### `(preview/register spec)` → `:ok`
+
+Register a custom non-text viewer (`:id`, `:kind`, `:extensions`, `:title`) for file extensions.
+
+### `(preview/viewer-for-path path)` → `{:id :kind :title}` or nil
+
+Resolve the custom viewer registered for `path`.
+
+### `(preview/open spec)` → integer
+
+Open a live preview or custom viewer session and return its session id.
+
+### `(preview/close id)` → bool
+
+Close a preview session by id.
+
+### `(preview/list)` → `[{:id :kind :title :path :url :viewport} …]`
+
+List all open preview sessions.
+
+### `(preview/set-viewport id preset)` → bool
+
+Set a preview session's viewport preset (`"desktop"`, `"tablet"`, or `"mobile"`).
+
+### `(preview/detect-url line)` → string or nil
+
+Extract a local dev-server URL from a log line and record it as the latest detected URL.
+
+### `(preview/parse-csv text &opt max-rows)` → `{:headers :rows}`
+
+Parse CSV or TSV text into header and row arrays.
+
+### `(preview/render-markdown text)` → string
+
+Render Markdown (including fenced Mermaid blocks) to HTML.
+
+## Design tokens, inline colors, and `.env` profiles
+
+### `(design/scan-colors buf-id)` → `[{:start :end :r :g :b :a :raw} …]`
+
+Scan a buffer for hex and `rgb`/`rgba` color literals with byte offsets and RGBA channels.
+
+### `(design/parse-tokens text)` → `[{:name :type :value} …]`
+
+Parse W3C Design Tokens JSON or CSS custom properties into flat token records.
+
+### `(env/parse text)` → `[{:key :value :value-start :value-end} …]`
+
+Parse `.env` entries together with the byte span of each value.
+
+### `(env/mask text)` → string
+
+Return `.env` text with secret values replaced by bullet masks.
+
+### `(env/load-into-run-config config-name env-path)` → integer
+
+Load variables from a `.env` file into a named run configuration and return the count loaded.
+
+## HTTP client, Test Explorer, and coverage
+
+### `(http/parse-requests text)` → `[{:name :method :url :headers :body :start-line :end-line} …]`
+
+Parse `.http`/`.rest` request blocks with `@var` interpolation, headers, and bodies.
+
+### `(http/request-at-line text line)` → table or nil
+
+Return the `.http` request block covering 0-based `line`, or nil if none matches.
+
+### `(test/discover-buffer buf-id &opt language)` → `[{:id :name :file :line :runner :status} …]`
+
+Discover tests in a buffer and register them in the Test Explorer.
+
+### `(test/set-status id status)` → bool
+
+Update a discovered test item's status (`"passed"`, `"failed"`, `"running"`, `"skipped"`, or `"unknown"`).
+
+### `(test/summary)` → `{:passed :failed :total}`
+
+Return aggregate Test Explorer pass, fail, and total counts.
+
+### `(coverage/parse-lcov text)` → table
+
+Parse LCOV coverage output into a table mapping file paths to `[line hits]` pairs.
