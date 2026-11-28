@@ -329,6 +329,18 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     agent::sync(&app, state);
     build_tools::sync(&app, state);
     run_config::sync(&app, state);
+    state.editor.file_conflicts.retain(|c| {
+        state.editor.buffers.get(c.buf_key).is_some_and(|arc| {
+            arc.lock().unwrap_or_else(|e| e.into_inner()).modified()
+        })
+    });
+    if let Some(conflict) = state.editor.file_conflicts.first() {
+        app.set_file_conflict_visible(true);
+        app.set_file_conflict_name(conflict.name.as_str().into());
+        app.set_file_conflict_path(conflict.path.as_str().into());
+    } else {
+        app.set_file_conflict_visible(false);
+    }
     tool_windows::sync_commit(&app, &mut state.editor, &state.message);
     tool_windows::sync_debug(&app, state);
     db::sync(&app, state);

@@ -298,6 +298,9 @@ pub struct Editor {
     /// Questions awaiting the user's decision (install a server, enable a
     /// plugin) — shown as a modal, resolved by an `offer-resolved` command.
     pub offers: offers::OfferQueue,
+    /// Open buffers with unsaved edits whose files changed on disk — shown as
+    /// a modal letting the user load from disk or keep Magma's version.
+    pub file_conflicts: Vec<crate::storage::reload::FileConflict>,
     /// Plugin-contributed status-bar segments, keyed by id.  The bar's
     /// fixed pills are chrome; anything a plugin wants visible lives here.
     pub status_segments: Vec<status_segment::StatusSegment>,
@@ -435,6 +438,7 @@ impl Editor {
             lsp_progress: std::collections::HashMap::new(),
             notifications: notifications::NotificationCenter::default(),
             offers: offers::OfferQueue::default(),
+            file_conflicts: Vec::new(),
             status_segments: Vec::new(),
             templates: crate::templates::TemplateRegistry::default(),
             template_jobs: crate::templates::TemplateJobs::default(),

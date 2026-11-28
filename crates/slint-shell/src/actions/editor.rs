@@ -206,6 +206,22 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 c if c.starts_with("offer:") => {
                     crate::offers::resolve_command(&weak, &mut s, c);
                 }
+                "conflict:reload" => {
+                    if let Some(conflict) = s.editor.file_conflicts.first().cloned() {
+                        kernel::storage::reload::resolve_conflict_reload(
+                            &mut s.editor,
+                            conflict.buf_key,
+                        );
+                    }
+                }
+                "conflict:keep" => {
+                    if let Some(conflict) = s.editor.file_conflicts.first().cloned() {
+                        kernel::storage::reload::resolve_conflict_keep(
+                            &mut s.editor,
+                            conflict.buf_key,
+                        );
+                    }
+                }
                 "dialog:icons-gallery" => {
                     crate::actions::gallery::open(&weak, &mut s);
                 }

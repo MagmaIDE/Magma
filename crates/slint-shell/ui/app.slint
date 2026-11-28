@@ -43,6 +43,7 @@ import { GalleryView, GalleryRow } from "views/icon-gallery-view.slint";
 import { PickerView, PickerRow } from "views/picker-view.slint";
 import { QuitView } from "views/quit-view.slint";
 import { OfferView } from "views/offer-view.slint";
+import { FileConflictView } from "views/file-conflict-view.slint";
 import { LanguageItem, NewProjectView, TemplateItem, TemplateVar } from "views/new-project-view.slint";
 import { HoverCard, CompletionPopup, QuickfixMenu, CompletionEntry, HoverLine } from "views/overlays.slint";
 import { WindowControls, WindowResizeEdges } from "components/window-chrome.slint";
@@ -549,6 +550,9 @@ export component AppWindow inherits Window {
     callback rc-save();
     callback rc-save-and-run();
     callback rc-close();
+    in property <bool> file-conflict-visible: false;
+    in property <string> file-conflict-name: "";
+    in property <string> file-conflict-path: "";
     callback agent-manage-providers();
     callback agent-resized(length);
     callback menu-opened(string, length);
@@ -1255,6 +1259,13 @@ export component AppWindow inherits Window {
         command(cmd) => { root.command(cmd); }
     }
 
+    // ── External file-change conflict overlay ────────────────────────────
+    if root.file-conflict-visible : FileConflictView {
+        file-name: root.file-conflict-name;
+        file-path: root.file-conflict-path;
+        command(cmd) => { root.command(cmd); }
+    }
+
     // ── New Project wizard overlay ───────────────────────────────────────
     if root.new-project-visible : NewProjectView {
         solo: root.new-project-solo;
@@ -1322,7 +1333,7 @@ export component AppWindow inherits Window {
     // window coordinates so the popups track the caret.
     // Editor popups never float above a modal surface.
     property <bool> modal-open: root.settings-visible || root.db-dialog-visible
-        || root.rc-dialog-visible || root.picker-visible || root.offer-visible;
+        || root.rc-dialog-visible || root.file-conflict-visible || root.picker-visible || root.offer-visible;
 
     if root.hover-visible && !root.modal-open : HoverCard {
         hover-x: editor-pane.absolute-position.x + root.hover-x;

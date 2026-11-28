@@ -283,5 +283,45 @@ fn apply_reload_never_clobbers_a_buffer_that_became_dirty() {
         text, "disk version plus my edits",
         "the user's unsaved edits survive the stale reload"
     );
+    assert_eq!(ed.file_conflicts.len(), 1, "race conflict is queued for the UI");
     let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn dirty_external_change_queues_deduped_conflict_and_resolves_reload_or_keep() {
+    let path = temp_file("conflict_ui", "initial\n");
+    let mut ed = helpers::make_editor();
+    open_file_in_editor(&mut ed, &path);
+
+    let key = helpers::focused_key(&ed);
+    ed.views.get_mut(&key).unwrap().insert(0, "magma ");
+
+    // Multiple rapid watcher events queue only one conflict for the dialog.
+    std::fs::write(&path, "disk-v1\n").unwrap();
+    process_background_event(&mut ed, disk_changed_event(&path));
+    process_background_event(&mut ed, disk_changed_event(&path));
+    process_background_event(&mut ed, disk_changed_event(&path));
+    assert_eq!(ed.file_conflicts.len(), 1);
+    assert_eq!(ed.file_conflicts[0].buf_key, key);
+
+    // Choosing "Keep Magma Version" clears the conflict and preserves unsaved edits.
+    crate::kernel::storage::reload::resolve_conflict_keep(&mut ed, key);
+    assert!(ed.file_conflicts.is_empty());
+    assert_eq!(helpers::buf_text(&ed), "magma initial\n");
+
+    // Another external write re-queues; choosing "Load from Disk" loads disk content
+    // cleanly and remains undoable.
+    std::fs::write(&path, "disk-v2\n").unwrap();
+    process_background_event(&mut ed, disk_changed_event(&path));
+    assert_eq!(ed.file_conflicts.len(), 1);
+
+    crate::kernel::storage::reload::resolve_conflict_reload(&mut ed, key);
+    assert!(ed.file_conflicts.is_empty());
+    assert_eq!(helpers::buf_text(&ed), "disk-v2\n");
+    assert!(
+        !ed.buffers.get(key).unwrap().lock().unwrap().modified(),
+        "loaded disk version is clean"
+    );
+    assert!(ed.views.get_mut(&key).unwrap().undo());
+    assert_eq!(helpers::buf_text(&ed), "magma initial\n");
 }

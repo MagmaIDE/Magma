@@ -7,6 +7,83 @@
 
 use crate::state::Editor;
 
+/// A pending external-change conflict on an open buffer with unsaved edits.
+/// The UI prompts the user to either load the disk version or keep Magma's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileConflict {
+    pub buf_key: usize,
+    pub name: String,
+    pub path: String,
+}
+
+/// Queue a conflict for `buf_key` if one is not already pending.  Returns
+/// `true` when newly queued (so callers only log/notify once across rapid
+/// watcher bursts).
+pub fn queue_conflict(ed: &mut Editor, buf_key: usize, name: String, path: String) -> bool {
+    if ed.file_conflicts.iter().any(|c| c.buf_key == buf_key) {
+        return false;
+    }
+    ed.file_conflicts.push(FileConflict {
+        buf_key,
+        name: name.clone(),
+        path,
+    });
+    ed.show_message(
+        crate::state::MessageKind::Error,
+        format!(
+            "{name} changed on disk and has unsaved edits — saving will overwrite the disk file"
+        ),
+    );
+    ed.frame_dirty = true;
+    true
+}
+
+/// Drop any pending external-change conflict for `buf_key`.
+pub fn clear_conflict(ed: &mut Editor, buf_key: usize) {
+    ed.file_conflicts.retain(|c| c.buf_key != buf_key);
+}
+
+/// Resolve a conflict by loading the current disk contents into `buf_key`
+/// (preserving cursor line/column, recorded as a single undoable step).
+pub fn resolve_conflict_reload(ed: &mut Editor, buf_key: usize) {
+    let conflict = ed
+        .file_conflicts
+        .iter()
+        .position(|c| c.buf_key == buf_key)
+        .map(|i| ed.file_conflicts.remove(i));
+    let path = conflict
+        .map(|c| c.path)
+        .or_else(|| {
+            ed.buffers.get(buf_key).and_then(|arc| {
+                arc.lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .path
+                    .clone()
+            })
+        });
+    let Some(path) = path else {
+        return;
+    };
+    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string());
+    apply_reload_inner(ed, buf_key, content, true);
+}
+
+/// Resolve a conflict by keeping Magma's in-memory edits untouched.
+pub fn resolve_conflict_keep(ed: &mut Editor, buf_key: usize) {
+    let name = ed
+        .file_conflicts
+        .iter()
+        .position(|c| c.buf_key == buf_key)
+        .map(|i| ed.file_conflicts.remove(i).name);
+    if let Some(name) = name {
+        ed.show_message(
+            crate::state::MessageKind::Info,
+            format!("Kept Magma version of {name}"),
+        );
+    }
+    ed.frame_dirty = true;
+}
+
 /// Slab key of the open buffer whose path canonicalizes to `disk_path`.
 /// A deleted file cannot be canonicalized — fall back to the literal path.
 pub fn buffer_at_path(ed: &Editor, disk_path: &str) -> Option<usize> {
@@ -52,12 +129,7 @@ pub fn handle_file_changed(ed: &mut Editor, disk_path: &str, kind: &str) {
         .unwrap_or((false, String::new()));
 
     if dirty {
-        ed.show_message(
-            crate::state::MessageKind::Error,
-            format!(
-                "{name} changed on disk and has unsaved edits — saving will overwrite the disk file"
-            ),
-        );
+        queue_conflict(ed, buf_key, name, disk_path.to_string());
         return;
     }
 
@@ -84,6 +156,15 @@ pub fn handle_file_changed(ed: &mut Editor, disk_path: &str, kind: &str) {
 /// matches the buffer is a watcher echo of our own save — no transaction,
 /// just the clean mark.
 pub fn apply_reload(ed: &mut Editor, buf_key: usize, content: Result<String, String>) {
+    apply_reload_inner(ed, buf_key, content, false);
+}
+
+fn apply_reload_inner(
+    ed: &mut Editor,
+    buf_key: usize,
+    content: Result<String, String>,
+    force: bool,
+) {
     let content = match content {
         Ok(c) => c,
         Err(e) => {
@@ -106,28 +187,30 @@ pub fn apply_reload(ed: &mut Editor, buf_key: usize, content: Result<String, Str
                 .unwrap_or_else(|e| e.into_inner())
                 .mark_saved_at(rev);
         }
+        clear_conflict(ed, buf_key);
         return;
     }
 
-    // Re-check dirtiness at apply time: the event-time check happened
-    // before the background read, and keystrokes landing in between must
-    // not be clobbered by disk text (PM-09).
-    let (dirty, name) = ed
-        .buffers
-        .get(buf_key)
-        .map(|arc| {
-            let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
-            (buf.modified(), buf.name.clone())
-        })
-        .unwrap_or((false, String::new()));
-    if dirty {
-        ed.show_message(
-            crate::state::MessageKind::Error,
-            format!(
-                "{name} changed on disk and has unsaved edits — saving will overwrite the disk file"
-            ),
-        );
-        return;
+    // Re-check dirtiness at apply time unless the user explicitly chose
+    // "Load from Disk": the event-time check happened before the background
+    // read, and keystrokes landing in between must not be clobbered (PM-09).
+    if !force {
+        let (dirty, name, path) = ed
+            .buffers
+            .get(buf_key)
+            .map(|arc| {
+                let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+                (
+                    buf.modified(),
+                    buf.name.clone(),
+                    buf.path.clone().unwrap_or_default(),
+                )
+            })
+            .unwrap_or((false, String::new(), String::new()));
+        if dirty {
+            queue_conflict(ed, buf_key, name, path);
+            return;
+        }
     }
 
     let Some(view) = ed.view_of_buffer(buf_key) else {
