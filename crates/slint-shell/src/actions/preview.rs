@@ -5,9 +5,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use kernel::command::execute_command;
+use kernel::state::preview::PreviewMode;
 use slint::ComponentHandle;
 
-use crate::{AppState, AppWindow, sync::refresh};
+use crate::{AppState, AppWindow, sync::preview::sync_current_buffer_preview, sync::refresh};
 
 pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
@@ -18,8 +19,33 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             if let Some(id) = s.editor.previews.active_session {
                 s.editor.previews.close_session(id);
             }
+            s.editor.previews.mode = PreviewMode::Editor;
             s.editor.frame_dirty = true;
             refresh(&weak, &mut s);
+            if let Some(app) = weak.upgrade() {
+                app.invoke_focus_editor();
+            }
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_preview_set_mode(move |mode| {
+            let mut s = state.borrow_mut();
+            let Some(parsed) = PreviewMode::parse(mode.as_str()) else {
+                return;
+            };
+            s.editor.previews.mode = parsed;
+            if parsed != PreviewMode::Editor {
+                sync_current_buffer_preview(&mut s.editor);
+            }
+            s.editor.frame_dirty = true;
+            refresh(&weak, &mut s);
+            if parsed == PreviewMode::Editor
+                && let Some(app) = weak.upgrade()
+            {
+                app.invoke_focus_editor();
+            }
         });
     }
     {

@@ -1,6 +1,6 @@
 use kernel::state::preview::{
-    CustomViewerSpec, PreviewRegistry, ViewerKind, detect_dev_server_url, parse_csv_preview,
-    render_markdown_preview,
+    CustomViewerSpec, PreviewMode, PreviewRegistry, ViewerKind, detect_dev_server_url,
+    parse_csv_preview, render_markdown_preview,
 };
 
 #[test]
@@ -38,12 +38,16 @@ fn preview_session_lifecycle_and_viewports() {
         String::new(),
     );
     assert_eq!(reg.active_session, Some(id));
+    assert_eq!(reg.mode, PreviewMode::Split);
+    reg.mode = PreviewMode::Preview;
+    assert_eq!(reg.mode.as_str(), "preview");
     assert!(reg.set_viewport(id, "mobile"));
     assert_eq!(reg.get(id).unwrap().viewport, "mobile");
     assert!(!reg.set_viewport(id, "invalid-preset"));
     assert!(reg.close_session(id));
     assert!(reg.sessions().is_empty());
     assert_eq!(reg.active_session, None);
+    assert_eq!(reg.mode, PreviewMode::Editor);
 }
 
 #[test]

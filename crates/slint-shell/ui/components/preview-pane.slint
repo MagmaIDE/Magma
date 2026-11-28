@@ -1,6 +1,66 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 
+component ModePill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 22px;
+    width: lbl.preferred-width + 14px;
+    border-radius: 3px;
+    background: root.active ? Theme.accent.transparentize(0.76)
+        : ta.has-hover ? Theme.fill : transparent;
+
+    lbl := Text {
+        text: root.label;
+        color: root.active ? Theme.text-primary : Theme.text-secondary;
+        font-size: 11px;
+        font-weight: root.active ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component PreviewModeBar inherits Rectangle {
+    in property <string> mode: "editor";
+    callback select(string);
+
+    height: 28px;
+    width: row.preferred-width + 8px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.chrome;
+
+    row := HorizontalLayout {
+        x: 4px;
+        y: 3px;
+        spacing: 2px;
+
+        ModePill {
+            label: "Editor";
+            active: root.mode == "editor";
+            clicked => { root.select("editor"); }
+        }
+        ModePill {
+            label: "Split";
+            active: root.mode == "split";
+            clicked => { root.select("split"); }
+        }
+        ModePill {
+            label: "Preview";
+            active: root.mode == "preview";
+            clicked => { root.select("preview"); }
+        }
+    }
+}
+
 export component PreviewPane inherits Rectangle {
     in property <string> kind: "";
     in property <string> title: "Preview";

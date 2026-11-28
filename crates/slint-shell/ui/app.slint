@@ -23,7 +23,7 @@ import { ProgressStrip, ProgressTask } from "components/progress-strip.slint";
 import { StatusBar, StatusSegment } from "components/status-bar.slint";
 import { NotificationStack, NotificationCard } from "components/notification-stack.slint";
 import { EditorView } from "components/editor-view.slint";
-import { PreviewPane } from "components/preview-pane.slint";
+import { PreviewPane, PreviewModeBar } from "components/preview-pane.slint";
 import { DiffBar } from "components/diff-bar.slint";
 import { FindBar } from "components/find-bar.slint";
 import { BottomBar, BottomDock, FindRow, GitHistoryRow, OutputLine, ProblemRow, TestRow } from "components/bottom-dock.slint";
@@ -219,6 +219,8 @@ export component AppWindow inherits Window {
     in property <int> bottom-problems-count: 0;
     in property <int> bottom-terminal-count: 0;
     in property <int> bottom-tests-count: 0;
+    in property <bool> preview-available: false;
+    in property <string> preview-mode: "editor";
     in property <bool> preview-open: false;
     in property <string> preview-kind: "";
     in property <string> preview-title: "Preview";
@@ -451,6 +453,7 @@ export component AppWindow inherits Window {
     callback output-toggle-follow();
     callback test-discover();
     callback preview-close();
+    callback preview-set-mode(string);
     callback preview-set-viewport(string);
     callback preview-open-external(string);
     callback terminal-new();
@@ -827,14 +830,20 @@ export component AppWindow inherits Window {
                         close-diff => { root.command("vc-close-diff"); }
                     }
 
-                    HorizontalLayout {
+                    Rectangle {
                         vertical-stretch: 1;
                         width: 100%;
 
-                        editor-pane := EditorView {
-                            horizontal-stretch: 1;
+                        HorizontalLayout {
+                            width: 100%;
                             height: 100%;
-                            enabled: !root.db-dialog-visible && !root.db-has-tab;
+
+                            editor-pane := EditorView {
+                                horizontal-stretch: root.preview-mode == "preview" ? 0 : 1;
+                                max-width: root.preview-mode == "preview" ? 0px : 100000px;
+                                height: 100%;
+                                visible: root.preview-mode != "preview";
+                                enabled: !root.db-dialog-visible && !root.db-has-tab && root.preview-mode != "preview";
                         pane: root.pane;
                         pane-width: root.pane-width;
                         pane-height: root.pane-height;
@@ -882,8 +891,9 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                        if root.preview-open : PreviewPane {
-                            width: 420px;
+                        if root.preview-open && root.preview-mode != "editor" : PreviewPane {
+                            horizontal-stretch: 1;
+                            min-width: root.preview-mode == "split" ? 320px : 0px;
                             height: 100%;
                             kind: root.preview-kind;
                             title: root.preview-title;
@@ -897,6 +907,14 @@ export component AppWindow inherits Window {
                             close => { root.preview-close(); }
                             set-viewport(p) => { root.preview-set-viewport(p); }
                             open-external(u) => { root.preview-open-external(u); }
+                        }
+                        }
+
+                        if root.preview-available || root.preview-open : PreviewModeBar {
+                            x: parent.width - self.width - 14px;
+                            y: 8px;
+                            mode: root.preview-mode;
+                            select(m) => { root.preview-set-mode(m); }
                         }
                     }
                 }

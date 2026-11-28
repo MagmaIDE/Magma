@@ -3,16 +3,57 @@
 
 use std::path::Path;
 
-use kernel::state::preview::{ViewerKind, parse_csv_preview};
+use kernel::state::Editor;
+use kernel::state::preview::{
+    PreviewMode, ViewerKind, parse_csv_preview, render_markdown_preview,
+};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{AppState, AppWindow, TestRow};
 
-pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
-    let ed = &state.editor;
+fn current_buffer_info(ed: &Editor) -> Option<(String, String, String)> {
+    let win_id = ed.view_tree.focused_window()?;
+    let pane = ed.view_tree.panes().iter().find(|p| p.id == win_id)?;
+    let arc = ed.buffers.get(pane.buffer_id?)?;
+    let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+    let path = buf.path.clone().unwrap_or_else(|| buf.name.clone());
+    let content = buf.slice(0, buf.len()).to_string();
+    Some((path, buf.name.clone(), content))
+}
 
+/// Open or refresh a preview session for the currently focused previewable buffer.
+pub(crate) fn sync_current_buffer_preview(ed: &mut Editor) -> bool {
+    let Some((path, name, raw)) = current_buffer_info(ed) else {
+        return false;
+    };
+    let Some(viewer) = ed.previews.viewer_for_path(&path).cloned() else {
+        return false;
+    };
+    let content = if viewer.kind == ViewerKind::Markdown {
+        render_markdown_preview(&raw)
+    } else {
+        raw
+    };
+    let title = format!("{} — {}", viewer.title, name);
+    if let Some(id) = ed.previews.active_session
+        && let Some(session) = ed.previews.get_mut(id)
+        && session.kind != ViewerKind::WebPreview
+    {
+        session.kind = viewer.kind;
+        session.title = title;
+        session.source_path = Some(path);
+        session.content = content;
+        return true;
+    }
+    ed.previews
+        .open_session(viewer.kind, title, Some(path), None, content);
+    true
+}
+
+pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     // ── Test Explorer ────────────────────────────────────────────────────
-    let test_rows: Vec<TestRow> = ed
+    let test_rows: Vec<TestRow> = state
+        .editor
         .tests
         .items()
         .iter()
@@ -28,7 +69,20 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     app.set_bottom_tests_count(test_rows.len() as i32);
     app.set_test_rows(ModelRc::new(VecModel::from(test_rows)));
 
-    // ── Split Preview Pane ───────────────────────────────────────────────
+    // ── Preview availability & live sync for previewable files ───────────
+    let buf_info = current_buffer_info(&state.editor);
+    let previewable = buf_info
+        .as_ref()
+        .is_some_and(|(path, _, _)| state.editor.previews.viewer_for_path(path).is_some());
+    app.set_preview_available(previewable);
+
+    if previewable && state.editor.previews.mode != PreviewMode::Editor {
+        sync_current_buffer_preview(&mut state.editor);
+    }
+
+    let ed = &state.editor;
+    app.set_preview_mode(ed.previews.mode.as_str().into());
+
     let active = ed
         .previews
         .active_session
@@ -39,7 +93,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
         return;
     };
 
-    app.set_preview_open(true);
+    app.set_preview_open(ed.previews.mode != PreviewMode::Editor);
     app.set_preview_kind(session.kind.as_str().into());
     app.set_preview_title(session.title.as_str().into());
     app.set_preview_url(session.url.as_deref().unwrap_or("").into());

@@ -11,7 +11,7 @@ mod geometry;
 mod hover;
 mod hover_spans;
 mod overlays;
-mod preview;
+pub(crate) mod preview;
 mod render;
 mod run_config;
 pub(crate) mod scrollbar;

@@ -69,12 +69,40 @@ pub struct CsvPreview {
     pub rows: Vec<Vec<String>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PreviewMode {
+    #[default]
+    Editor,
+    Split,
+    Preview,
+}
+
+impl PreviewMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PreviewMode::Editor => "editor",
+            PreviewMode::Split => "split",
+            PreviewMode::Preview => "preview",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.to_ascii_lowercase().as_str() {
+            "editor" => Some(PreviewMode::Editor),
+            "split" => Some(PreviewMode::Split),
+            "preview" | "only" => Some(PreviewMode::Preview),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct PreviewRegistry {
     viewers: Vec<CustomViewerSpec>,
     sessions: Vec<PreviewSession>,
     next_id: u64,
     pub active_session: Option<u64>,
+    pub mode: PreviewMode,
     pub last_dev_server_url: Option<String>,
 }
 
@@ -85,6 +113,7 @@ impl Default for PreviewRegistry {
             sessions: Vec::new(),
             next_id: 1,
             active_session: None,
+            mode: PreviewMode::Editor,
             last_dev_server_url: None,
         };
         let defaults = [
@@ -161,6 +190,9 @@ impl PreviewRegistry {
             zoom: 1.0,
         });
         self.active_session = Some(id);
+        if self.mode == PreviewMode::Editor {
+            self.mode = PreviewMode::Split;
+        }
         id
     }
 
@@ -177,6 +209,9 @@ impl PreviewRegistry {
         self.sessions.retain(|s| s.id != id);
         if self.active_session == Some(id) {
             self.active_session = self.sessions.last().map(|s| s.id);
+        }
+        if self.active_session.is_none() {
+            self.mode = PreviewMode::Editor;
         }
         self.sessions.len() < before
     }
