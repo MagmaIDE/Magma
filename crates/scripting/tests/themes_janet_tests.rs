@@ -20,7 +20,7 @@ fn plugins_dir() -> PathBuf {
         .join("plugins")
 }
 
-const THEME_PLUGINS: [&str; 8] = [
+const THEME_PLUGINS: [&str; 9] = [
     "magma",
     "catppuccin",
     "monokai",
@@ -29,6 +29,7 @@ const THEME_PLUGINS: [&str; 8] = [
     "tokyo-night",
     "noctis",
     "bluloco",
+    "gruvbox",
 ];
 
 fn enable_theme_plugins() {
@@ -52,7 +53,7 @@ fn bundled_theme_plugins_enable_and_register_every_variant() {
             .trim()
             .parse()
             .unwrap();
-        assert_eq!(count, 30, "magma:2 catppuccin:4 monokai:2 ayu:3 dracula:2 tokyo-night:4 noctis:11 bluloco:2");
+        assert_eq!(count, 36, "magma:2 catppuccin:4 monokai:2 ayu:3 dracula:2 tokyo-night:4 noctis:11 bluloco:2 gruvbox:6");
 
         let expected = [
             "magma-dark", "magma-light",
@@ -65,6 +66,8 @@ fn bundled_theme_plugins_enable_and_register_every_variant() {
             "noctis-lilac", "noctis-lux", "noctis-minimus", "noctis-obscuro",
             "noctis-sereno", "noctis-uva", "noctis-viola",
             "bluloco-dark", "bluloco-light",
+            "gruvbox", "gruvbox-dark", "gruvbox-dark-hard", "gruvbox-dark-soft",
+            "gruvbox-light", "gruvbox-light-hard", "gruvbox-light-soft",
         ];
         for name in expected {
             let res = scripting::eval_result(&format!(r#"(if (theme/resolve "{name}") "yes" "no")"#))
@@ -89,7 +92,7 @@ fn plugin_bootstrap_enables_the_core_theme_plugins_on_its_own() {
         scripting::eval(&format!(r#"(plugin/bootstrap "{repo}" "")"#));
 
         let res = scripting::eval_result(r#"(length (theme/list))"#).unwrap_or_default();
-        assert_eq!(res, "30", "bootstrap itself must register every theme");
+        assert_eq!(res, "36", "bootstrap itself must register every theme");
 
         // Core plugins report as loaded, not merely discovered.
         let loaded = scripting::eval_result(
@@ -98,7 +101,7 @@ fn plugin_bootstrap_enables_the_core_theme_plugins_on_its_own() {
         .unwrap_or_default();
         assert_eq!(
             loaded,
-            r#""ayu|bluloco|catppuccin|dracula|magma|monokai|noctis|tokyo-night""#
+            r#""ayu|bluloco|catppuccin|dracula|gruvbox|magma|monokai|noctis|tokyo-night""#
         );
     });
 }
@@ -150,6 +153,9 @@ fn legacy_aliases_resolve_to_the_canonical_ids() {
             ("tokyonight-day", "tokyo-night-light"),
             ("azureus", "noctis-azureus"),
             ("uva", "noctis-uva"),
+            ("gruvbox", "gruvbox-dark"),
+            ("gruvbox-dark-medium", "gruvbox-dark"),
+            ("gruvbox-light-medium", "gruvbox-light"),
         ];
         for (alias, canonical) in aliases {
             let res = scripting::eval_result(&format!(
@@ -203,6 +209,40 @@ fn bluloco_carries_the_official_palette() {
         assert_eq!(light.mode, kernel::state::themes::ThemeMode::Light);
         assert_eq!(light.palette.accent, (0, 153, 225));
         assert_eq!(light.palette.terminal.cursor, (243, 20, 89));
+    });
+}
+
+#[test]
+fn gruvbox_carries_the_official_palette() {
+    janet_test!(ed, {
+        enable_theme_plugins();
+
+        let dark = ed.themes.get("gruvbox-dark").expect("gruvbox-dark registered");
+        assert_eq!(dark.label, "Gruvbox Dark");
+        assert_eq!(dark.mode, kernel::state::themes::ThemeMode::Dark);
+        assert_eq!(dark.palette.surface, (40, 40, 40));
+        assert_eq!(dark.palette.accent, (254, 128, 25));
+        assert_eq!(dark.palette.syntax.string, (184, 187, 38));
+        assert_eq!(dark.palette.syntax.comment, (146, 131, 116));
+        assert_eq!(dark.palette.terminal.ansi[1], (204, 36, 29));
+        assert_eq!(dark.palette.terminal.ansi[9], (251, 73, 52));
+
+        // Hard and soft swap only the editor/terminal background.
+        let hard = ed.themes.get("gruvbox-dark-hard").expect("gruvbox-dark-hard registered");
+        assert_eq!(hard.palette.surface, (29, 32, 33));
+        assert_eq!(hard.palette.terminal.bg, (29, 32, 33));
+        assert_eq!(hard.palette.syntax.string, dark.palette.syntax.string);
+        let soft = ed.themes.get("gruvbox-dark-soft").expect("gruvbox-dark-soft registered");
+        assert_eq!(soft.palette.surface, (50, 48, 47));
+        assert_eq!(soft.palette.terminal.bg, (50, 48, 47));
+
+        // Light uses the faded ramp upstream styles with.
+        let light = ed.themes.get("gruvbox-light").expect("gruvbox-light registered");
+        assert_eq!(light.mode, kernel::state::themes::ThemeMode::Light);
+        assert_eq!(light.palette.surface, (251, 241, 199));
+        assert_eq!(light.palette.syntax.string, (121, 116, 14));
+        assert_eq!(light.palette.syntax.comment, (146, 131, 116));
+        assert_eq!(light.palette.terminal.ansi[9], (157, 0, 6));
     });
 }
 
