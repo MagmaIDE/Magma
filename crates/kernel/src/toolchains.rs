@@ -323,17 +323,49 @@ mod managed_bin_dir_tests {
     }
 }
 
-/// Merge a toolchain's actions into a project's run configurations without
-/// clobbering anything: saved configs keep priority, and toolchain actions
-/// fill the gaps (format, lint, clean, …).  One exception: a toolchain may
-/// mark a built-in default debuggable — the static defaults cannot know
-/// which languages have adapters.  Saved user edits are never touched.
+/// Core action names seeded into the Run Configurations list; auxiliary
+/// lifecycle actions (clean, format, lint, doc, bench, …) stay in the Build
+/// Tools panel unless the user explicitly promotes them.
+const SEEDED_RUN_CONFIG_ACTIONS: &[&str] = &["build", "test", "run"];
+
+/// Merge a toolchain's core run/build/test actions into a project's run
+/// configurations without clobbering anything: saved configs keep priority,
+/// and only `build`, `test`, `run` (plus any `build_before_run` prerequisite
+/// they reference) are seeded.  When a toolchain defines none of those three
+/// (e.g. a validate/plan-only CLI), its first action is seeded so the toolbar
+/// still has an active configuration.  Saved user edits are never touched.
 pub fn merge_run_configs(
     configs: &mut Vec<RunConfig>,
     toolchain: &ToolchainInfo,
     saved_from_disk: bool,
 ) {
+    let mut wanted: std::collections::HashSet<&str> = toolchain
+        .actions
+        .keys()
+        .map(String::as_str)
+        .filter(|name| SEEDED_RUN_CONFIG_ACTIONS.contains(name))
+        .collect();
+    // Pull in any `build_before_run` prerequisite referenced by a seeded action
+    // (e.g. CMake's `configure` chained before `build`) so launching works.
+    let deps: Vec<&str> = wanted
+        .iter()
+        .filter_map(|name| toolchain.actions.get(*name)?.build_before_run.as_deref())
+        .collect();
+    for dep in deps {
+        if toolchain.actions.contains_key(dep) {
+            wanted.insert(dep);
+        }
+    }
+    if wanted.is_empty()
+        && let Some((first, _)) = toolchain.actions.iter().next()
+    {
+        wanted.insert(first.as_str());
+    }
+
     for (name, action) in &toolchain.actions {
+        if !wanted.contains(name.as_str()) {
+            continue;
+        }
         if let Some(existing) = configs.iter_mut().find(|c| &c.name == name) {
             if existing.toolchain.is_none() {
                 existing.toolchain = Some(toolchain.id.clone());

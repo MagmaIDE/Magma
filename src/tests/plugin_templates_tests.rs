@@ -492,6 +492,27 @@ fn merge_run_configs_never_clobbers() {
     // Merging twice is idempotent.
     toolchains::merge_run_configs(&mut configs, &tc, false);
     assert_eq!(configs.len(), 2);
+
+    // Auxiliary lifecycle actions (format, lint, clean, doc) stay out of
+    // run configs — only build, test, run (and their build_before deps) seed.
+    let mut tc_extra = toolchain("test.extra", "x", &["m"]);
+    for extra in ["clean", "format", "lint", "doc", "bench"] {
+        tc_extra.actions.insert(
+            extra.to_string(),
+            ToolchainAction {
+                program: "tool".to_string(),
+                args: vec![extra.to_string()],
+                cwd: None,
+                env: HashMap::new(),
+                build_before_run: None,
+                debuggable: false,
+            },
+        );
+    }
+    let mut seeded = Vec::new();
+    toolchains::merge_run_configs(&mut seeded, &tc_extra, false);
+    let names: Vec<&str> = seeded.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, vec!["build", "run"]);
 }
 
 #[test]
