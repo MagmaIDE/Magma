@@ -60,12 +60,14 @@ fn main() {
         let start = std::time::Instant::now();
         for _ in 0..500 {
             if let Some((start_idx, _, _)) = tree.undo_step() {
-                tree.finish_undo(start_idx);
+                let rev = tree.entry(start_idx).txn.revision_before.0;
+                tree.finish_undo(start_idx, rev);
             }
         }
         for _ in 0..500 {
             if let Some((_, end_idx, _)) = tree.redo_step() {
-                tree.finish_redo(end_idx);
+                let rev = tree.entry(end_idx).txn.revision_after.0;
+                tree.finish_redo(end_idx, rev);
             }
         }
         let elapsed = start.elapsed();
