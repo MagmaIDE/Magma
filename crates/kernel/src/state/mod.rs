@@ -310,6 +310,8 @@ pub struct Editor {
     pub template_jobs: crate::templates::TemplateJobs,
     /// Plugin-registered toolchains / project-type detectors.
     pub toolchains: crate::toolchains::ToolchainRegistry,
+    /// Plugin-registered content-aware framework detection rules.
+    pub frameworks: crate::project::framework::FrameworkRegistry,
     /// Plugin-registered color themes (plugins/<family>/); the shell
     /// resolves the `gui-theme` option here.
     pub themes: themes::ThemeRegistry,
@@ -443,6 +445,7 @@ impl Editor {
             templates: crate::templates::TemplateRegistry::default(),
             template_jobs: crate::templates::TemplateJobs::default(),
             toolchains: crate::toolchains::ToolchainRegistry::default(),
+            frameworks: crate::project::framework::FrameworkRegistry::default(),
             themes: themes::ThemeRegistry::default(),
             agent: AgentManager::new(),
             agent_connections: crate::agent::connections::AgentConnections::default(),

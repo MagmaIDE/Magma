@@ -132,6 +132,7 @@ pub fn init_vm() {
         regs.extend(super::process_api::register());
         regs.extend(super::project_api::register());
         regs.extend(super::project_registry_api::register());
+        regs.extend(super::framework_api::register());
         regs.extend(super::workspace_api::register());
         regs.extend(super::face_api::register());
         regs.extend(super::treesitter_api::register());
@@ -267,6 +268,10 @@ pub fn init_vm() {
     load_builtin(
         "builtins/project.janet",
         include_str!("../../../builtins/project.janet"),
+    );
+    load_builtin(
+        "builtins/frameworks.janet",
+        include_str!("../../../builtins/frameworks.janet"),
     );
     load_builtin(
         "builtins/treesitter.janet",

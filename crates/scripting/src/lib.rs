@@ -316,6 +316,8 @@ mod face_api;
 #[cfg(feature = "janet")]
 mod font_api;
 #[cfg(feature = "janet")]
+mod framework_api;
+#[cfg(feature = "janet")]
 mod fs_api;
 #[cfg(feature = "janet")]
 mod gutter_api;

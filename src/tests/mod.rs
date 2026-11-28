@@ -23,6 +23,7 @@ mod diagnostics_tests;
 mod document_property_tests;
 mod fallback_syntax_tests;
 mod file_reload_tests;
+mod framework_discovery_tests;
 mod indent_tests;
 mod insertable_tests;
 mod line_index_tests;
