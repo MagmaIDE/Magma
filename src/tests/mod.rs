@@ -19,6 +19,7 @@ mod search_ui_tests;
 mod completion_tests;
 mod db_tests;
 mod design_env_tests;
+mod devtools_tests;
 mod diag_version_tests;
 mod diagnostics_tests;
 mod document_property_tests;

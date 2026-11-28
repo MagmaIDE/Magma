@@ -10,6 +10,7 @@ pub use font;
 pub mod completion;
 pub mod cursor;
 pub mod design;
+pub mod devtools;
 pub mod editing;
 pub mod gutter;
 pub mod icons_theme;
@@ -318,6 +319,8 @@ pub struct Editor {
     pub frameworks: crate::project::framework::FrameworkRegistry,
     /// Custom non-text viewer registry and active preview sessions.
     pub previews: preview::PreviewRegistry,
+    /// Discovered tests and their latest pass/fail status.
+    pub tests: devtools::TestExplorerState,
     /// Plugin-registered color themes (plugins/<family>/); the shell
     /// resolves the `gui-theme` option here.
     pub themes: themes::ThemeRegistry,
@@ -454,6 +457,7 @@ impl Editor {
             toolchains: crate::toolchains::ToolchainRegistry::default(),
             frameworks: crate::project::framework::FrameworkRegistry::default(),
             previews: preview::PreviewRegistry::default(),
+            tests: devtools::TestExplorerState::default(),
             themes: themes::ThemeRegistry::default(),
             agent: AgentManager::new(),
             agent_connections: crate::agent::connections::AgentConnections::default(),
