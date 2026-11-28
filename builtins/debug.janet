@@ -1,4 +1,4 @@
-# Debug System — Janet-side integration (Phase 6).
+# Debug System — Janet-side integration
 #
 # Provides:
 #   - Event handlers for debug-stopped, debug-output, debug-session-ended,
@@ -106,7 +106,7 @@
 (command/define "debug/toggle-breakpoint"
   (fn [] (debug/toggle-breakpoint)))
 
-# ── Keybindings (IntelliJ IDEA defaults) ─────────────────────────────────────
+# ── Keybindings ─────────────────────────────────────
 
 (keymap/set "f7"       "dbg-step-in"  :editor)
 (keymap/set "f8"       "dbg-step-over" :editor)

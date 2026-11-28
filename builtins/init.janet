@@ -144,5 +144,3 @@
 (face/define "deprecated-face"
   {:fg (catppuccin-mocha :overlay0) :bg (catppuccin-mocha :base)
    :bold false :italic false :underline false :strikethrough true :dim false})
-
-(print "Magma ready")

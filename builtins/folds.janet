@@ -145,5 +145,3 @@
               (buffer/unfold buf-id (first folded) (last folded))
               (when-let [range (fold-range-at buf-id line-start)]
                 (buffer/fold buf-id (first range) (last range))))))))))
-
-(print "folds loaded")

@@ -163,4 +163,3 @@
 (keymap/set "ctrl-w" "close-buffer")
 
 (keymap/push-layer "editor")
-(print "Standard editor keybindings loaded")

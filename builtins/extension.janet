@@ -50,4 +50,3 @@
           (print "Capabilities for " name ":")
           (each cap caps
             (print "  " cap)))))))
-
