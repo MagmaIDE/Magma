@@ -209,12 +209,22 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
             let overlays: Vec<crate::SplitPaneOverlay> = panes
                 .iter()
                 .map(|(p, area)| {
-                    let title = p
+                    let (title, total) = p
                         .buffer_id
                         .and_then(|bid| ed.buffers.get(bid))
-                        .map(|a| a.lock().unwrap_or_else(|e| e.into_inner()).name.clone())
-                        .unwrap_or_default();
+                        .map(|a| {
+                            let buf = a.lock().unwrap_or_else(|e| e.into_inner());
+                            (buf.name.clone(), buf.line_count())
+                        })
+                        .unwrap_or_else(|| (String::new(), 1));
+                    let visible = (p.height as usize).max(1);
+                    let top = p
+                        .buffer_id
+                        .map(|bid| kernel::render::frame::pane_scroll_top(ed, p, bid, visible))
+                        .unwrap_or(0);
+                    let (sb_size, sb_pos) = super::scrollbar::thumb(total, visible, top);
                     crate::SplitPaneOverlay {
+                        pane_id: p.id.0 as i32,
                         x: area.x as f32 * row_w,
                         y: area.y as f32 * row_h,
                         width: area.width as f32 * row_w,
@@ -223,6 +233,9 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
                         title: title.into(),
                         has_left_divider: area.x > 0,
                         has_top_divider: area.y > 0,
+                        scrollbar_visible: p.buffer_id.is_some() && total > visible,
+                        scrollbar_size: sb_size,
+                        scrollbar_pos: sb_pos,
                     }
                 })
                 .collect();

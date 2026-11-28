@@ -74,6 +74,7 @@ export component AppWindow inherits Window {
     in property <float> scrollbar-size: 1;
     in property <float> scrollbar-pos: 0;
     callback scrollbar-dragged(float);
+    callback pane-scrollbar-dragged(int, float);
     in property <string> pane-message;
     in property <bool> editor-has-buffer: false;
     in property <bool> editor-loading: false;
@@ -632,6 +633,10 @@ export component AppWindow inherits Window {
             MenuItem { title: "Project"; activated => { root.command("rail:0"); } }
             MenuItem { title: "Commit"; activated => { root.command("rail:1"); } }
             MenuSeparator {}
+            MenuItem { title: "Split Right"; activated => { root.command("window-vsplit"); } }
+            MenuItem { title: "Split Down"; activated => { root.command("window-split"); } }
+            MenuItem { title: "Close Split"; activated => { root.command("window-close"); } }
+            MenuSeparator {}
             MenuItem { title: "Toggle Theme"; activated => { root.command("toggle-theme"); } }
             MenuItem { title: "Zoom In"; activated => { root.command("zoom-in"); } }
             MenuItem { title: "Zoom Out"; activated => { root.command("zoom-out"); } }
@@ -927,6 +932,7 @@ export component AppWindow inherits Window {
                         closed(i) => { root.tab-closed(i); }
                         context-menu(i, x, y) => { root.tab-context(i, x, y); }
                         split-requested => { root.command("window-vsplit"); }
+                        split-down-requested => { root.command("window-split"); }
                     }
 
                     if (root.breadcrumb-enabled && root.editor-has-buffer && !root.db-has-tab) || root.preview-available || root.preview-open : Rectangle {
@@ -1018,6 +1024,7 @@ export component AppWindow inherits Window {
                         focused-pane-x: root.focused-pane-x;
                         focused-pane-width: root.focused-pane-width;
                         scrollbar-dragged(f) => { root.scrollbar-dragged(f); }
+                        pane-scrollbar-dragged(id, f) => { root.pane-scrollbar-dragged(id, f); }
                         key(text, ctrl, shift, alt, meta) => {
                             root.key(text, ctrl, shift, alt, meta);
                         }

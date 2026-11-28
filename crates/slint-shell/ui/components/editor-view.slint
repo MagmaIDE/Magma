@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 
 export struct SplitPaneOverlay {
+    pane-id: int,
     x: length,
     y: length,
     width: length,
@@ -9,6 +10,9 @@ export struct SplitPaneOverlay {
     title: string,
     has-left-divider: bool,
     has-top-divider: bool,
+    scrollbar-visible: bool,
+    scrollbar-size: float,
+    scrollbar-pos: float,
 }
 
 export component EditorView inherits Rectangle {
@@ -34,6 +38,7 @@ export component EditorView inherits Rectangle {
     in property <length> focused-pane-x: 0px;
     in property <length> focused-pane-width: 0px;
     callback scrollbar-dragged(float);
+    callback pane-scrollbar-dragged(int, float);
 
     out property <length> view-width: self.width;
     out property <length> view-height: self.height;
@@ -154,7 +159,7 @@ export component EditorView inherits Rectangle {
 
         // Compact filename pill in the top-right corner of each split pane.
         if sp.title != "" : Rectangle {
-            x: parent.width - self.width - 10px;
+            x: parent.width - self.width - (sp.scrollbar-visible ? 16px : 10px);
             y: (sp.has-top-divider ? 2px : 0px) + 6px;
             height: 18px;
             width: min(parent.width - 20px, sp-lbl.preferred-width + 12px);
@@ -243,7 +248,7 @@ export component EditorView inherits Rectangle {
         clicked => { ime.focus(); }
     }
 
-    if root.scrollbar-visible : Rectangle {
+    if root.scrollbar-visible && root.split-panes.length == 0 : Rectangle {
         x: root.width - self.width - (root.minimap-visible ? 90px : 0px);
         y: 0;
         width: 12px;
@@ -267,6 +272,46 @@ export component EditorView inherits Rectangle {
             mouse-cursor: pointer;
             function drag() {
                 root.scrollbar-dragged(clamp(
+                    (self.mouse-y - parent.thumb-h / 2) / max(1px, parent.height - parent.thumb-h),
+                    0, 1));
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    self.drag();
+                }
+            }
+            moved => {
+                if (self.pressed) { self.drag(); }
+            }
+        }
+    }
+
+    for sp in root.split-panes : Rectangle {
+        visible: sp.scrollbar-visible;
+        x: sp.x + sp.width - self.width - (sp.focused && root.minimap-visible ? 90px : 0px);
+        y: sp.y + (sp.has-top-divider ? 2px : 0px);
+        width: 12px;
+        height: max(1px, sp.height - (sp.has-top-divider ? 2px : 0px));
+
+        property <length> thumb-h: max(28px, sp.scrollbar-size * self.height);
+        property <length> thumb-y: sp.scrollbar-pos * (self.height - self.thumb-h);
+
+        Rectangle {
+            x: parent.width - 8px;
+            y: parent.thumb-y;
+            width: 6px;
+            height: parent.thumb-h;
+            border-radius: 3px;
+            background: sp-bar-touch.pressed ? Theme.accent
+                : sp-bar-touch.has-hover ? Theme.text-faint : Theme.fill-strong;
+            animate background { duration: 120ms; }
+        }
+
+        sp-bar-touch := TouchArea {
+            enabled: sp.scrollbar-visible;
+            mouse-cursor: pointer;
+            function drag() {
+                root.pane-scrollbar-dragged(sp.pane-id, clamp(
                     (self.mouse-y - parent.thumb-h / 2) / max(1px, parent.height - parent.thumb-h),
                     0, 1));
             }
