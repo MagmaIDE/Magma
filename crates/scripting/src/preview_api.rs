@@ -2,7 +2,7 @@
 
 use evil_janet::*;
 use kernel::state::preview::{
-    CustomViewerSpec, ViewerKind, detect_dev_server_url, parse_csv_preview,
+    CustomViewerSpec, PreviewMode, ViewerKind, detect_dev_server_url, parse_csv_preview,
     render_markdown_preview,
 };
 
@@ -68,7 +68,13 @@ unsafe extern "C-unwind" fn c_preview_open(argc: i32, argv: *mut Janet) -> Janet
         let path = jtable::get_str(spec, "path");
         let url = jtable::get_str(spec, "url");
         let content = jtable::get_str(spec, "content").unwrap_or_default();
-        let id = ed.previews.open_session(kind, title, path, url, content);
+        let buffer_id = jtable::get_int(spec, "buffer-id").map(|id| id as usize);
+        let id = if let Some(buf_id) = buffer_id {
+            ed.previews
+                .open_for_buffer(buf_id, kind, title, path, content, PreviewMode::Split)
+        } else {
+            ed.previews.open_session(kind, title, path, url, content)
+        };
         ed.frame_dirty = true;
         conv::integer(id as i32)
     })
@@ -94,9 +100,17 @@ unsafe extern "C-unwind" fn c_preview_list(_argc: i32, _argv: *mut Janet) -> Jan
         let sessions = ed.previews.sessions();
         let arr = janet_array(sessions.len() as i32);
         for s in sessions {
-            let tbl = janet_table(6);
+            let tbl = janet_table(8);
             janet_table_put(tbl, conv::keyword("id"), conv::integer(s.id as i32));
+            janet_table_put(
+                tbl,
+                conv::keyword("buffer-id"),
+                s.buffer_id
+                    .map(|id| conv::integer(id as i32))
+                    .unwrap_or_else(conv::nil),
+            );
             janet_table_put(tbl, conv::keyword("kind"), conv::string(s.kind.as_str()));
+            janet_table_put(tbl, conv::keyword("mode"), conv::string(s.mode.as_str()));
             janet_table_put(tbl, conv::keyword("title"), conv::string(&s.title));
             janet_table_put(
                 tbl,

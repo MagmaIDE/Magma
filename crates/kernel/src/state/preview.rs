@@ -6,6 +6,9 @@
 use std::path::Path;
 
 pub use crate::state::preview_md::{MarkdownBlock, MarkdownLink, parse_markdown_blocks};
+pub use crate::state::preview_parse::{
+    detect_dev_server_url, parse_csv_preview, render_markdown_preview,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ViewerKind {
@@ -56,6 +59,7 @@ pub struct CustomViewerSpec {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreviewSession {
     pub id: u64,
+    pub buffer_id: Option<usize>,
     pub kind: ViewerKind,
     pub title: String,
     pub source_path: Option<String>,
@@ -63,6 +67,7 @@ pub struct PreviewSession {
     pub content: String,
     pub viewport: String,
     pub zoom: f32,
+    pub mode: PreviewMode,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,8 +186,14 @@ impl PreviewRegistry {
     ) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
+        let mode = if self.mode == PreviewMode::Editor {
+            PreviewMode::Split
+        } else {
+            self.mode
+        };
         self.sessions.push(PreviewSession {
             id,
+            buffer_id: None,
             kind,
             title,
             source_path,
@@ -190,12 +201,87 @@ impl PreviewRegistry {
             content,
             viewport: "desktop".into(),
             zoom: 1.0,
+            mode,
         });
         self.active_session = Some(id);
-        if self.mode == PreviewMode::Editor {
-            self.mode = PreviewMode::Split;
-        }
+        self.mode = mode;
         id
+    }
+
+    pub fn open_for_buffer(
+        &mut self,
+        buffer_id: usize,
+        kind: ViewerKind,
+        title: String,
+        source_path: Option<String>,
+        content: String,
+        mode: PreviewMode,
+    ) -> u64 {
+        if let Some(session) = self.session_for_buffer_mut(buffer_id) {
+            session.kind = kind;
+            session.title = title;
+            session.source_path = source_path;
+            session.content = content;
+            session.mode = mode;
+            return session.id;
+        }
+        let id = self.next_id;
+        self.next_id += 1;
+        self.sessions.push(PreviewSession {
+            id,
+            buffer_id: Some(buffer_id),
+            kind,
+            title,
+            source_path,
+            url: None,
+            content,
+            viewport: "desktop".into(),
+            zoom: 1.0,
+            mode,
+        });
+        id
+    }
+
+    pub fn session_for_buffer(&self, buffer_id: usize) -> Option<&PreviewSession> {
+        self.sessions.iter().find(|s| s.buffer_id == Some(buffer_id))
+    }
+
+    pub fn session_for_buffer_mut(&mut self, buffer_id: usize) -> Option<&mut PreviewSession> {
+        self.sessions
+            .iter_mut()
+            .find(|s| s.buffer_id == Some(buffer_id))
+    }
+
+    pub fn mode_for_buffer(&self, buffer_id: usize) -> PreviewMode {
+        self.session_for_buffer(buffer_id)
+            .map(|s| s.mode)
+            .unwrap_or(PreviewMode::Editor)
+    }
+
+    pub fn set_buffer_mode(&mut self, buffer_id: usize, mode: PreviewMode) {
+        if let Some(session) = self.session_for_buffer_mut(buffer_id) {
+            session.mode = mode;
+        }
+    }
+
+    pub fn close_for_buffer(&mut self, buffer_id: usize) -> bool {
+        let before = self.sessions.len();
+        self.sessions.retain(|s| s.buffer_id != Some(buffer_id));
+        if let Some(active) = self.active_session
+            && self.get(active).is_none()
+        {
+            self.active_session = self.sessions.iter().rev().find(|s| s.buffer_id.is_none()).map(|s| s.id);
+        }
+        self.sessions.len() < before
+    }
+
+    pub fn standalone_session(&self) -> Option<&PreviewSession> {
+        if self.mode == PreviewMode::Editor {
+            return None;
+        }
+        self.active_session
+            .and_then(|id| self.get(id))
+            .filter(|s| s.buffer_id.is_none() && s.mode != PreviewMode::Editor)
     }
 
     pub fn get(&self, id: u64) -> Option<&PreviewSession> {
@@ -210,7 +296,7 @@ impl PreviewRegistry {
         let before = self.sessions.len();
         self.sessions.retain(|s| s.id != id);
         if self.active_session == Some(id) {
-            self.active_session = self.sessions.last().map(|s| s.id);
+            self.active_session = self.sessions.iter().rev().find(|s| s.buffer_id.is_none()).map(|s| s.id);
         }
         if self.active_session.is_none() {
             self.mode = PreviewMode::Editor;
@@ -233,151 +319,5 @@ impl PreviewRegistry {
     pub fn sessions(&self) -> &[PreviewSession] {
         &self.sessions
     }
-}
-
-/// Detect a local dev-server URL (`http://localhost:...`, `http://127.0.0.1:...`,
-/// `http://[::1]:...`) in a line of task or terminal output.
-pub fn detect_dev_server_url(line: &str) -> Option<String> {
-    for prefix in [
-        "http://localhost:",
-        "https://localhost:",
-        "http://127.0.0.1:",
-        "https://127.0.0.1:",
-        "http://[::1]:",
-        "http://0.0.0.0:",
-    ] {
-        if let Some(start) = line.find(prefix) {
-            let rest = &line[start..];
-            let end = rest
-                .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ')' | ']' | '>' | ','))
-                .unwrap_or(rest.len());
-            let url = rest[..end].trim_end_matches('/');
-            if url.len() > prefix.len() {
-                return Some(url.to_string());
-            }
-        }
-    }
-    None
-}
-
-/// Parse CSV or TSV text into headers and rows, honoring RFC-4180 quotes.
-pub fn parse_csv_preview(text: &str, max_rows: usize) -> CsvPreview {
-    let mut lines = text.lines().filter(|l| !l.trim().is_empty());
-    let Some(first) = lines.next() else {
-        return CsvPreview {
-            headers: Vec::new(),
-            rows: Vec::new(),
-        };
-    };
-    let delim = if first.contains('\t') && !first.contains(',') {
-        '\t'
-    } else {
-        ','
-    };
-    let headers = split_delimited_row(first, delim);
-    let mut rows = Vec::new();
-    for line in lines.take(max_rows) {
-        rows.push(split_delimited_row(line, delim));
-    }
-    CsvPreview { headers, rows }
-}
-
-fn split_delimited_row(line: &str, delim: char) -> Vec<String> {
-    let mut cells = Vec::new();
-    let mut cur = String::new();
-    let mut in_quotes = false;
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        if in_quotes {
-            if c == '"' {
-                if chars.peek() == Some(&'"') {
-                    chars.next();
-                    cur.push('"');
-                } else {
-                    in_quotes = false;
-                }
-            } else {
-                cur.push(c);
-            }
-        } else if c == '"' {
-            in_quotes = true;
-        } else if c == delim {
-            cells.push(cur.trim().to_string());
-            cur.clear();
-        } else {
-            cur.push(c);
-        }
-    }
-    cells.push(cur.trim().to_string());
-    cells
-}
-
-/// Convert Markdown (including fenced Mermaid / code blocks) into clean HTML
-/// suitable for a live preview pane.
-pub fn render_markdown_preview(md: &str) -> String {
-    let mut html = String::with_capacity(md.len() + 128);
-    let mut in_code: Option<String> = None;
-    let mut in_list = false;
-
-    for line in md.lines() {
-        if let Some(lang) = &in_code {
-            if line.trim_start().starts_with("```") {
-                if lang == "mermaid" {
-                    html.push_str("</div>\n");
-                } else {
-                    html.push_str("</code></pre>\n");
-                }
-                in_code = None;
-            } else {
-                html.push_str(&escape_html(line));
-                html.push('\n');
-            }
-            continue;
-        }
-        let trimmed = line.trim_start();
-        if let Some(rest) = trimmed.strip_prefix("```") {
-            if in_list {
-                html.push_str("</ul>\n");
-                in_list = false;
-            }
-            let lang = rest.trim().to_ascii_lowercase();
-            if lang == "mermaid" {
-                html.push_str("<div class=\"mermaid\">\n");
-            } else {
-                html.push_str(&format!("<pre><code class=\"lang-{}\">", escape_html(&lang)));
-            }
-            in_code = Some(lang);
-            continue;
-        }
-        if let Some(item) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
-            if !in_list {
-                html.push_str("<ul>\n");
-                in_list = true;
-            }
-            html.push_str(&format!("<li>{}</li>\n", escape_html(item)));
-            continue;
-        }
-        if in_list {
-            html.push_str("</ul>\n");
-            in_list = false;
-        }
-        let hashes = trimmed.bytes().take_while(|&b| b == b'#').count();
-        if (1..=6).contains(&hashes) && trimmed.as_bytes().get(hashes) == Some(&b' ') {
-            let body = escape_html(trimmed[hashes + 1..].trim());
-            html.push_str(&format!("<h{hashes}>{body}</h{hashes}>\n"));
-        } else if !trimmed.is_empty() {
-            html.push_str(&format!("<p>{}</p>\n", escape_html(trimmed)));
-        }
-    }
-    if in_list {
-        html.push_str("</ul>\n");
-    }
-    html
-}
-
-fn escape_html(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
 }
 

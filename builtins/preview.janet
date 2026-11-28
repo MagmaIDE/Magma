@@ -16,6 +16,7 @@
             (def kind (get viewer :kind "markdown"))
             (def raw (buffer/slice buf 0 (buffer/len buf)))
             (def id (preview/open {:kind kind
+                                   :buffer-id buf
                                    :title (string (get viewer :title "Preview") " — " (buffer/name buf))
                                    :path path
                                    :content raw}))

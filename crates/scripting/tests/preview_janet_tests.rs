@@ -32,4 +32,32 @@ mod tests {
             );
         });
     }
+
+    #[test]
+    fn preview_open_with_buffer_id_ties_session_to_buffer() {
+        janet_test!(ed, {
+            let buf_a = ed.create_buffer("doc.md");
+            let buf_b = ed.create_buffer("other.md");
+
+            scripting::eval(&format!(
+                r###"(do
+                     (def id (preview/open {{:kind "markdown" :buffer-id {buf_a} :title "Doc" :path "doc.md" :content "# Doc\n"}}))
+                     (def items (preview/list))
+                     (assert (= (length items) 1))
+                     (assert (= (get (first items) :id) id))
+                     (assert (= (get (first items) :buffer-id) {buf_a}))
+                     (assert (= (get (first items) :mode) "split")))"###
+            ));
+
+            assert_eq!(
+                ed.previews.mode_for_buffer(buf_a),
+                kernel::state::preview::PreviewMode::Split
+            );
+            assert_eq!(
+                ed.previews.mode_for_buffer(buf_b),
+                kernel::state::preview::PreviewMode::Editor
+            );
+            assert!(ed.previews.session_for_buffer(buf_b).is_none());
+        });
+    }
 }

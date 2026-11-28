@@ -225,8 +225,8 @@ export component AppWindow inherits Window {
     in property <bool> preview-available: false;
     in property <string> preview-mode: "editor";
     in property <bool> preview-open: false;
+    in-out property <length> preview-width: 440px;
     in property <string> preview-kind: "";
-    in property <string> preview-title: "Preview";
     in property <string> preview-url: "";
     in property <string> preview-viewport: "desktop";
     in property <string> preview-body-text: "";
@@ -471,6 +471,7 @@ export component AppWindow inherits Window {
     callback preview-set-viewport(string);
     callback preview-open-external(string);
     callback preview-copy-code(string);
+    callback preview-resized(length, length);
     callback terminal-new();
     callback terminal-focus(int);
     callback terminal-close(int);
@@ -925,10 +926,40 @@ export component AppWindow inherits Window {
                         split-requested => { root.command("window-vsplit"); }
                     }
 
-                    Breadcrumb {
-                        segments: root.breadcrumbs;
-                        visible: root.breadcrumb-enabled && root.editor-has-buffer && !root.db-has-tab;
-                        segment-clicked(i) => { root.breadcrumb-clicked(i); }
+                    if (root.breadcrumb-enabled && root.editor-has-buffer && !root.db-has-tab) || root.preview-available || root.preview-open : Rectangle {
+                        height: (root.preview-available || root.preview-open) ? 28px : Theme.breadcrumb-height;
+                        background: Theme.surface;
+
+                        HorizontalLayout {
+                            padding-right: (root.preview-available || root.preview-open) ? 8px : 0px;
+                            spacing: 8px;
+
+                            if root.breadcrumb-enabled && root.editor-has-buffer && !root.db-has-tab : Breadcrumb {
+                                horizontal-stretch: 1;
+                                height: 100%;
+                                segments: root.breadcrumbs;
+                                segment-clicked(i) => { root.breadcrumb-clicked(i); }
+                            }
+
+                            if !(root.breadcrumb-enabled && root.editor-has-buffer && !root.db-has-tab) : Rectangle {
+                                horizontal-stretch: 1;
+                            }
+
+                            if root.preview-available || root.preview-open : VerticalLayout {
+                                alignment: center;
+                                PreviewModeBar {
+                                    mode: root.preview-mode;
+                                    select(m) => { root.preview-set-mode(m); }
+                                }
+                            }
+                        }
+
+                        if root.preview-available || root.preview-open : Rectangle {
+                            y: parent.height - 1px;
+                            width: 100%;
+                            height: 1px;
+                            background: Theme.border.transparentize(0.45);
+                        }
                     }
 
                     if root.diff-active : DiffBar {
@@ -953,7 +984,7 @@ export component AppWindow inherits Window {
                         vertical-stretch: 1;
                         width: 100%;
 
-                        HorizontalLayout {
+                        editor-split := HorizontalLayout {
                             width: 100%;
                             height: 100%;
 
@@ -1010,17 +1041,40 @@ export component AppWindow inherits Window {
                         }
                     }
 
+                        if root.preview-open && root.preview-mode == "split" : Rectangle {
+                            width: 5px;
+                            background: preview-resize.has-hover || preview-resize.pressed
+                                ? Theme.accent.transparentize(0.65) : transparent;
+
+                            Rectangle {
+                                x: 2px;
+                                width: 1px;
+                                height: 100%;
+                                background: preview-resize.has-hover || preview-resize.pressed ? Theme.accent : Theme.border;
+                            }
+
+                            preview-resize := TouchArea {
+                                mouse-cursor: ew-resize;
+                                moved => {
+                                    if self.pressed {
+                                        root.preview-resized(self.pressed-x - self.mouse-x, editor-split.width);
+                                    }
+                                }
+                            }
+                        }
+
                         if root.preview-open && root.preview-mode != "editor" : PreviewPane {
-                            horizontal-stretch: 1;
-                            min-width: root.preview-mode == "split" ? 320px : 0px;
+                            horizontal-stretch: root.preview-mode == "preview" ? 1 : 0;
+                            min-width: root.preview-mode == "split" ? root.preview-width : 0px;
+                            max-width: root.preview-mode == "split" ? root.preview-width : 100000px;
                             height: 100%;
                             kind: root.preview-kind;
-                            title: root.preview-title;
                             url: root.preview-url;
                             viewport: root.preview-viewport;
                             body-text: root.preview-body-text;
                             preview-image: root.preview-image;
                             has-image: root.preview-has-image;
+                            show-divider: false;
                             csv-headers: root.preview-csv-headers;
                             csv-rows: root.preview-csv-rows;
                             md-blocks: root.preview-md-blocks;
@@ -1040,13 +1094,6 @@ export component AppWindow inherits Window {
                             key(text, ctrl, shift, alt, meta) => {
                                 root.key(text, ctrl, shift, alt, meta);
                             }
-                        }
-
-                        if root.preview-available || root.preview-open : PreviewModeBar {
-                            x: parent.width - self.width - 14px;
-                            y: 8px;
-                            mode: root.preview-mode;
-                            select(m) => { root.preview-set-mode(m); }
                         }
 
                         // ── Find bar (anchored to the editor viewport) ───

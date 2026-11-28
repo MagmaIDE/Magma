@@ -110,3 +110,37 @@ fn parses_csv_with_quotes_and_renders_markdown_with_mermaid() {
     assert_eq!(rich[3].kind, "ordered");
     assert_eq!(rich[3].lang, "1.");
 }
+
+#[test]
+fn previews_are_tied_to_their_buffer_and_cleaned_up_on_drop() {
+    let mut ed = super::helpers::make_editor();
+    let buf_a = ed.create_buffer("README.md");
+    let buf_b = ed.create_buffer("NOTES.md");
+
+    let id_a = ed.previews.open_for_buffer(
+        buf_a,
+        ViewerKind::Markdown,
+        "Markdown — README.md".into(),
+        Some("README.md".into()),
+        "# A\n".into(),
+        PreviewMode::Split,
+    );
+
+    assert_eq!(ed.previews.mode_for_buffer(buf_a), PreviewMode::Split);
+    assert_eq!(ed.previews.session_for_buffer(buf_a).unwrap().id, id_a);
+
+    // Opening or switching to another buffer does not inherit buffer A's preview.
+    assert_eq!(ed.previews.mode_for_buffer(buf_b), PreviewMode::Editor);
+    assert!(ed.previews.session_for_buffer(buf_b).is_none());
+    assert!(ed.previews.standalone_session().is_none());
+
+    // Updating buffer A's mode preserves its session and leaves buffer B untouched.
+    ed.previews.set_buffer_mode(buf_a, PreviewMode::Preview);
+    assert_eq!(ed.previews.mode_for_buffer(buf_a), PreviewMode::Preview);
+    assert_eq!(ed.previews.mode_for_buffer(buf_b), PreviewMode::Editor);
+
+    // Dropping buffer A cleans up its preview session.
+    ed.drop_buffer(buf_a);
+    assert!(ed.previews.session_for_buffer(buf_a).is_none());
+    assert_eq!(ed.previews.mode_for_buffer(buf_a), PreviewMode::Editor);
+}

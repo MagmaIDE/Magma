@@ -66,6 +66,14 @@ pub unsafe fn get_bool(v: Janet, key: &str) -> Option<bool> {
     }
 }
 
+/// `spec[key]` as an integer, or None.
+pub unsafe fn get_int(v: Janet, key: &str) -> Option<i32> {
+    unsafe {
+        let mut argv = get(v, key);
+        super::conv::get_int(1, &mut argv, 0)
+    }
+}
+
 /// `spec[key]` as an array/tuple of strings/keywords, or None.
 pub unsafe fn get_str_array(v: Janet, key: &str) -> Option<Vec<String>> {
     unsafe {

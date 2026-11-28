@@ -28,37 +28,32 @@ fn hash_content(s: &str) -> u64 {
     h.finish()
 }
 
-fn current_buffer_info(ed: &Editor) -> Option<(String, String, String)> {
+pub(crate) fn current_buffer_id(ed: &Editor) -> Option<usize> {
     let win_id = ed.view_tree.focused_window()?;
     let pane = ed.view_tree.panes().iter().find(|p| p.id == win_id)?;
-    let arc = ed.buffers.get(pane.buffer_id?)?;
+    pane.buffer_id
+}
+
+fn current_buffer_info(ed: &Editor) -> Option<(usize, String, String, String)> {
+    let buf_id = current_buffer_id(ed)?;
+    let arc = ed.buffers.get(buf_id)?;
     let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
     let path = buf.path.clone().unwrap_or_else(|| buf.name.clone());
     let content = buf.slice(0, buf.len()).to_string();
-    Some((path, buf.name.clone(), content))
+    Some((buf_id, path, buf.name.clone(), content))
 }
 
-/// Open or refresh a preview session for the currently focused previewable buffer.
-pub(crate) fn sync_current_buffer_preview(ed: &mut Editor) -> bool {
-    let Some((path, name, raw)) = current_buffer_info(ed) else {
+/// Open or refresh the preview session tied to the currently focused buffer.
+pub(crate) fn sync_current_buffer_preview(ed: &mut Editor, mode: PreviewMode) -> bool {
+    let Some((buf_id, path, name, raw)) = current_buffer_info(ed) else {
         return false;
     };
     let Some(viewer) = ed.previews.viewer_for_path(&path).cloned() else {
         return false;
     };
     let title = format!("{} — {}", viewer.title, name);
-    if let Some(id) = ed.previews.active_session
-        && let Some(session) = ed.previews.get_mut(id)
-        && session.kind != ViewerKind::WebPreview
-    {
-        session.kind = viewer.kind;
-        session.title = title;
-        session.source_path = Some(path);
-        session.content = raw;
-        return true;
-    }
     ed.previews
-        .open_session(viewer.kind, title, Some(path), None, raw);
+        .open_for_buffer(buf_id, viewer.kind, title, Some(path), raw, mode);
     true
 }
 
@@ -94,22 +89,27 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
 
     // ── Preview availability & live sync for previewable files ───────────
     let buf_info = current_buffer_info(&state.editor);
+    let buf_id = buf_info.as_ref().map(|(id, _, _, _)| *id);
     let previewable = buf_info
         .as_ref()
-        .is_some_and(|(path, _, _)| state.editor.previews.viewer_for_path(path).is_some());
+        .is_some_and(|(_, path, _, _)| state.editor.previews.viewer_for_path(path).is_some());
     app.set_preview_available(previewable);
 
-    if previewable && state.editor.previews.mode != PreviewMode::Editor {
-        sync_current_buffer_preview(&mut state.editor);
+    if previewable && let Some(id) = buf_id {
+        let buf_mode = state.editor.previews.mode_for_buffer(id);
+        if buf_mode != PreviewMode::Editor {
+            sync_current_buffer_preview(&mut state.editor, buf_mode);
+        }
     }
 
     let ed = &state.editor;
-    app.set_preview_mode(ed.previews.mode.as_str().into());
+    let active = buf_id
+        .and_then(|id| ed.previews.session_for_buffer(id))
+        .filter(|s| s.mode != PreviewMode::Editor)
+        .or_else(|| ed.previews.standalone_session());
 
-    let active = ed
-        .previews
-        .active_session
-        .and_then(|id| ed.previews.get(id));
+    let mode = active.map(|s| s.mode).unwrap_or(PreviewMode::Editor);
+    app.set_preview_mode(mode.as_str().into());
 
     let Some(session) = active else {
         app.set_preview_open(false);
@@ -117,9 +117,8 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
         return;
     };
 
-    app.set_preview_open(ed.previews.mode != PreviewMode::Editor);
+    app.set_preview_open(true);
     app.set_preview_kind(session.kind.as_str().into());
-    app.set_preview_title(session.title.as_str().into());
     app.set_preview_url(session.url.as_deref().unwrap_or("").into());
     app.set_preview_viewport(session.viewport.as_str().into());
 

@@ -2448,13 +2448,13 @@ Resolve the custom viewer registered for `path`.
 
 ### `(preview/open spec)` → integer
 
-Open a live preview or custom viewer session and return its session id.
+Open a live preview or custom viewer session (optionally tied to `:buffer-id`) and return its session id.
 
 ### `(preview/close id)` → bool
 
 Close a preview session by id.
 
-### `(preview/list)` → `[{:id :kind :title :path :url :viewport} …]`
+### `(preview/list)` → `[{:id :buffer-id :kind :mode :title :path :url :viewport} …]`
 
 List all open preview sessions.
 
