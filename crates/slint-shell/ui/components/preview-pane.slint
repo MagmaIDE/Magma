@@ -204,8 +204,12 @@ export component PreviewPane inherits Rectangle {
             if !root.has-image && root.kind == "csv" : ScrollView {
                 width: 100%;
                 height: 100%;
-                VerticalLayout {
+                content-width: self.visible-width;
+                content-height: csv-body.preferred-height;
+                csv-body := VerticalLayout {
+                    width: parent.visible-width;
                     padding: 8px;
+                    padding-bottom: 28px;
                     spacing: 2px;
                     alignment: start;
 
@@ -289,8 +293,12 @@ export component PreviewPane inherits Rectangle {
             if !root.has-image && root.kind == "markdown" : ScrollView {
                 width: 100%;
                 height: 100%;
-                VerticalLayout {
+                content-width: self.visible-width;
+                content-height: md-body.preferred-height;
+                md-body := VerticalLayout {
+                    width: parent.visible-width;
                     padding: 18px;
+                    padding-bottom: 40px;
                     spacing: 10px;
                     alignment: start;
 
@@ -398,8 +406,12 @@ export component PreviewPane inherits Rectangle {
             if !root.has-image && root.kind != "csv" && root.kind != "web" && root.kind != "markdown" : ScrollView {
                 width: 100%;
                 height: 100%;
-                VerticalLayout {
+                content-width: self.visible-width;
+                content-height: raw-body.preferred-height;
+                raw-body := VerticalLayout {
+                    width: parent.visible-width;
                     padding: 12px;
+                    padding-bottom: 32px;
                     alignment: start;
                     Text {
                         text: root.body-text;
