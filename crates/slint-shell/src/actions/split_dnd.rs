@@ -165,6 +165,108 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             refresh(&weak, &mut s);
         });
     }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_tree_file_drag_moved(move |path, abs_x, abs_y| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let s = state.borrow();
+            if s.dirs.contains(path.as_str()) {
+                app.set_split_drop_visible(false);
+                return;
+            }
+            if let Some((_, _, dx, dy, dw, dh, label)) = hit_pane(&app, &s, abs_x, abs_y) {
+                app.set_split_drop_x(dx);
+                app.set_split_drop_y(dy);
+                app.set_split_drop_width(dw);
+                app.set_split_drop_height(dh);
+                app.set_split_drop_label(label.into());
+                app.set_split_drop_visible(true);
+            } else {
+                app.set_split_drop_visible(false);
+            }
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_tree_file_drag_ended(move |path, abs_x, abs_y| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            app.set_split_drop_visible(false);
+            let mut s = state.borrow_mut();
+            if s.dirs.contains(path.as_str()) {
+                return;
+            }
+            let Some((target_id, zone, _, _, _, _, _)) = hit_pane(&app, &s, abs_x, abs_y) else {
+                return;
+            };
+            let Some(buf_id) = open_or_find_buffer(&mut s.editor, path.as_str()) else {
+                return;
+            };
+            s.editor.db.active_tab = None;
+            match zone {
+                DropZone::Center => {
+                    s.editor.view_tree.set_buffer(target_id, buf_id);
+                    s.editor.view_tree.focus(target_id);
+                }
+                DropZone::Left | DropZone::Right | DropZone::Top | DropZone::Bottom => {
+                    let (dir, before) = match zone {
+                        DropZone::Left => (SplitDirection::Horizontal, true),
+                        DropZone::Right => (SplitDirection::Horizontal, false),
+                        DropZone::Top => (SplitDirection::Vertical, true),
+                        DropZone::Bottom => (SplitDirection::Vertical, false),
+                        DropZone::Center => unreachable!(),
+                    };
+                    if let Some(new_id) = s.editor.view_tree.split_pane(target_id, dir, before) {
+                        s.editor.view_tree.set_buffer(new_id, buf_id);
+                        s.editor.fork_view_for_window(new_id, buf_id);
+                        s.editor.view_tree.focus(new_id);
+                    }
+                }
+            }
+            s.editor.frame_dirty = true;
+            refresh(&weak, &mut s);
+        });
+    }
+}
+
+fn open_or_find_buffer(ed: &mut kernel::state::Editor, raw_path: &str) -> Option<usize> {
+    let resolved =
+        kernel::project::resolve_path(ed.project_manager.project.root.as_deref(), raw_path);
+    for (k, arc) in ed.buffers.iter() {
+        let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+        if buf.path.as_deref() == Some(resolved.as_str()) {
+            return Some(k);
+        }
+    }
+    let content = ed.fs.read(&resolved).ok()?;
+    let name = std::path::Path::new(&resolved)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| resolved.clone());
+    let key = ed.create_buffer_from_str(&name, &content);
+    if let Some(arc) = ed.buffers.get(key) {
+        arc.lock().unwrap_or_else(|e| e.into_inner()).path = Some(resolved.clone());
+    }
+    ed.events.emit_typed(
+        kernel::event::keys::events::BUFFER_CREATED,
+        kernel::event::payload::BufferCreatedPayload {
+            buffer_id: key.to_string(),
+            name,
+            path: resolved,
+        },
+    );
+    ed.events.emit_typed(
+        kernel::event::keys::events::BUFFER_FOCUSED,
+        kernel::event::payload::BufferFocusedPayload {
+            buffer_id: key.to_string(),
+        },
+    );
+    Some(key)
 }
 
 #[cfg(test)]

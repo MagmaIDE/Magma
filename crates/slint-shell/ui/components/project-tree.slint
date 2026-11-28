@@ -61,6 +61,11 @@ component TreeRow inherits Rectangle {
     in property <bool> selected: false;
     callback activated();
     callback context-menu(length, length);
+    callback drag-moved(length, length);
+    callback drag-ended(length, length);
+
+    property <bool> dragging: false;
+    property <bool> suppress-click: false;
 
     property <length> indent: item.depth * 14px;
     property <bool> has-git: item.git-status != "";
@@ -202,13 +207,40 @@ component TreeRow inherits Rectangle {
     }
 
     touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.activated(); }
+        mouse-cursor: root.dragging ? grabbing : pointer;
+        clicked => {
+            if (root.suppress-click) {
+                root.suppress-click = false;
+            } else {
+                root.activated();
+            }
+        }
+
+        moved => {
+            if (self.pressed && !item.is-dir) {
+                if (!root.dragging && (abs(self.mouse-x - self.pressed-x) > 8px || abs(self.mouse-y - self.pressed-y) > 8px)) {
+                    root.dragging = true;
+                    root.suppress-click = true;
+                }
+                if (root.dragging) {
+                    root.drag-moved(self.absolute-position.x + self.mouse-x,
+                                    self.absolute-position.y + self.mouse-y);
+                }
+            }
+        }
 
         pointer-event(event) => {
-            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
-                root.context-menu(self.absolute-position.x + self.mouse-x,
-                                  self.absolute-position.y + self.mouse-y);
+            if (event.kind == PointerEventKind.down) {
+                root.suppress-click = false;
+                if (event.button == PointerEventButton.right) {
+                    root.context-menu(self.absolute-position.x + self.mouse-x,
+                                      self.absolute-position.y + self.mouse-y);
+                }
+            }
+            if (event.kind == PointerEventKind.up && root.dragging) {
+                root.dragging = false;
+                root.drag-ended(self.absolute-position.x + self.mouse-x,
+                                self.absolute-position.y + self.mouse-y);
             }
         }
     }
@@ -229,6 +261,8 @@ export component ProjectTree inherits Rectangle {
 
     callback activated(string);
     callback context-menu(string, length, length);
+    callback file-drag-moved(string, length, length);
+    callback file-drag-ended(string, length, length);
     callback toolbar(string);
     callback filter-edited();
 
@@ -482,6 +516,8 @@ export component ProjectTree inherits Rectangle {
                 selected: row.path == root.selected-path;
                 activated => { root.activated(row.path); }
                 context-menu(x, y) => { root.context-menu(row.path, x, y); }
+                drag-moved(x, y) => { root.file-drag-moved(row.path, x, y); }
+                drag-ended(x, y) => { root.file-drag-ended(row.path, x, y); }
             }
         }
     }

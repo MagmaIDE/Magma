@@ -431,6 +431,8 @@ export component AppWindow inherits Window {
     callback tab-drag-moved(int, length, length);
     callback tab-drag-ended(int, length, length);
     callback tree-clicked(string);
+    callback tree-file-drag-moved(string, length, length);
+    callback tree-file-drag-ended(string, length, length);
     callback tree-toolbar(string);
     callback tree-filter-edited();
     callback rail-selected(int);
@@ -840,6 +842,8 @@ export component AppWindow inherits Window {
                 auto-select: root.tree-auto-select;
                 activated(path) => { root.tree-clicked(path); }
                 context-menu(path, x, y) => { root.tree-context(path, x, y); }
+                file-drag-moved(path, x, y) => { root.tree-file-drag-moved(path, x, y); }
+                file-drag-ended(path, x, y) => { root.tree-file-drag-ended(path, x, y); }
                 toolbar(action) => { root.tree-toolbar(action); }
                 filter-edited => { root.tree-filter-edited(); }
             }

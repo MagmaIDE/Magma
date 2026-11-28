@@ -41,8 +41,8 @@ fn cursor_anchor(ed: &kernel::state::Editor, row_w: f32, row_h: f32) -> (f32, f3
         st.cursor_col,
     );
     let screen_col = st.cursor_col + inline_shift;
-    let x = (gutter + screen_col.saturating_sub(scroll_left)) as f32 * row_w;
-    let y = (header_rows as f32 + st.cursor_vis_row as f32) * row_h;
+    let x = (pane.x as usize + gutter + screen_col.saturating_sub(scroll_left)) as f32 * row_w;
+    let y = (pane.y as f32 + header_rows as f32 + st.cursor_vis_row as f32) * row_h;
     let visible = visible_rows.saturating_sub(header_rows);
     (
         x,
@@ -206,6 +206,18 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
         let panes = kernel::render::frame::frame_panes(ed);
         let focused_win = ed.view_tree.focused_window();
         if panes.len() > 1 {
+            let max_right = panes
+                .iter()
+                .map(|(_, a)| a.x + a.width)
+                .max()
+                .unwrap_or(0);
+            let max_bottom = panes
+                .iter()
+                .map(|(_, a)| a.y + a.height)
+                .max()
+                .unwrap_or(0);
+            let view_w = app.get_editor_view_width();
+            let view_h = app.get_editor_view_height();
             let overlays: Vec<crate::SplitPaneOverlay> = panes
                 .iter()
                 .map(|(p, area)| {
@@ -223,12 +235,24 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
                         .map(|bid| kernel::render::frame::pane_scroll_top(ed, p, bid, visible))
                         .unwrap_or(0);
                     let (sb_size, sb_pos) = super::scrollbar::thumb(total, visible, top);
+                    let px = area.x as f32 * row_w;
+                    let py = area.y as f32 * row_h;
+                    let pw = if area.x + area.width >= max_right && view_w > px {
+                        view_w - px
+                    } else {
+                        area.width as f32 * row_w
+                    };
+                    let ph = if area.y + area.height >= max_bottom && view_h > py {
+                        view_h - py
+                    } else {
+                        area.height as f32 * row_h
+                    };
                     crate::SplitPaneOverlay {
                         pane_id: p.id.0 as i32,
-                        x: area.x as f32 * row_w,
-                        y: area.y as f32 * row_h,
-                        width: area.width as f32 * row_w,
-                        height: area.height as f32 * row_h,
+                        x: px,
+                        y: py,
+                        width: pw,
+                        height: ph,
                         focused: focused_win == Some(p.id),
                         title: title.into(),
                         has_left_divider: area.x > 0,
@@ -239,14 +263,14 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
                     }
                 })
                 .collect();
-            app.set_split_panes(slint::ModelRc::new(slint::VecModel::from(overlays)));
-            if let Some((_, area)) = panes.iter().find(|(p, _)| focused_win == Some(p.id)) {
-                app.set_focused_pane_x(area.x as f32 * row_w);
-                app.set_focused_pane_width(area.width as f32 * row_w);
+            if let Some(foc) = overlays.iter().find(|o| o.focused) {
+                app.set_focused_pane_x(foc.x);
+                app.set_focused_pane_width(foc.width);
             } else {
                 app.set_focused_pane_x(0.0);
                 app.set_focused_pane_width(0.0);
             }
+            app.set_split_panes(slint::ModelRc::new(slint::VecModel::from(overlays)));
         } else {
             app.set_split_panes(slint::ModelRc::new(slint::VecModel::from(
                 Vec::<crate::SplitPaneOverlay>::new(),

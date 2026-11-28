@@ -73,7 +73,8 @@ pub(crate) fn sync_pane_images(app: &AppWindow, state: &mut AppState, _ppx: f32)
             .get(focused_key)
             .map(|a| a.lock().unwrap_or_else(|e| e.into_inner()).line_count())
             .unwrap_or(1);
-        let gutter_cols = if !has_buf {
+        let multi_pane = kernel::render::frame::frame_panes(&*ed).len() > 1;
+        let gutter_cols = if !has_buf || multi_pane {
             0
         } else {
             let gc = kernel::render::frame::gutter_cols(&*ed, focused_key, total_lines);
@@ -171,13 +172,29 @@ pub(crate) fn sync_pane_images(app: &AppWindow, state: &mut AppState, _ppx: f32)
         // Now compute pane signature (after blanking) and re-blit if changed.
         let sig = pane::surface_signature(&state.surface);
         if sig != state.surface_sig {
-            let (rgba, pw, ph) = pane::blit_rgba(
+            let pane_markers = if multi_pane {
+                pane::markers::take_markers(&mut state.surface)
+            } else {
+                Vec::new()
+            };
+            let (mut rgba, pw, ph) = pane::blit_rgba(
                 &state.surface,
                 &state.atlas,
                 state.cell_w,
                 state.cell_h,
                 state.atlas_ppx,
             );
+            if !pane_markers.is_empty() {
+                pane::markers::paint_markers(
+                    &mut rgba,
+                    pw,
+                    ph,
+                    &pane_markers,
+                    state.cell_w,
+                    state.cell_h,
+                    state.atlas_ppx,
+                );
+            }
             let mut buffer =
                 slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(pw.max(1), ph.max(1));
             let dst = buffer.make_mut_bytes();
