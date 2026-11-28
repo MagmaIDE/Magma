@@ -1,7 +1,7 @@
 import { Theme } from "../theme.slint";
 import { MIcon, MIconRow } from "icon.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Field } from "controls.slint";
+import { Field, ToolWindowHeader } from "controls.slint";
 
 // Provider onboarding: the first thing the Agent panel shows, and its
 // connection manager afterwards.  Everything renders from registry metadata
@@ -90,14 +90,32 @@ component CardRow inherits Rectangle {
                     vertical-alignment: center;
                 }
 
-                if root.card.auth-label != "" : Text {
-                    text: root.card.auth-label;
-                    color: Theme.text-faint;
-                    font-size: 10px;
-                    vertical-alignment: center;
+                if root.card.auth-label != "" : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 15px;
+                        width: auth-tag.preferred-width + 10px;
+                        border-radius: 3px;
+                        background: Theme.fill-muted;
+                        auth-tag := Text {
+                            text: root.card.auth-label;
+                            color: Theme.text-muted;
+                            font-size: 9px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
                 }
 
                 Rectangle { horizontal-stretch: 1; }
+
+                if root.card.status == "" : MIconRow {
+                    width: 12px;
+                    name: "ui/chevron-right";
+                    size: 11px;
+                    tint: Theme.text-muted;
+                    opacity: row-touch.has-hover ? 1.0 : 0.35;
+                }
 
                 if root.card.status == "connected" : HorizontalLayout {
                     spacing: 4px;
@@ -440,9 +458,18 @@ export component AgentOnboarding inherits Rectangle {
     background: Theme.surface-panel;
 
     VerticalLayout {
-        padding: 12px;
-        padding-top: 16px;
-        spacing: 10px;
+        ToolWindowHeader {
+            title: "Agent";
+            glyph: "ui/agent";
+            status-text: root.manage-mode ? "providers" : "setup";
+            status-tint: Theme.accent;
+        }
+
+        VerticalLayout {
+            vertical-stretch: 1;
+            padding: 12px;
+            padding-top: 14px;
+            spacing: 10px;
 
         if !root.auth-active : VerticalLayout {
             spacing: 5px;
@@ -514,6 +541,7 @@ export component AgentOnboarding inherits Rectangle {
                     clicked => { root.back(); }
                 }
             }
+        }
         }
     }
 }

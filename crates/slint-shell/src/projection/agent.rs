@@ -126,11 +126,14 @@ pub fn agent_turns_left(ed: &Editor, active: Option<u64>) -> i32 {
         .unwrap_or(kernel::agent::MAX_TURNS) as i32
 }
 
-pub fn agent_running(ed: &Editor) -> bool {
-    ed.agent
-        .sessions
-        .values()
-        .any(|s| s.status == AgentStatus::Running)
+pub fn agent_running(ed: &Editor, active: Option<u64>) -> bool {
+    let (session, _) = agent_session(ed, active);
+    session.is_some_and(|s| {
+        matches!(
+            s.status,
+            AgentStatus::Running | AgentStatus::WaitingApproval
+        )
+    })
 }
 
 pub fn agent_phase(ed: &Editor, active: Option<u64>) -> String {

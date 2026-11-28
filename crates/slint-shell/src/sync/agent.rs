@@ -32,7 +32,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     app.set_agent_active_session_status(
         projection::agent_active_session_status(ed, state.agent_active).into(),
     );
-    app.set_agent_running(projection::agent_running(ed));
+    app.set_agent_running(projection::agent_running(ed, state.agent_active));
     app.set_agent_turns_left(projection::agent_turns_left(ed, state.agent_active));
     app.set_agent_dock_width(state.agent_dock_width);
     app.set_agent_phase(projection::agent_phase(ed, state.agent_active).into());
@@ -126,21 +126,21 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
             _ => "Install",
         }.into());
     }
-    // settings state is in-out: read user changes back
-    state.settings_visible = app.get_settings_visible();
-    state.settings_category = app.get_settings_category();
-    // Re-project rows only when something relevant changed: rebuilding the
-    // model mid-keystroke would clobber in-progress text edits.
+    // Re-project rows into the standalone SettingsWindow only when something
+    // relevant changed: rebuilding the model mid-keystroke would clobber
+    // in-progress text edits.
     if state.settings_visible && state.settings_rows_dirty {
         state.settings_rows_dirty = false;
-        app.set_settings_rows(ModelRc::new(VecModel::from(projection::settings_rows(
-            ed,
-            state.settings_category,
-            &state.settings_search,
-        ))));
-        app.set_settings_plugin_rows(ModelRc::new(VecModel::from(projection::plugin_rows(ed))));
-        app.set_settings_keybinding_rows(ModelRc::new(VecModel::from(
-            projection::keybinding_rows(ed, &state.settings_search),
-        )));
+        if let Some(sw) = state.settings_win.upgrade() {
+            sw.set_rows(ModelRc::new(VecModel::from(projection::settings_rows(
+                ed,
+                state.settings_category,
+                &state.settings_search,
+            ))));
+            sw.set_plugin_rows(ModelRc::new(VecModel::from(projection::plugin_rows(ed))));
+            sw.set_keybinding_rows(ModelRc::new(VecModel::from(
+                projection::keybinding_rows(ed, &state.settings_search),
+            )));
+        }
     }
 }

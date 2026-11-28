@@ -112,13 +112,16 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             let mode = s.agent_mode;
             let active_id = projection::active_session_id(&s.editor, s.agent_active);
 
-            // If the active session is currently running, queue the prompt for mid-flight steering.
+            // If the active session is currently running or waiting on approval,
+            // queue the prompt for mid-flight steering instead of starting a new session.
             if let Some(id) = active_id
-                && s.editor
-                    .agent
-                    .sessions
-                    .get(&id)
-                    .is_some_and(|sess| sess.status == kernel::agent::AgentStatus::Running)
+                && s.editor.agent.sessions.get(&id).is_some_and(|sess| {
+                    matches!(
+                        sess.status,
+                        kernel::agent::AgentStatus::Running
+                            | kernel::agent::AgentStatus::WaitingApproval
+                    )
+                })
             {
                 s.editor.agent.queue_prompt(id, composed);
                 s.message = "queued follow-up message for next turn".into();

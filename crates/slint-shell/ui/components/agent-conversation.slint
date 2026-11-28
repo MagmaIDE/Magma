@@ -839,7 +839,7 @@ export component AgentConversation inherits Rectangle {
     property <bool> files-expanded: false;
 
     function reveal-latest() {
-        scroll.content-y = scroll.content-height - feed.preferred-height;
+        scroll.content-y = min(0px, scroll.visible-height - max(scroll.content-height, feed.preferred-height));
     }
 
     public function jump-to-latest() {
@@ -916,7 +916,7 @@ export component AgentConversation inherits Rectangle {
                         x: 0;
                         y: 26px;
                         width: max(parent.width, 260px);
-                        height: min(root.sessions.length * 36px + 42px, 300px);
+                        height: min(max(root.sessions.length, 1) * 36px + 48px, 300px);
                         close-policy: close-on-click-outside;
 
                         Rectangle {
@@ -947,6 +947,7 @@ export component AgentConversation inherits Rectangle {
                                         color: Theme.text-primary;
                                         font-size: Theme.font-small;
                                         vertical-alignment: center;
+                                        edited => { root.session-search-changed(self.text); }
                                     }
 
                                     if root.session-search == "" && !s-input.has-focus : Text {
@@ -959,14 +960,29 @@ export component AgentConversation inherits Rectangle {
                                 }
 
                                 ScrollView {
+                                    vertical-stretch: 1;
+                                    horizontal-scrollbar-policy: always-off;
                                     content-width: self.width;
                                     VerticalLayout {
+                                        alignment: start;
                                         spacing: 2px;
                                         for chip in root.sessions : Rectangle {
                                             height: 34px;
                                             border-radius: 2px;
                                             background: row-t.has-hover ? Theme.fill
                                                 : (chip.selected ? Theme.selection : transparent);
+
+                                            row-t := TouchArea {
+                                                x: 0;
+                                                y: 0;
+                                                width: parent.width - 26px;
+                                                height: parent.height;
+                                                mouse-cursor: pointer;
+                                                clicked => {
+                                                    root.select-session(chip.id);
+                                                    history-popup.close();
+                                                }
+                                            }
 
                                             HorizontalLayout {
                                                 padding-left: 6px;
@@ -1010,15 +1026,6 @@ export component AgentConversation inherits Rectangle {
                                                         mouse-cursor: pointer;
                                                         clicked => { root.delete-session(chip.id); }
                                                     }
-                                                }
-                                            }
-
-                                            row-t := TouchArea {
-                                                width: parent.width - 26px;
-                                                mouse-cursor: pointer;
-                                                clicked => {
-                                                    history-popup.close();
-                                                    root.select-session(chip.id);
                                                 }
                                             }
                                         }
@@ -1153,7 +1160,7 @@ export component AgentConversation inherits Rectangle {
                 }
 
                 changed content-y => {
-                    root.follow = self.content-y >= Math.min(0px, scroll.content-height - feed.preferred-height) + 24px;
+                    root.follow = self.content-y <= min(0px, self.visible-height - max(self.content-height, feed.preferred-height)) + 24px;
                 }
             }
 

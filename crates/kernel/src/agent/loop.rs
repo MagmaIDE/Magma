@@ -346,6 +346,25 @@ pub fn handle_reply(
             session_id,
             vec![json!({ "role": "assistant", "content": final_text })],
         );
+
+        // If the user queued follow-up messages while this turn was in flight,
+        // continue the same session with them instead of closing it out.
+        let queued_prompts = ed.agent.take_queued_prompts(session_id);
+        if !queued_prompts.is_empty() {
+            let mut steered = Vec::with_capacity(queued_prompts.len());
+            for p in queued_prompts {
+                ed.agent.note_user(session_id, &p);
+                steered.push(json!({ "role": "user", "content": p }));
+            }
+            ed.agent.append_messages(session_id, steered);
+            if let Err(e) = start_turn(ed, session_id) {
+                ed.agent.fail_session(session_id, e.clone());
+                persist_sessions(ed);
+                ed.show_message(MessageKind::Error, e);
+            }
+            return;
+        }
+
         ed.agent.complete_session(session_id, final_text.clone());
         persist_sessions(ed);
         super::sound::play(ed, super::sound::AgentSound::Completed);
