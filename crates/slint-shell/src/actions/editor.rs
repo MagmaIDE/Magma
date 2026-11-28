@@ -206,6 +206,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 c if c.starts_with("offer:") => {
                     crate::offers::resolve_command(&weak, &mut s, c);
                 }
+                "dialog:icons-gallery" => {
+                    crate::actions::gallery::open(&weak, &mut s);
+                }
                 c if c.starts_with("settings:") || c.starts_with("dialog:") => {
                     settings::command(&weak, &mut s, &command);
                 }

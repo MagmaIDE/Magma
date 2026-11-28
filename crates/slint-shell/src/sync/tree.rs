@@ -7,6 +7,7 @@
 
 use std::collections::HashSet;
 
+use slint::ComponentHandle;
 use kernel::project::tree::{ancestor_dirs, build, collect_dirs};
 
 use crate::{AppState, AppWindow, projection};
@@ -87,6 +88,7 @@ pub(crate) fn sync_tree(app: &AppWindow, state: &mut AppState) {
             &state.expanded,
             &state.tree_filter,
             state.tree_compact_middle,
+            app.window().scale_factor(),
         )
     } else {
         Vec::new()

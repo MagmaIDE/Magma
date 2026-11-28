@@ -103,7 +103,17 @@ fn apply_palette(g: Theme, p: &Palette, mono_family: &str) {
     g.set_tab_active(color(p.tab_active));
     g.set_tab_hover(color(p.tab_hover));
     g.set_selection(color(p.selection));
-    g.set_font_mono(mono_family.into());
+    g.set_font_mono(ui_mono_family(mono_family).into());
+}
+
+/// The family the UI's monospace text uses.  The editor's registered
+/// aliases resolve only inside the glyph atlas, so they map to the bundled
+/// JetBrains Mono that the shell registers with the UI font stack.
+fn ui_mono_family(editor_family: &str) -> &str {
+    match editor_family {
+        "" | kernel::state::font::BUNDLED_ALIAS | kernel::state::font::SYSTEM_MONO_ALIAS => "JetBrains Mono",
+        other => other,
+    }
 }
 
 pub fn apply_slint(app: &AppWindow, p: &Palette, mono_family: &str) {
@@ -149,6 +159,20 @@ pub fn apply_editor(ed: &mut Editor, p: &Palette) {
     set("diff-add", p.success);
     set("diff-del", p.danger);
     set("diff-hunk", p.accent);
+
+    // Semantic icon tokens — every tinted icon resolves through these, so a
+    // theme switch retints all icons with no asset changes.
+    set("icon-primary", p.text_secondary);
+    set("icon-secondary", p.text_muted);
+    set("icon-muted", p.text_faint);
+    set("icon-disabled", p.text_faint);
+    set("icon-active", p.accent);
+    set("icon-accent", p.accent);
+    set("icon-success", p.success);
+    set("icon-warning", p.warning);
+    set("icon-error", p.danger);
+    set("icon-info", p.accent_muted);
+    set("icon-inverse", p.surface);
 
     // Every face the Janet defaults define must be overridden here: they ship
     // with the dark Catppuccin background, which shows up as dark patches

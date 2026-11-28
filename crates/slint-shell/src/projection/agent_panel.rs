@@ -27,7 +27,7 @@ pub fn provider_cards(ed: &Editor) -> Vec<ProviderCard> {
                 name: meta.display_name.into(),
                 description: meta.description.into(),
                 glyph: meta.glyph.into(),
-                logo: provider_logo(meta.id),
+                logo: provider_logo(ed, meta.id, 20),
                 auth_label: meta
                     .auth_methods
                     .first()
@@ -41,21 +41,13 @@ pub fn provider_cards(ed: &Editor) -> Vec<ProviderCard> {
         .collect()
 }
 
-/// Embedded provider logo, loaded from the bundled SVG assets.  Falls back
-/// to an empty image when a provider has no asset, so the UI keeps showing
-/// its Nerd Font glyph.
-fn provider_logo(id: &str) -> slint::Image {
-    let bytes: &[u8] = match id {
-        "openai" => include_bytes!("../../ui/assets/providers/openai.svg"),
-        "anthropic" => include_bytes!("../../ui/assets/providers/anthropic.svg"),
-        "openrouter" => include_bytes!("../../ui/assets/providers/openrouter.svg"),
-        "copilot" => include_bytes!("../../ui/assets/providers/githubcopilot.svg"),
-        "deepseek" => include_bytes!("../../ui/assets/providers/deepseek.svg"),
-        "kimi" => include_bytes!("../../ui/assets/providers/kimi.svg"),
-        "zai" => include_bytes!("../../ui/assets/providers/zai.svg"),
-        _ => return slint::Image::default(),
-    };
-    slint::Image::load_from_svg_data(bytes).unwrap_or_default()
+/// Embedded provider logo through the central icon registry, tinted with
+/// the theme's primary icon color.  Falls back to an empty image when a
+/// provider has no asset, so the UI keeps showing its glyph.
+fn provider_logo(ed: &Editor, id: &str, px: u32) -> slint::Image {
+    let name = format!("providers/{}", if id == "copilot" { "githubcopilot" } else { id });
+    let (r, g, b) = ed.theme_color("icon-primary");
+    crate::icons::image_for(&name, px, [r, g, b])
 }
 
 /// The auth flow on screen, if any.
@@ -132,7 +124,7 @@ pub fn auth_panel(ed: &Editor) -> (bool, AuthPanelView) {
         provider_id: pending.provider.clone().into(),
         provider_name: meta.display_name.into(),
         provider_glyph: meta.glyph.into(),
-        provider_logo: provider_logo(&pending.provider),
+        provider_logo: provider_logo(ed, &pending.provider, 20),
         method_label: method.map(|m| m.label).unwrap_or("").into(),
         instruction: instruction.into(),
         instructions: instructions.into(),

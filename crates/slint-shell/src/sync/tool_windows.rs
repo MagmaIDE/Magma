@@ -1,7 +1,7 @@
 //! Commit and Debug tool-window sync: one pass per refresh over the live
 //! VC and debug state, projecting the models the panels render.
 
-use slint::{ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::sync::STATUS_TTL;
 use crate::{AppState, AppWindow, ChangeRow, TabItem, projection};
@@ -11,39 +11,15 @@ use kernel::state::Editor;
 pub(super) fn sync_tabs(app: &AppWindow, state: &mut AppState) {
     let ed = &state.editor;
     let focused = ed.view_tree.focused_window();
+    let icon_px = crate::icons::physical_px(16.0, app.window().scale_factor());
     let tab_models: Vec<TabItem> = tabs::collect_tabs(ed)
         .into_iter()
         .map(|t| {
-            let (icon, icon_color, icon_path, icon_image) = match t.icon {
-                Some(kernel::icons::IconKind::Glyph { glyph, color }) => (
-                    glyph.to_string(),
-                    color
-                        .map(|(r, g, b)| slint::Color::from_rgb_u8(r, g, b))
-                        .unwrap_or(slint::Color::from_rgb_u8(166, 173, 200)),
-                    String::new(),
-                    slint::Image::default(),
-                ),
-                Some(kernel::icons::IconKind::Svg { path }) => {
-                    let p = path.to_string_lossy().into_owned();
-                    let img = match state.icon_images.get(&p) {
-                        Some(img) => img.clone(),
-                        None => {
-                            let img = slint::Image::load_from_path(std::path::Path::new(&p))
-                                .unwrap_or_default();
-                            state.icon_images.insert(p.clone(), img.clone());
-                            img
-                        }
-                    };
-                    (
-                        String::new(),
-                        slint::Color::from_rgb_u8(166, 173, 200),
-                        p,
-                        img,
-                    )
-                }
+            let (icon, icon_color, icon_path, icon_image) = match &t.icon {
+                Some(kind) => crate::icons::resolve(ed, kind, icon_px),
                 None => (
                     String::new(),
-                    slint::Color::from_rgb_u8(166, 173, 200),
+                    crate::icons::fallback_color(ed, "icon-primary"),
                     String::new(),
                     slint::Image::default(),
                 ),
@@ -64,19 +40,21 @@ pub(super) fn sync_tabs(app: &AppWindow, state: &mut AppState) {
             } else {
                 tab.title.clone()
             };
-            let icon = if matches!(tab.kind, kernel::db::DataTabKind::Table { .. }) {
-                "\u{F04EB}"
+            let kind = if matches!(tab.kind, kernel::db::DataTabKind::Table { .. }) {
+                kernel::icons::IconKind::tinted("file/csv", "icon-accent")
             } else {
-                "\u{F018D}"
+                kernel::icons::IconKind::tinted("ui/database", "icon-accent")
             };
+            let (icon, icon_color, icon_path, icon_image) =
+                crate::icons::resolve(ed, &kind, icon_px);
             TabItem {
                 title: title.into(),
                 active: ed.db.active_tab == Some(tab.id),
                 modified: !tab.pending.is_empty(),
                 icon: icon.into(),
-                icon_color: slint::Color::from_rgb_u8(137, 180, 250),
-                icon_path: slint::SharedString::default(),
-                icon_image: slint::Image::default(),
+                icon_color,
+                icon_path: icon_path.into(),
+                icon_image,
             }
         }))
         .collect();

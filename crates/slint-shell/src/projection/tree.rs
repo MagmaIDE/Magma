@@ -116,6 +116,7 @@ pub fn tree_rows(
     expanded: &HashSet<String>,
     filter: &str,
     compact: bool,
+    scale: f32,
 ) -> Vec<TreeItem> {
     let root = ed.project_manager.project.root.as_deref();
     let mut modified_files: HashSet<String> = HashSet::new();
@@ -169,10 +170,11 @@ pub fn tree_rows(
         visible_rows(final_nodes, expanded)
     };
 
+    let icon_px = crate::icons::physical_px(16.0, scale);
     rows.into_iter()
         .map(|row| {
             let (icon, color, icon_path, icon_image) =
-                icon_for(ed, &row.name, row.is_dir, row.expanded);
+                icon_for(ed, &row.name, row.is_dir, row.expanded, icon_px);
             let has_error = if row.is_dir {
                 error_dirs.contains(&row.path)
             } else {
@@ -202,52 +204,42 @@ pub fn tree_rows(
         .collect()
 }
 
+/// Directory rows: a `dir_names` entry wins, then the open/closed folder
+/// icon.  Files: pack lookup.  All fallbacks are bundled assets tinted by
+/// the theme, never hardcoded RGB.
+fn icon_kind_for(ed: &Editor, name: &str, is_dir: bool, expanded: bool) -> kernel::icons::IconKind {
+    use kernel::icons::IconKind;
+    let pack = &ed.icons;
+    if is_dir {
+        if let Some(kind) = pack.dir_names.get(name) {
+            return kind.clone();
+        }
+        if let Some(kind) = pack.folder_icon(expanded) {
+            return kind.clone();
+        }
+        IconKind::tinted(
+            if expanded {
+                "file/folder-open-solid"
+            } else {
+                "file/folder-solid"
+            },
+            "icon-muted",
+        )
+    } else {
+        pack.lookup(name)
+            .cloned()
+            .unwrap_or_else(|| IconKind::tinted("file/doc", "icon-muted"))
+    }
+}
+
 fn icon_for(
     ed: &Editor,
     name: &str,
     is_dir: bool,
     expanded: bool,
+    px: u32,
 ) -> (String, slint::Color, String, slint::Image) {
-    let (glyph, color, path) = if is_dir {
-        match ed.icons.folder_icon(expanded) {
-            Some(kernel::icons::IconKind::Glyph { glyph, color }) => (
-                *glyph,
-                color.map(|(r, g, b)| slint::Color::from_rgb_u8(r, g, b)),
-                None,
-            ),
-            Some(kernel::icons::IconKind::Svg { path }) => ('\0', None, Some(path.clone())),
-            _ => ('\u{F024B}', None, None),
-        }
-    } else {
-        match ed.icons.lookup(name) {
-            Some(kernel::icons::IconKind::Glyph { glyph, color }) => (
-                *glyph,
-                color.map(|(r, g, b)| slint::Color::from_rgb_u8(r, g, b)),
-                None,
-            ),
-            Some(kernel::icons::IconKind::Svg { path }) => ('\0', None, Some(path.clone())),
-            _ => ('\u{EA7B}', None, None),
-        }
-    };
-    let color = color.unwrap_or(if is_dir {
-        slint::Color::from_rgb_u8(180, 190, 254)
-    } else {
-        slint::Color::from_rgb_u8(166, 173, 200)
-    });
-    let icon_path = path
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let icon_image = if !icon_path.is_empty() {
-        slint::Image::load_from_path(Path::new(&icon_path)).unwrap_or_default()
-    } else {
-        slint::Image::default()
-    };
-    let glyph_str = if icon_path.is_empty() {
-        glyph.to_string()
-    } else {
-        String::new()
-    };
-    (glyph_str, color, icon_path, icon_image)
+    crate::icons::resolve(ed, &icon_kind_for(ed, name, is_dir, expanded), px)
 }
 
 #[cfg(test)]
@@ -289,7 +281,7 @@ mod tests {
         expanded.insert("src/b".into());
         expanded.insert("docs".into());
 
-        let rows = tree_rows(&ed, &nodes, &expanded, "", false);
+        let rows = tree_rows(&ed, &nodes, &expanded, "", false, 1.0);
         let status_of = |p: &str| {
             rows.iter()
                 .find(|r| r.path.as_str() == p)

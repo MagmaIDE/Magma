@@ -1,0 +1,133 @@
+import { Theme } from "../theme.slint";
+import { ScrollView } from "std-widgets.slint";
+import { MIcon } from "../components/icon.slint";
+
+// Visual validation surface for the icon system: every bundled asset at
+// real sizes, in the live theme.  Theme switches retint it in place —
+// that IS the theme-support check.
+export struct GalleryEntry {
+    name: string,
+    brand: bool,
+}
+
+export struct GalleryRow {
+    group: string,
+    entries: [GalleryEntry],
+}
+
+export component GalleryView inherits Rectangle {
+    in property <[GalleryRow]> rows;
+    callback close();
+
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        // Header
+        Rectangle {
+            height: Theme.tool-header-height;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 10px;
+                alignment: start;
+                spacing: 8px;
+
+                Text {
+                    text: "Icon Gallery";
+                    color: Theme.text-primary;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "live theme · switch themes to validate retinting";
+                    color: Theme.text-faint;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+
+                Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: Theme.radius;
+                    background: gtouch.has-hover ? Theme.fill : transparent;
+
+                    MIcon {
+                        width: 100%;
+                        height: 100%;
+                        name: "ui/close";
+                        size: 14px;
+                        tint: gtouch.has-hover ? Theme.text-primary : Theme.text-muted;
+                    }
+                    gtouch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+
+        ScrollView {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 14px;
+                alignment: start;
+
+                for row in root.rows : VerticalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    if row.group != "" : Text {
+                        text: row.group;
+                        color: Theme.text-faint;
+                        font-size: 11px;
+                        font-weight: 700;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+
+                        for entry in row.entries : VerticalLayout {
+                            width: 76px;
+                            spacing: 4px;
+                            alignment: start;
+
+                            Rectangle {
+                                height: 44px;
+                                border-radius: Theme.radius;
+                                background: Theme.fill-muted;
+
+                                MIcon {
+                                    width: 100%;
+                                    height: 100%;
+                                    name: entry.name;
+                                    size: 26px;
+                                    brand: entry.brand;
+                                    tint: Theme.text-secondary;
+                                }
+                            }
+                            Text {
+                                text: entry.name;
+                                color: Theme.text-muted;
+                                font-size: 9px;
+                                overflow: elide;
+                                wrap: no-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,34 @@
+import { Theme } from "../theme.slint";
+
+// The central icon path for the chrome: assets from the bundled registry
+// (`ui/…`, `file/…`, `tech/…`) rendered by the cached rasterizer.  `brand`
+// icons keep their own colors (technology marks); everything else is tinted
+// by the theme at render time.
+export global Icons {
+    pure callback resolve(string, length, color, bool) -> image;
+}
+
+// The wrapper stretches inside layout cells; the inner image is pinned to
+// exactly `size` (never its natural buffer size, which is scaled by the
+// device pixel ratio) and centered inside whatever room the wrapper got.
+export component MIcon inherits Rectangle {
+    in property <string> name: "";
+    in property <length> size: 16px;
+    in property <color> tint: Theme.text-secondary;
+    in property <bool> brand: false;
+
+    min-width: root.size;
+    min-height: root.size;
+
+    Image {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.size;
+        height: root.size;
+        source: Icons.resolve(root.name, root.size, root.tint, root.brand);
+    }
+}
+
+// Same element; a distinct name for call sites that read better when the
+// icon sits inside a Horizontal/VerticalLayout.
+export component MIconRow inherits MIcon {}

@@ -10,6 +10,7 @@ mod app_state;
 mod context;
 mod dock_icon;
 mod input;
+pub mod icons;
 mod lifecycle;
 mod new_project;
 mod offers;
@@ -49,13 +50,21 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
     let _ = boot_clock();
     slint::BackendSelector::new().select()?;
     dock_icon::apply_logo();
-    // Register the bundled Symbols Nerd Font so icon-pack glyphs render.
+    // Register the bundled Symbols Nerd Font so icon-pack glyphs render,
+    // and JetBrains Mono so `Theme.font-mono` always names a real family
+    // (the editor's font aliases mean nothing to the UI text stack).
     {
         use slint::fontique_011::fontique;
-        let bytes: &[u8] = include_bytes!("../../../assets/fonts/SymbolsNerdFont-Regular.ttf");
-        let blob = fontique::Blob::new(std::sync::Arc::new(bytes.to_vec()));
+        let faces: [&[u8]; 3] = [
+            include_bytes!("../../../assets/fonts/SymbolsNerdFont-Regular.ttf"),
+            include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf"),
+            include_bytes!("../../../assets/fonts/JetBrainsMono-Bold.ttf"),
+        ];
         let mut collection = slint::fontique_011::shared_collection();
-        let _ = collection.register_fonts(blob, None);
+        for bytes in faces {
+            let blob = fontique::Blob::new(std::sync::Arc::new(bytes.to_vec()));
+            let _ = collection.register_fonts(blob, None);
+        }
     }
     #[cfg(feature = "janet")]
     let rt = {
@@ -206,6 +215,7 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         new_project: new_project::NewProjectState::default(),
         quit_when_clean: false,
         settings_visible: false,
+        gallery_visible: false,
         settings_category: 0,
         settings_search: String::new(),
         settings_rows_dirty: false,
@@ -215,7 +225,6 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         wheel_x: 0.0,
         minimap_sig: 0,
         terminal_sig: 0,
-        icon_images: HashMap::new(),
         m_tabs: sync::ModelGate::new(),
         m_tree: sync::ModelGate::new(),
         m_crumbs: sync::ModelGate::new(),
@@ -242,6 +251,9 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
     let app = AppWindow::new()?;
     let welcome = WelcomeWindow::new()?;
     logging::info!("milestone: window created at {:?}", boot_clock().elapsed());
+
+    icons::install(&app);
+    icons::install_welcome(&welcome);
 
     {
         let mut s = state.borrow_mut();

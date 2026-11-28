@@ -1,4 +1,5 @@
 export { Theme } from "theme.slint";
+export { Icons } from "components/icon.slint";
 export { WelcomeWindow } from "welcome-window.slint";
 import "../../../assets/fonts/SymbolsNerdFont-Regular.ttf";
 import { Theme } from "theme.slint";
@@ -37,6 +38,7 @@ import {
 import { ProviderCard, AuthPanelView } from "components/agent-onboarding.slint";
 import { PickerChoice } from "components/agent-composer.slint";
 import { SettingsView, SettingsRow, PluginRow } from "views/settings-view.slint";
+import { GalleryView, GalleryRow } from "views/icon-gallery-view.slint";
 import { PickerView, PickerRow } from "views/picker-view.slint";
 import { QuitView } from "views/quit-view.slint";
 import { OfferView } from "views/offer-view.slint";
@@ -292,6 +294,8 @@ export component AppWindow inherits Window {
     in property <[CompletionEntry]> completion-entries;
     in property <int> completion-selected: 0;
     in property <string> completion-info;
+    in property <string> completion-docs;
+    in property <int> completion-total: 0;
 
     // ── Quickfix menu ────────────────────────────────────────────────────
     in property <bool> quickfix-visible: false;
@@ -356,6 +360,8 @@ export component AppWindow inherits Window {
 
     // ── Settings ─────────────────────────────────────────────────────────
     in-out property <bool> settings-visible: false;
+    in-out property <bool> gallery-visible: false;
+    in property <[GalleryRow]> gallery-rows;
     in-out property <int> settings-category: 0;
     in property <[SettingsRow]> settings-rows;
     in-out property <string> settings-search: "";
@@ -374,7 +380,6 @@ export component AppWindow inherits Window {
     callback apply-font-settings();
     callback set-option(string, string);
     callback reset-option(string);
-    callback add-option(string, string);
     callback plugin-toggled(string, bool);
     callback notify-dismiss(int);
     callback settings-search-changed();
@@ -557,6 +562,7 @@ export component AppWindow inherits Window {
             MenuItem { title: "Reset Zoom"; activated => { root.command("zoom-reset"); } }
             MenuSeparator {}
             MenuItem { title: "Settings…"; activated => { root.command("dialog:settings"); } }
+            MenuItem { title: "Icon Gallery"; activated => { root.command("dialog:icons-gallery"); } }
         }
         Menu {
             title: "Navigate";
@@ -1108,13 +1114,18 @@ export component AppWindow inherits Window {
         available-fonts: root.available-fonts;
         set-option(name, v) => { root.set-option(name, v); }
         reset-option(name) => { root.reset-option(name); }
-        add-option(name, v) => { root.add-option(name, v); }
         plugin-toggled(n, c) => { root.plugin-toggled(n, c); }
         search-changed() => { root.settings-search-changed(); }
         select-category(c) => { root.settings-select-category(c); }
         apply-font-settings => { root.apply-font-settings(); }
         close => { root.settings-visible = false; }
         command(cmd) => { root.command(cmd); }
+    }
+
+    // ── Icon gallery overlay ─────────────────────────────────────────────
+    if root.gallery-visible : GalleryView {
+        rows: root.gallery-rows;
+        close => { root.gallery-visible = false; }
     }
 
     // ── Database connection dialog ───────────────────────────────────────
@@ -1236,7 +1247,11 @@ export component AppWindow inherits Window {
     // These coordinates are editor-view-relative (the shell computes them
     // from cell metrics); editor-pane.absolute-position converts them to
     // window coordinates so the popups track the caret.
-    if root.hover-visible : HoverCard {
+    // Editor popups never float above a modal surface.
+    property <bool> modal-open: root.settings-visible || root.db-dialog-visible
+        || root.picker-visible || root.offer-visible;
+
+    if root.hover-visible && !root.modal-open : HoverCard {
         hover-x: editor-pane.absolute-position.x + root.hover-x;
         hover-y: editor-pane.absolute-position.y + root.hover-y;
         hover-height: root.hover-height;
@@ -1250,6 +1265,8 @@ export component AppWindow inherits Window {
         completion-entries: root.completion-entries;
         completion-selected: root.completion-selected;
         completion-info: root.completion-info;
+        completion-docs: root.completion-docs;
+        completion-total: root.completion-total;
     }
 
     if root.quickfix-visible : QuickfixMenu {

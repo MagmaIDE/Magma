@@ -192,6 +192,7 @@ pub(crate) struct AppState {
     /// land).
     pub(crate) quit_when_clean: bool,
     pub(crate) settings_visible: bool,
+    pub(crate) gallery_visible: bool,
     pub(crate) settings_category: i32,
     pub(crate) settings_search: String,
     /// Options/page changed and the settings rows need re-projection.
@@ -204,7 +205,6 @@ pub(crate) struct AppState {
     pub(crate) minimap_sig: u64,
     pub(crate) terminal_sig: u64,
     /// Decoded file-type icons, keyed by SVG path.
-    pub(crate) icon_images: HashMap<String, slint::Image>,
     pub(crate) m_tabs: sync::ModelGate<TabItem>,
     pub(crate) m_tree: sync::ModelGate<TreeItem>,
     pub(crate) m_crumbs: sync::ModelGate<slint::SharedString>,

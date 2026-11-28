@@ -14,6 +14,7 @@ mod db;
 mod debug;
 mod dock;
 mod editor;
+pub(crate) mod gallery;
 mod editor_mouse;
 mod editor_scrollbar;
 pub(crate) mod find_bar;
