@@ -37,4 +37,5 @@
   (fn [data]
     (when-let [line (get data :line)]
       (when-let [url (preview/detect-url line)]
-        (set *last-dev-server-url* url)))))
+        (set *last-dev-server-url* url)
+        (status/set-segment "dev-server" (string "Live: " url) "info")))))

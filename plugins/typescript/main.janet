@@ -5,6 +5,16 @@
 (semantic/register-provider "typescript" "treesitter")
 (semantic/register-provider "typescript" "lsp")
 
+# Attach Tailwind CSS language server alongside tsserver in Tailwind projects.
+(event/on "buffer-created"
+  (fn [data]
+    (when-let [buf (get data :buffer)]
+      (def path (or (buffer/path buf) ""))
+      (when (or (string/has-suffix? ".tsx" path) (string/has-suffix? ".ts" path))
+        (def fws (project/detect-frameworks))
+        (when (some |(= (get $ :id) "tailwindcss") fws)
+          (lsp/attach-buffer buf "tailwindcss"))))))
+
 # ── Major mode ───────────────────────────────────────────────────────────────
 
 (major-mode/define "typescript-mode"

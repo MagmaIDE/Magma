@@ -79,6 +79,43 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
         }
     }
 
+    let discovered = kernel::project::targets::discover_targets(root);
+    if !discovered.is_empty() {
+        let expanded = !state.build_collapsed.contains("discovered.targets");
+        rows.push(BuildToolRow {
+            key: "tool:discovered.targets".into(),
+            depth: 0,
+            kind: "tool".into(),
+            label: "Project Targets".into(),
+            detail: format!("{} discovered", discovered.len()).into(),
+            status: "".into(),
+            expanded,
+            debuggable: false,
+            saved: false,
+        });
+        if expanded {
+            for target in &discovered {
+                let detail = if target.args.is_empty() {
+                    target.command.clone()
+                } else {
+                    format!("{} {}", target.command, target.args.join(" "))
+                };
+                let saved = ed.project_manager.run_configs.named(&target.name).is_some();
+                rows.push(BuildToolRow {
+                    key: format!("action:discovered.targets:{}", target.name).into(),
+                    depth: 1,
+                    kind: "action".into(),
+                    label: target.name.as_str().into(),
+                    detail: detail.into(),
+                    status: "".into(),
+                    expanded: false,
+                    debuggable: false,
+                    saved,
+                });
+            }
+        }
+    }
+
     let status_text = if let Some(name) = &running_name {
         format!("running {name}…")
     } else if detected.is_empty() {

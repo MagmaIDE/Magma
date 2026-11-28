@@ -28,3 +28,18 @@
         (def items (test/discover-buffer buf))
         (editor/log-message
           (string "Discovered " (length items) " test(s) in " (buffer/name buf)))))))
+
+(defn- maybe-discover-tests [buf-id]
+  (when (and buf-id (number? buf-id))
+    (def name (or (buffer/path buf-id) (buffer/name buf-id) ""))
+    (when (or (string/find "test" name) (string/find "spec" name))
+      (def mode (or (buffer/major-mode buf-id) ""))
+      (def lang
+        (if (string/has-suffix? "-mode" mode)
+          (string/slice mode 0 (- (length mode) 5))
+          mode))
+      (when (> (length lang) 0)
+        (test/discover-buffer buf-id lang)))))
+
+(event/on "buffer-saved"
+  (fn [data] (maybe-discover-tests (get data :buffer))))

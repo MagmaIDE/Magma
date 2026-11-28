@@ -16,3 +16,6 @@
             (def width (option/get "css-indent-width"))
             (option/set-local "tab-width" width)
             (option/set-local "indent-width" width))})
+
+(keymap/set "ctrl-shift-c" "design-inspect-colors" :css-mode)
+(keymap/set "ctrl-shift-t" "design-inspect-tokens" :css-mode)

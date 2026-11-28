@@ -11,6 +11,7 @@ mod geometry;
 mod hover;
 mod hover_spans;
 mod overlays;
+mod preview;
 mod render;
 mod run_config;
 pub(crate) mod scrollbar;
@@ -344,6 +345,7 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     tool_windows::sync_commit(&app, &mut state.editor, &state.message);
     tool_windows::sync_debug(&app, state);
     db::sync(&app, state);
+    preview::sync(&app, state);
     new_project::sync(&app, state);
 
     app.set_menu_visible(state.menu_visible);

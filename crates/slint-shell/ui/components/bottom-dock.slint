@@ -2,12 +2,13 @@ import { Theme } from "../theme.slint";
 import { MIcon } from "icon.slint";
 import { ToolWindowHeader } from "controls.slint";
 import { StripButton, StripDivider, StripTip, CountChip } from "panel-kit.slint";
-import { FindRow, ProblemRow, GitHistoryRow, OutputLine } from "dock-models.slint";
+import { FindRow, ProblemRow, GitHistoryRow, OutputLine, TestRow } from "dock-models.slint";
 import { TerminalView } from "terminal-view.slint";
 import { OutputView } from "output-view.slint";
 import { FindView, ProblemsView, HistoryView } from "dock-lists.slint";
+import { TestsView } from "tests-view.slint";
 
-export { FindRow, ProblemRow, GitHistoryRow, OutputLine }
+export { FindRow, ProblemRow, GitHistoryRow, OutputLine, TestRow }
 
 // The bottom tool bar: one button per dock tool.  The active tool reads like
 // an active strip button (accent fill + outline), as in the Project window.
@@ -65,6 +66,7 @@ export component BottomBar inherits Rectangle {
     in property <int> active: 0;
     in property <int> problems-count: 0;
     in property <int> terminal-count: 0;
+    in property <int> tests-count: 0;
     callback toggle(int);
 
     height: 30px;
@@ -118,6 +120,14 @@ export component BottomBar inherits Rectangle {
             active: root.active == 3;
             clicked => { root.toggle(3); }
         }
+        DockButton {
+            glyph: "ui/check";
+            label: "Tests";
+            count: root.tests-count;
+            count-tint: Theme.success;
+            active: root.active == 5;
+            clicked => { root.toggle(5); }
+        }
     }
 }
 
@@ -141,8 +151,10 @@ export component BottomDock inherits Rectangle {
     in property <bool> output-follow: true;
     in property <[ProblemRow]> problems;
     in property <[GitHistoryRow]> git-history;
+    in property <[TestRow]> test-rows;
 
     callback close();
+    callback test-discover();
     callback resized(length);
     callback resize-reset();
     callback problem-fix-with-agent(string, int, string);
@@ -169,6 +181,7 @@ export component BottomDock inherits Rectangle {
         "Output",
         "Git History",
         "Problems",
+        "Tests",
     ];
     property <[string]> tool-glyphs: [
         "ui/terminal",
@@ -176,6 +189,7 @@ export component BottomDock inherits Rectangle {
         "ui/output",
         "ui/source-control",
         "ui/problems",
+        "ui/check",
     ];
     property <string> hint;
     property <length> hint-x;
@@ -299,6 +313,11 @@ export component BottomDock inherits Rectangle {
             rows: root.problems;
             open(path, line) => { root.find-open(path, line); }
             fix-with-agent(path, line, msg) => { root.problem-fix-with-agent(path, line, msg); }
+        }
+        if tool == 5 : TestsView {
+            rows: root.test-rows;
+            open(path, line) => { root.find-open(path, line); }
+            discover => { root.test-discover(); }
         }
     }
 

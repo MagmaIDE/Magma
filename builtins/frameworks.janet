@@ -17,9 +17,21 @@
       (++ added)))
   added)
 
+(defn frameworks/update-status
+  "Update the status-bar frameworks pill for `root` (or the active project)."
+  [&opt root]
+  (def found (project/detect-frameworks root))
+  (if (empty? found)
+    (status/set-segment "frameworks" "")
+    (status/set-segment
+      "frameworks"
+      (string/join (map |(get $ :name) found) " · ")
+      "info"))
+  found)
+
 (command/define "project-detect-frameworks"
   (fn [&]
-    (def found (project/detect-frameworks))
+    (def found (frameworks/update-status))
     (if (empty? found)
       (editor/log-message "Frameworks: none detected")
       (editor/log-message
@@ -50,5 +62,7 @@
 
 (event/on "project-opened"
   (fn [data]
+    (def root (get data :root))
+    (frameworks/update-status root)
     (unless (= (option/get "auto-discover-targets") "false")
-      (frameworks/sync-targets (get data :root)))))
+      (frameworks/sync-targets root))))

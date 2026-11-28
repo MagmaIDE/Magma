@@ -1,0 +1,90 @@
+//! Preview pane & Test Explorer projection: active `PreviewSession` + discovered
+//! `TestItem`s → Slint properties.
+
+use std::path::Path;
+
+use kernel::state::preview::{ViewerKind, parse_csv_preview};
+use slint::{ModelRc, SharedString, VecModel};
+
+use crate::{AppState, AppWindow, TestRow};
+
+pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
+    let ed = &state.editor;
+
+    // ── Test Explorer ────────────────────────────────────────────────────
+    let test_rows: Vec<TestRow> = ed
+        .tests
+        .items()
+        .iter()
+        .map(|item| TestRow {
+            id: item.id.as_str().into(),
+            name: item.name.as_str().into(),
+            file: item.file.as_str().into(),
+            line: item.line as i32,
+            runner: item.runner.as_str().into(),
+            status: item.status.as_str().into(),
+        })
+        .collect();
+    app.set_bottom_tests_count(test_rows.len() as i32);
+    app.set_test_rows(ModelRc::new(VecModel::from(test_rows)));
+
+    // ── Split Preview Pane ───────────────────────────────────────────────
+    let active = ed
+        .previews
+        .active_session
+        .and_then(|id| ed.previews.get(id));
+
+    let Some(session) = active else {
+        app.set_preview_open(false);
+        return;
+    };
+
+    app.set_preview_open(true);
+    app.set_preview_kind(session.kind.as_str().into());
+    app.set_preview_title(session.title.as_str().into());
+    app.set_preview_url(session.url.as_deref().unwrap_or("").into());
+    app.set_preview_viewport(session.viewport.as_str().into());
+
+    match session.kind {
+        ViewerKind::Image | ViewerKind::Svg => {
+            if let Some(path) = session.source_path.as_deref()
+                && let Ok(img) = slint::Image::load_from_path(Path::new(path))
+            {
+                app.set_preview_image(img);
+                app.set_preview_has_image(true);
+                app.set_preview_body_text("".into());
+            } else {
+                app.set_preview_has_image(false);
+                app.set_preview_body_text(session.content.as_str().into());
+            }
+            app.set_preview_csv_headers(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
+            app.set_preview_csv_rows(ModelRc::new(VecModel::from(
+                Vec::<ModelRc<SharedString>>::new(),
+            )));
+        }
+        ViewerKind::Csv => {
+            app.set_preview_has_image(false);
+            let parsed = parse_csv_preview(&session.content, 200);
+            let headers: Vec<SharedString> = parsed.headers.into_iter().map(Into::into).collect();
+            let rows: Vec<ModelRc<SharedString>> = parsed
+                .rows
+                .into_iter()
+                .map(|r| {
+                    let cells: Vec<SharedString> = r.into_iter().map(Into::into).collect();
+                    ModelRc::new(VecModel::from(cells))
+                })
+                .collect();
+            app.set_preview_csv_headers(ModelRc::new(VecModel::from(headers)));
+            app.set_preview_csv_rows(ModelRc::new(VecModel::from(rows)));
+            app.set_preview_body_text("".into());
+        }
+        _ => {
+            app.set_preview_has_image(false);
+            app.set_preview_csv_headers(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
+            app.set_preview_csv_rows(ModelRc::new(VecModel::from(
+                Vec::<ModelRc<SharedString>>::new(),
+            )));
+            app.set_preview_body_text(session.content.as_str().into());
+        }
+    }
+}

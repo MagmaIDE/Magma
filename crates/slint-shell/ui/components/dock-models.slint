@@ -33,3 +33,12 @@ export struct OutputLine {
     line: int,
 }
 
+export struct TestRow {
+    id: string,
+    name: string,
+    file: string,
+    line: int,
+    runner: string,
+    status: string,     // passed | failed | running | skipped | unknown
+}
+

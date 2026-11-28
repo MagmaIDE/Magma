@@ -17,3 +17,5 @@
             (def width (option/get "markdown-indent-width"))
             (option/set-local "tab-width" width)
             (option/set-local "indent-width" width))})
+
+(keymap/set "ctrl-shift-v" "preview-current-file" :markdown-mode)
