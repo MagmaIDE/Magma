@@ -12,7 +12,7 @@ use kernel::state::Editor;
 use kernel::state::themes::ThemeMode;
 use slint::ComponentHandle;
 
-use crate::{AppWindow, Theme, WelcomeWindow};
+use crate::{AppWindow, SettingsWindow, Theme, WelcomeWindow};
 
 pub use kernel::state::themes::{Palette, Rgb, Syntax, TerminalPalette};
 
@@ -124,6 +124,10 @@ pub fn apply_launcher(w: &WelcomeWindow, p: &Palette, mono_family: &str) {
     apply_palette(w.global::<Theme>(), p, mono_family);
 }
 
+pub fn apply_settings(w: &SettingsWindow, p: &Palette, mono_family: &str) {
+    apply_palette(w.global::<Theme>(), p, mono_family);
+}
+
 /// Push the palette into the surface pipeline so the editor pane follows the
 /// chrome.  Mirrors `GuiTheme::apply_editor` in the egui frontend.
 pub fn apply_editor(ed: &mut Editor, p: &Palette) {
@@ -143,6 +147,10 @@ pub fn apply_editor(ed: &mut Editor, p: &Palette) {
     set("diag-warn", p.warning);
     set("highlight-bg", p.fill_muted);
     set("highlight-fg", p.text_primary);
+    set(
+        "bracket-match",
+        blend(p.accent, p.surface, if light { 0.16 } else { 0.24 }),
+    );
     // The execution line reads as an accent band — clearly not the text
     // selection, which stays accent-solid via selection-bg.
     set("exec-line-bg", blend(p.accent, p.surface, 0.22));

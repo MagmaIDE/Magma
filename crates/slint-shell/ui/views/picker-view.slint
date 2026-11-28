@@ -42,11 +42,18 @@ export component PickerView inherits Rectangle {
 
     // Outside clicks land on the backdrop and are ignored: a stray click
     // must not discard typed text.  Escape and Cancel are the exits.
+    property <length> card-w: min(600px, max(360px, root.width - 48px));
+    property <length> max-card-h: min(440px, max(180px, root.height - 120px));
+    property <length> content-h: root.rows.length == 0
+        ? 168px
+        : (106px + root.rows.length * 28px);
+    property <length> card-h: min(root.max-card-h, root.content-h);
+
     Rectangle {
-        x: (parent.width - 560px) / 2;
-        y: 96px;
-        width: 560px;
-        height: 412px;
+        x: (parent.width - root.card-w) / 2;
+        y: min(88px, max(24px, (parent.height - root.card-h) / 4));
+        width: root.card-w;
+        height: root.card-h;
         background: Theme.surface-panel;
         border-radius: 8px;
         border-width: 1px;
@@ -174,34 +181,37 @@ export component PickerView inherits Rectangle {
                             hovered: row-touch.has-hover;
                         }
 
-                        Text {
-                            x: 14px;
-                            width: parent.width * 0.45 - 14px;
-                            text: row.title;
-                            color: i == root.selected ? Theme.text-primary : Theme.text-secondary;
-                            font-size: Theme.font-ui;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                        Text {
-                            x: 6px + parent.width * 0.45;
-                            width: parent.width * 0.55 - 132px;
-                            text: row.detail;
-                            color: Theme.text-faint;
-                            font-size: Theme.font-small;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                        Text {
-                            x: parent.width - self.width - 12px;
-                            horizontal-alignment: right;
-                            text: row.meta;
-                            color: Theme.text-faint;
-                            font-size: Theme.font-small;
-                            font-family: Theme.font-mono;
-                            vertical-alignment: center;
-                            overflow: elide;
-                            width: 110px;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 12px;
+                            spacing: 10px;
+
+                            Text {
+                                text: row.title;
+                                color: i == root.selected ? Theme.text-primary : Theme.text-secondary;
+                                font-size: Theme.font-ui;
+                                font-weight: i == root.selected ? 600 : 400;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: row.detail == "" ? 1 : 0;
+                            }
+                            if row.detail != "" : Text {
+                                horizontal-stretch: 1;
+                                text: row.detail;
+                                color: Theme.text-faint;
+                                font-size: Theme.font-small;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            if row.meta != "" : Text {
+                                horizontal-alignment: right;
+                                text: row.meta;
+                                color: Theme.text-faint;
+                                font-size: Theme.font-small;
+                                font-family: Theme.font-mono;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
                         }
 
                         row-touch := TouchArea {
@@ -219,7 +229,7 @@ export component PickerView inherits Rectangle {
                 alignment: start;
                 for k in [
                     { key: "↑↓", label: "navigate" },
-                    { key: "↵", label: "confirm" },
+                    { key: "enter", label: "confirm" },
                     { key: "esc", label: "close" },
                 ] : HorizontalLayout {
                     spacing: 5px;

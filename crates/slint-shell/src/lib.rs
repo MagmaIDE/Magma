@@ -174,6 +174,7 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         window_ready: false,
         last_logical_width: 0.0,
         welcome: slint::Weak::default(),
+        settings_win: slint::Weak::default(),
         launcher_visible: false,
         theme_name: String::new(),
         theme_epoch: 0,
@@ -257,17 +258,21 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
 
     let app = AppWindow::new()?;
     let welcome = WelcomeWindow::new()?;
+    let settings_win = SettingsWindow::new()?;
     logging::info!("milestone: window created at {:?}", boot_clock().elapsed());
 
     icons::install(&app);
     icons::install_welcome(&welcome);
+    icons::install_settings(&settings_win);
 
     {
         let mut s = state.borrow_mut();
         s.welcome = welcome.as_weak();
+        s.settings_win = settings_win.as_weak();
     }
 
     actions::install(&app, Rc::clone(&state));
+    actions::settings::install_window(&app, &settings_win, Rc::clone(&state));
     lifecycle::install(&app, Rc::clone(&state));
     window_chrome::install(&app);
 
@@ -326,6 +331,16 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
                     logging::LogErr::log_err(a.show());
                 }
             }
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        welcome.on_open_settings(move || {
+            let mut s = state.borrow_mut();
+            actions::settings::open(&weak, &mut s, 0);
+            s.editor.frame_dirty = true;
+            sync::refresh(&weak, &mut s);
         });
     }
 

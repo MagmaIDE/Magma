@@ -5,15 +5,16 @@ export component RailButton inherits Rectangle {
     in property <string> glyph;
     in property <string> name;
     in property <bool> active: false;
+    in property <bool> indicator-right: false;
     callback clicked();
 
     width: Theme.rail-width;
     height: 32px;
     background: active ? Theme.fill-muted : (touch.has-hover ? Theme.fill : transparent);
 
-    // Active tool reads as a 2px accent bar at the window edge.
+    // Active tool reads as a 2px accent bar at the outer window edge.
     Rectangle {
-        x: 0;
+        x: root.indicator-right ? parent.width - 2px : 0px;
         y: 6px;
         width: 2px;
         height: root.height - 12px;
@@ -77,6 +78,14 @@ export component ToolRail inherits Rectangle {
             clicked => { root.selected(3); }
         }
     }
+
+    Rectangle {
+        x: parent.width - 1px;
+        y: 0;
+        width: 1px;
+        height: 100%;
+        background: Theme.border;
+    }
 }
 
 export component RightRail inherits Rectangle {
@@ -90,6 +99,14 @@ export component RightRail inherits Rectangle {
     width: Theme.rail-width;
     background: Theme.chrome;
 
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 1px;
+        height: 100%;
+        background: Theme.border;
+    }
+
     VerticalLayout {
         padding-top: 8px;
         spacing: 4px;
@@ -99,18 +116,21 @@ export component RightRail inherits Rectangle {
             glyph: "ui/agent";
             name: "Agent";
             active: root.agent-open;
+            indicator-right: true;
             clicked => { root.agent-toggled(); }
         }
         RailButton {
             glyph: "ui/database";
             name: "Database";
             active: root.db-open;
+            indicator-right: true;
             clicked => { root.db-toggled(); }
         }
         RailButton {
             glyph: "ui/build";
             name: "Build Tools";
             active: root.build-open;
+            indicator-right: true;
             clicked => { root.build-toggled(); }
         }
     }

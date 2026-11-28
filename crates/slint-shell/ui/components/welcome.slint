@@ -18,14 +18,16 @@ component LaunchAction inherits Rectangle {
     in property <bool> primary: false;
     callback clicked();
 
-    height: 44px;
+    height: max(44px, action-row.preferred-height + 12px);
     border-radius: 6px;
     background: touch.pressed ? Theme.fill
         : touch.has-hover ? Theme.fill-muted : transparent;
 
-    HorizontalLayout {
+    action-row := HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
+        padding-top: 6px;
+        padding-bottom: 6px;
         spacing: 10px;
         alignment: start;
 
@@ -48,6 +50,7 @@ component LaunchAction inherits Rectangle {
             }
         }
         VerticalLayout {
+            horizontal-stretch: 1;
             alignment: center;
             spacing: 1px;
             Text {
@@ -55,11 +58,13 @@ component LaunchAction inherits Rectangle {
                 color: Theme.text-primary;
                 font-size: Theme.font-ui;
                 font-weight: 600;
+                overflow: elide;
             }
             Text {
                 text: root.hint;
                 color: Theme.text-faint;
-                font-size: 10px;
+                font-size: min(Theme.font-small, 11px);
+                overflow: elide;
             }
         }
     }
@@ -70,35 +75,6 @@ component LaunchAction inherits Rectangle {
     }
 }
 
-component KeyHint inherits HorizontalLayout {
-    in property <string> keys;
-    in property <string> label;
-    spacing: 5px;
-
-    Rectangle {
-        width: key-text.preferred-width + 10px;
-        height: 16px;
-        border-radius: 3px;
-        border-width: 1px;
-        border-color: Theme.border;
-        background: Theme.surface;
-        key-text := Text {
-            text: root.keys;
-            color: Theme.text-muted;
-            font-family: Theme.font-mono;
-            font-size: 9px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-    }
-    Text {
-        text: root.label;
-        color: Theme.text-faint;
-        font-size: 10px;
-        vertical-alignment: center;
-    }
-}
-
 // The launcher: brand and actions on the left rail, recent projects on the
 // right — the same chrome/panel layering as the editor's tool windows.
 export component Welcome inherits Rectangle {
@@ -106,24 +82,32 @@ export component Welcome inherits Rectangle {
     callback open-folder();
     callback new-project();
     callback open-recent(string);
+    callback open-settings();
 
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
     background: Theme.surface;
 
     HorizontalLayout {
         // ── Left rail: brand + actions ───────────────────────────────────
         Rectangle {
-            width: 224px;
+            min-width: 200px;
+            max-width: 260px;
+            horizontal-stretch: 0.36;
             background: Theme.chrome;
+            clip: true;
 
             Rectangle {
                 x: parent.width - 1px;
                 width: 1px;
+                height: 100%;
                 background: Theme.border;
             }
 
             VerticalLayout {
                 padding: 16px;
                 padding-top: 22px;
+                padding-bottom: 14px;
                 spacing: 4px;
 
                 HorizontalLayout {
@@ -137,23 +121,26 @@ export component Welcome inherits Rectangle {
                         image-fit: contain;
                     }
                     VerticalLayout {
+                        horizontal-stretch: 1;
                         alignment: center;
                         spacing: 1px;
                         Text {
                             text: "Magma";
                             color: Theme.text-primary;
-                            font-size: 18px;
+                            font-size: min(Theme.font-ui + 6px, 20px);
                             font-weight: 700;
+                            overflow: elide;
                         }
                         Text {
                             text: "Rust kernel · Janet userland";
                             color: Theme.text-faint;
-                            font-size: 10px;
+                            font-size: min(Theme.font-small, 11px);
+                            overflow: elide;
                         }
                     }
                 }
 
-                Rectangle { height: 18px; }
+                Rectangle { height: 16px; }
 
                 LaunchAction {
                     glyph: "ui/plus";
@@ -171,18 +158,41 @@ export component Welcome inherits Rectangle {
 
                 Rectangle { vertical-stretch: 1; }
 
-                VerticalLayout {
-                    spacing: 6px;
-                    padding-left: 6px;
-                    KeyHint { keys: "⌃⇧P"; label: "Command palette"; }
-                    KeyHint { keys: "⌃⇧F"; label: "Find in project"; }
-                    KeyHint { keys: "⌃L"; label: "Go to line"; }
+                // ── Settings icon button ─────────────────────────────────
+                HorizontalLayout {
+                    padding-left: 4px;
+                    alignment: start;
+
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: Theme.radius;
+                        background: settings-touch.pressed ? Theme.fill-strong
+                            : settings-touch.has-hover ? Theme.fill : transparent;
+
+                        MIcon {
+                            width: 100%;
+                            height: 100%;
+                            name: "ui/settings";
+                            size: 16px;
+                            tint: settings-touch.has-hover ? Theme.text-primary : Theme.text-muted;
+                        }
+
+                        settings-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            accessible-role: button;
+                            accessible-label: "Settings";
+                            clicked => { root.open-settings(); }
+                        }
+                    }
                 }
             }
         }
 
         // ── Right: recent projects ───────────────────────────────────────
         VerticalLayout {
+            horizontal-stretch: 0.64;
+            min-width: 200px;
             padding-top: 20px;
             padding-bottom: 12px;
             spacing: 8px;
@@ -236,7 +246,7 @@ export component Welcome inherits Rectangle {
                     alignment: start;
 
                     for recent in root.recents : Rectangle {
-                        height: 46px;
+                        height: max(46px, recent-row.preferred-height + 12px);
 
                         RowPill {
                             width: 100%;
@@ -244,9 +254,11 @@ export component Welcome inherits Rectangle {
                             hovered: recent-touch.has-hover;
                         }
 
-                        HorizontalLayout {
+                        recent-row := HorizontalLayout {
                             padding-left: 14px;
                             padding-right: 14px;
+                            padding-top: 6px;
+                            padding-bottom: 6px;
                             spacing: 12px;
 
                             VerticalLayout {

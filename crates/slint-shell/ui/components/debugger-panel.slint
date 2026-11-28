@@ -364,7 +364,7 @@ export component DebuggerPanel inherits Rectangle {
                                     property <bool> follow: true;
 
                                     function reveal-tail() {
-                                        self.content-y = self.content-height - log.preferred-height;
+                                        self.content-y = min(0px, self.visible-height - max(self.content-height, log.preferred-height));
                                     }
 
                                     log := VerticalLayout {
@@ -394,7 +394,7 @@ export component DebuggerPanel inherits Rectangle {
                                     }
 
                                     changed content-y => {
-                                        self.follow = self.content-y >= Math.min(0px, self.content-height - log.preferred-height) + 24px;
+                                        self.follow = self.content-y <= min(0px, self.visible-height - max(self.content-height, log.preferred-height)) + 24px;
                                     }
                                     changed content-height => {
                                         if (self.follow) { self.reveal-tail(); }

@@ -4,19 +4,24 @@ import { ToolbarIcon } from "button.slint";
 component MiniButton inherits Rectangle {
     in property <string> label;
     in property <bool> active: false;
+    in property <bool> mono: false;
     callback clicked();
 
     height: 22px;
-    width: label-text.preferred-width + 14px;
+    width: max(24px, label-text.preferred-width + 14px);
     border-radius: Theme.radius;
-    border-width: root.active ? 1px : 0px;
-    border-color: Theme.accent;
-    background: root.active ? Theme.fill : (touch.has-hover ? Theme.fill : transparent);
+    border-width: 1px;
+    border-color: root.active ? Theme.accent.transparentize(0.45) : Theme.border;
+    background: root.active ? Theme.accent.transparentize(0.84)
+        : touch.pressed ? Theme.fill-strong
+        : touch.has-hover ? Theme.fill : Theme.fill-muted;
 
     label-text := Text {
         text: root.label;
-        color: Theme.text-secondary;
+        color: root.active ? Theme.accent : Theme.text-primary;
         font-size: Theme.font-small;
+        font-family: root.mono ? Theme.font-mono : "";
+        font-weight: root.active ? 600 : 400;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -47,35 +52,40 @@ export component FindBar inherits Rectangle {
     callback toggle-regex();
     callback close();
 
-    height: replace-visible ? 64px : 36px;
-    border-radius: Theme.radius;
+    height: replace-visible ? 68px : 38px;
+    border-radius: 6px;
     border-width: 1px;
     border-color: Theme.border;
     background: Theme.surface-panel;
-    drop-shadow-blur: 12px;
+    drop-shadow-blur: 14px;
     drop-shadow-color: #00000055;
     drop-shadow-offset-y: 3px;
 
     TouchArea { }
 
     VerticalLayout {
-        padding: 4px;
-        spacing: 4px;
+        padding: 6px;
+        spacing: 6px;
 
         HorizontalLayout {
+            height: 24px;
             spacing: 6px;
             alignment: start;
 
             query-holder := Rectangle {
                 width: 200px;
+                height: 24px;
                 border-radius: Theme.radius;
                 border-width: 1px;
                 border-color: find-input.has-focus ? Theme.accent : Theme.border;
-                background: Theme.chrome;
+                background: Theme.surface;
 
                 find-input := TextInput {
                     x: 6px;
+                    y: 0;
                     width: parent.width - 12px;
+                    height: parent.height;
+                    vertical-alignment: center;
                     text <=> root.query;
                     color: Theme.text-primary;
                     font-size: Theme.font-ui;
@@ -105,6 +115,8 @@ export component FindBar inherits Rectangle {
 
                 if root.query == "" && !find-input.has-focus : Text {
                     x: 6px;
+                    y: 0;
+                    height: parent.height;
                     text: "Find";
                     color: Theme.text-faint;
                     font-size: Theme.font-ui;
@@ -113,7 +125,7 @@ export component FindBar inherits Rectangle {
             }
 
             Text {
-                width: 90px;
+                width: 72px;
                 text: root.match-text;
                 color: root.has-error ? Theme.danger : Theme.text-faint;
                 font-size: Theme.font-small;
@@ -122,26 +134,32 @@ export component FindBar inherits Rectangle {
             }
 
             ToolbarIcon {
+                y: (parent.height - self.height) / 2;
                 glyph: "ui/back";
                 tint: Theme.text-muted;
                 clicked => { root.find-prev(); }
             }
             ToolbarIcon {
+                y: (parent.height - self.height) / 2;
                 glyph: "ui/forward";
                 tint: Theme.text-muted;
                 clicked => { root.find-next(); }
             }
             MiniButton {
+                y: (parent.height - self.height) / 2;
                 label: ".*";
+                mono: true;
                 active: root.regex;
                 clicked => { root.toggle-regex(); }
             }
             ToolbarIcon {
+                y: (parent.height - self.height) / 2;
                 glyph: root.replace-visible ? "ui/chevron-down" : "ui/chevron-right";
                 tint: Theme.text-muted;
                 clicked => { root.toggle-replace(); }
             }
             ToolbarIcon {
+                y: (parent.height - self.height) / 2;
                 glyph: "ui/close";
                 tint: Theme.text-muted;
                 clicked => { root.close(); }
@@ -149,19 +167,24 @@ export component FindBar inherits Rectangle {
         }
 
         if root.replace-visible : HorizontalLayout {
+            height: 24px;
             spacing: 6px;
             alignment: start;
 
             Rectangle {
                 width: 200px;
+                height: 24px;
                 border-radius: Theme.radius;
                 border-width: 1px;
                 border-color: replace-input.has-focus ? Theme.accent : Theme.border;
-                background: Theme.chrome;
+                background: Theme.surface;
 
                 replace-input := TextInput {
                     x: 6px;
+                    y: 0;
                     width: parent.width - 12px;
+                    height: parent.height;
+                    vertical-alignment: center;
                     text <=> root.replacement;
                     color: Theme.text-primary;
                     font-size: Theme.font-ui;
@@ -182,6 +205,8 @@ export component FindBar inherits Rectangle {
 
                 if root.replacement == "" && !replace-input.has-focus : Text {
                     x: 6px;
+                    y: 0;
+                    height: parent.height;
                     text: "Replace with";
                     color: Theme.text-faint;
                     font-size: Theme.font-ui;
@@ -189,8 +214,8 @@ export component FindBar inherits Rectangle {
                 }
             }
 
-            MiniButton { label: "Replace"; clicked => { root.replace-next(); } }
-            MiniButton { label: "Replace All"; clicked => { root.replace-all(); } }
+            MiniButton { y: (parent.height - self.height) / 2; label: "Replace"; clicked => { root.replace-next(); } }
+            MiniButton { y: (parent.height - self.height) / 2; label: "Replace All"; clicked => { root.replace-all(); } }
         }
     }
 

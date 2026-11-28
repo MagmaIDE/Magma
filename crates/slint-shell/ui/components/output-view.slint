@@ -211,8 +211,8 @@ export component OutputView inherits Rectangle {
             height: parent.height;
 
             changed content-height => {
-                if root.follow && self.content-height > self.height {
-                    self.content-y = self.content-height - self.height;
+                if root.follow && self.content-height > self.visible-height {
+                    self.content-y = self.visible-height - self.content-height;
                 }
             }
 

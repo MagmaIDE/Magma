@@ -26,6 +26,20 @@ pub(crate) fn apply_fonts(weak: &slint::Weak<AppWindow>, s: &mut AppState, f: Fo
         a.set_app_font_name(s.app_font_name.clone().into());
         a.set_app_font_size(f.app_font_size);
     }
+    if let Some(w) = s.welcome.upgrade() {
+        let g = w.global::<crate::Theme>();
+        g.set_font_ui(f.app_font_size);
+        g.set_font_small((f.app_font_size - 1.0).max(8.0));
+        w.set_app_font_name(s.app_font_name.clone().into());
+        w.set_app_font_size(f.app_font_size);
+    }
+    if let Some(sw) = s.settings_win.upgrade() {
+        let g = sw.global::<crate::Theme>();
+        g.set_font_ui(f.app_font_size);
+        g.set_font_small((f.app_font_size - 1.0).max(8.0));
+        sw.set_app_font_name(s.app_font_name.clone().into());
+        sw.set_app_font_size(f.app_font_size);
+    }
 
     if !f.editor_font_name.trim().is_empty() {
         if !s

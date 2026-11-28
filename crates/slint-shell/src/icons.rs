@@ -185,6 +185,17 @@ pub fn install_welcome(app: &crate::WelcomeWindow) {
         }));
 }
 
+/// Bind the `Icons.resolve` global for the standalone settings window.
+pub fn install_settings(app: &crate::SettingsWindow) {
+    let weak = app.as_weak();
+    app.global::<crate::Icons>()
+        .on_resolve(bind_resolve(move || {
+            weak.upgrade()
+                .map(|w| w.window().scale_factor())
+                .unwrap_or(1.0) as f32
+        }));
+}
+
 /// Resolve a semantic color key against the theme (with kernel fallbacks).
 pub fn fallback_color(ed: &Editor, key: &str) -> slint::Color {
     let (r, g, b) = ed.theme_color(key);

@@ -161,6 +161,10 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
         w.set_app_font_name(state.app_font_name.as_str().into());
         w.set_app_font_size(state.app_font_size);
     }
+    if let Some(sw) = state.settings_win.upgrade() {
+        sw.set_app_font_name(state.app_font_name.as_str().into());
+        sw.set_app_font_size(state.app_font_size);
+    }
     kernel::icons::sync_option(&mut state.editor);
     tree::sync_tree(&app, state);
 
@@ -399,6 +403,9 @@ fn sync_theme(app: &AppWindow, state: &mut AppState) {
     theme::apply_slint(app, &palette, &state.editor.font_config.family);
     if let Some(w) = state.welcome.upgrade() {
         theme::apply_launcher(&w, &palette, &state.editor.font_config.family);
+    }
+    if let Some(sw) = state.settings_win.upgrade() {
+        theme::apply_settings(&sw, &palette, &state.editor.font_config.family);
     }
     theme::apply_editor(&mut state.editor, &palette);
     state.theme_name = name;

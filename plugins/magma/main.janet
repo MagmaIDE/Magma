@@ -3,7 +3,7 @@
 
 (theme/define
   {:name "magma-dark" :label "Magma Dark" :mode "dark"
-   :chrome {:chrome [30 31 34] :surface-panel [43 45 48] :surface [30 31 34]
+   :chrome {:chrome [24 25 28] :surface-panel [37 39 43] :surface [30 31 34]
             :fill-muted [57 59 64] :fill [67 69 74] :fill-strong [78 81 87]
             :text-faint [111 115 122] :text-muted [157 160 168]
             :text-secondary [206 208 214] :text-primary [223 225 229]

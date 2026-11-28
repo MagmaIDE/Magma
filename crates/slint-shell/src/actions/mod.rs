@@ -23,7 +23,7 @@ mod navigation;
 pub(crate) mod picker;
 mod preview;
 pub(crate) mod run_config;
-mod settings;
+pub(crate) mod settings;
 mod tree;
 
 use std::cell::RefCell;

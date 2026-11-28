@@ -67,6 +67,15 @@ export component EditorView inherits Rectangle {
         image-rendering: pixelated;
     }
 
+    if root.gutter-visible && root.gutter-width > 0px : Rectangle {
+        x: root.gutter-width - 1px;
+        y: 0;
+        width: 1px;
+        height: root.height;
+        background: Theme.border;
+        opacity: 0.45;
+    }
+
     if root.minimap-visible : Image {
         x: root.width - 90px;
         y: 0;

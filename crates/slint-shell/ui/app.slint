@@ -1,8 +1,10 @@
 export { Theme } from "theme.slint";
 export { Icons } from "components/icon.slint";
 export { WelcomeWindow } from "welcome-window.slint";
+export { SettingsWindow } from "settings-window.slint";
 import "../../../assets/fonts/SymbolsNerdFont-Regular.ttf";
 import { Theme } from "theme.slint";
+import { MIconRow } from "components/icon.slint";
 import { MenuBar as CustomMenuBar, MenuItem as CustomMenuItem } from "components/menu-bar.slint";
 import { MenuPopup } from "components/menu-popup.slint";
 import { ToolBar } from "components/tool-bar.slint";
@@ -20,8 +22,7 @@ import { DatabaseDataView } from "components/database-data-view.slint";
 import { DbConnectionDialog } from "components/db-dialog.slint";
 import { Field } from "components/controls.slint";
 import { DebugFrameRow, DebugVarRow, DebugWatchRow, DebugBpRow, ConsoleRow } from "components/debug-rows.slint";
-import { StatusBar } from "components/status-bar.slint";
-import { ProgressStrip, ProgressTask } from "components/progress-strip.slint";
+import { ProgressTask } from "components/progress-strip.slint";
 import { StatusBar, StatusSegment } from "components/status-bar.slint";
 import { NotificationStack, NotificationCard } from "components/notification-stack.slint";
 import { EditorView } from "components/editor-view.slint";
@@ -676,31 +677,131 @@ export component AppWindow inherits Window {
 
             WindowMoveArea {
                 HorizontalLayout {
-                    padding-left: 6px;
+                    padding-left: 8px;
                     padding-right: 6px;
-                    spacing: 2px;
-                    alignment: end;
+                    spacing: 8px;
 
-                    ToolBar {
-                        run-configs: root.toolbar-run-configs;
-                        active-run-config: root.toolbar-active-run-config;
-                        select-run-config(name) => { root.toolbar-select-run-config(name); }
-                        edit-run-configs => { root.command("dialog:run-configs"); }
-                        run => { root.command("run-config"); }
-                        debug => { root.command("debug-config"); }
-                        stop => { root.command("stop-config"); }
-                        build => { root.command("task-build"); }
-                        test => { root.command("task-test"); }
-                        settings => { root.command("dialog:settings"); }
+                    // ── Left: workspace identity + quick search pill ─────
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        Image {
+                            y: (parent.height - 16px) / 2;
+                            width: 16px;
+                            height: 16px;
+                            source: @image-url("../../../assets/logo.svg");
+                            image-fit: contain;
+                        }
+
+                        Text {
+                            text: root.tree-root-name != "" ? root.tree-root-name : "Magma";
+                            color: Theme.text-primary;
+                            font-size: Theme.font-ui;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+
+                        if root.status-branch != "" : Rectangle {
+                            y: (parent.height - 20px) / 2;
+                            height: 20px;
+                            width: top-branch.preferred-width + 14px;
+                            border-radius: Theme.radius;
+                            background: branch-touch.has-hover ? Theme.fill : Theme.fill-muted;
+
+                            top-branch := HorizontalLayout {
+                                x: 7px;
+                                spacing: 5px;
+                                MIconRow {
+                                    width: 11px;
+                                    name: "ui/branch";
+                                    size: 11px;
+                                    tint: Theme.accent;
+                                }
+                                Text {
+                                    text: root.status-branch;
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.font-small;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            branch-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.command("gui-branches"); }
+                            }
+                        }
+
+                        Rectangle {
+                            y: (parent.height - 22px) / 2;
+                            height: 22px;
+                            width: max(180px, search-pill-row.preferred-width + 18px);
+                            border-radius: Theme.radius-pill;
+                            border-width: 1px;
+                            border-color: search-pill-touch.has-hover ? Theme.accent.transparentize(0.45) : Theme.border;
+                            background: search-pill-touch.has-hover ? Theme.fill : Theme.surface;
+
+                            search-pill-row := HorizontalLayout {
+                                x: 8px;
+                                width: parent.width - 16px;
+                                spacing: 6px;
+                                MIconRow {
+                                    width: 12px;
+                                    name: "ui/search";
+                                    size: 12px;
+                                    tint: Theme.text-faint;
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: "Search or run command…";
+                                    color: Theme.text-faint;
+                                    font-size: Theme.font-small;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: "⌃⇧P";
+                                    color: Theme.text-faint;
+                                    font-family: Theme.font-mono;
+                                    font-size: 9px;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            search-pill-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.command("dialog:run-command"); }
+                            }
+                        }
                     }
 
-                    WindowControls {
-                        minimizable: true;
-                        maximizable: true;
-                        maximized <=> root.maximized;
-                        minimize => { root.minimized = true; }
-                        maximize => { root.maximized = !root.maximized; }
-                        quit => { root.close(); }
+                    Rectangle { horizontal-stretch: 1; }
+
+                    HorizontalLayout {
+                        spacing: 2px;
+                        alignment: end;
+
+                        ToolBar {
+                            run-configs: root.toolbar-run-configs;
+                            active-run-config: root.toolbar-active-run-config;
+                            select-run-config(name) => { root.toolbar-select-run-config(name); }
+                            edit-run-configs => { root.command("dialog:run-configs"); }
+                            run => { root.command("run-config"); }
+                            debug => { root.command("debug-config"); }
+                            stop => { root.command("stop-config"); }
+                            build => { root.command("task-build"); }
+                            test => { root.command("task-test"); }
+                            settings => { root.command("dialog:settings"); }
+                        }
+
+                        WindowControls {
+                            minimizable: true;
+                            maximizable: true;
+                            maximized <=> root.maximized;
+                            minimize => { root.minimized = true; }
+                            maximize => { root.maximized = !root.maximized; }
+                            quit => { root.close(); }
+                        }
                     }
                 }
             }
@@ -712,22 +813,7 @@ export component AppWindow inherits Window {
             }
         }
 
-        // ── Tabs + breadcrumb ────────────────────────────────────────────
-        TabStrip {
-            tabs: root.tabs;
-            selected(i) => { root.tab-clicked(i); }
-            closed(i) => { root.tab-closed(i); }
-            context-menu(i, x, y) => { root.tab-context(i, x, y); }
-            split-requested => { root.command("window-vsplit"); }
-        }
-
-        Breadcrumb {
-            segments: root.breadcrumbs;
-            visible: root.breadcrumb-enabled && !root.db-has-tab;
-            segment-clicked(i) => { root.breadcrumb-clicked(i); }
-        }
-
-        // ── Rail + left dock + editor + right dock ───────────────────────
+        // ── Rail + left dock + editor (with tabs/breadcrumb) + right dock ──
         HorizontalLayout {
             ToolRail {
                 active: root.active-rail;
@@ -815,10 +901,22 @@ export component AppWindow inherits Window {
             // Drag handle: resize the left dock between the rail and editor.
             if root.sidebar-open : Rectangle {
                 width: 5px;
-                TouchArea {
+                background: left-resize.has-hover || left-resize.pressed
+                    ? Theme.accent.transparentize(0.65) : transparent;
+
+                Rectangle {
+                    x: 2px;
+                    width: 1px;
+                    height: 100%;
+                    background: left-resize.has-hover || left-resize.pressed ? Theme.accent : Theme.border;
+                }
+
+                left-resize := TouchArea {
                     mouse-cursor: ew-resize;
                     moved => {
-                        root.sidebar-resized(self.pressed-x - self.mouse-x);
+                        if self.pressed {
+                            root.sidebar-resized(self.mouse-x - self.pressed-x);
+                        }
                     }
                 }
             }
@@ -833,6 +931,20 @@ export component AppWindow inherits Window {
                     width: 100%;
                     height: 100%;
                     visible: !root.db-has-tab;
+
+                    TabStrip {
+                        tabs: root.tabs;
+                        selected(i) => { root.tab-clicked(i); }
+                        closed(i) => { root.tab-closed(i); }
+                        context-menu(i, x, y) => { root.tab-context(i, x, y); }
+                        split-requested => { root.command("window-vsplit"); }
+                    }
+
+                    Breadcrumb {
+                        segments: root.breadcrumbs;
+                        visible: root.breadcrumb-enabled && !root.db-has-tab;
+                        segment-clicked(i) => { root.breadcrumb-clicked(i); }
+                    }
 
                     if root.diff-active : DiffBar {
                         path: root.diff-path;
@@ -940,6 +1052,26 @@ export component AppWindow inherits Window {
                             mode: root.preview-mode;
                             select(m) => { root.preview-set-mode(m); }
                         }
+
+                        // ── Find bar (anchored to the editor viewport) ───
+                        if root.find-bar-visible : FindBar {
+                            x: max(8px, parent.width - self.preferred-width - 14px);
+                            y: 8px;
+                            query <=> root.find-bar-query;
+                            replacement <=> root.find-bar-replacement;
+                            replace-visible: root.find-bar-replace-visible;
+                            match-text: root.find-bar-match-text;
+                            has-error: root.find-bar-has-error;
+                            regex: root.find-bar-regex;
+                            query-changed => { root.find-bar-changed(); }
+                            find-next => { root.find-bar-next(); }
+                            find-prev => { root.find-bar-prev(); }
+                            replace-next => { root.find-bar-replace-next(); }
+                            replace-all => { root.find-bar-replace-all(); }
+                            toggle-replace => { root.find-bar-toggle-replace(); }
+                            toggle-regex => { root.find-bar-toggle-regex(); }
+                            close => { root.find-bar-close(); }
+                        }
                     }
                 }
 
@@ -979,13 +1111,25 @@ export component AppWindow inherits Window {
             // Drag handle: resize the right tool column (Agent, Database, Build Tools).
             if root.agent-open || root.db-open || root.build-open : Rectangle {
                 width: 5px;
-                TouchArea {
+                background: right-resize.has-hover || right-resize.pressed
+                    ? Theme.accent.transparentize(0.65) : transparent;
+
+                Rectangle {
+                    x: 2px;
+                    width: 1px;
+                    height: 100%;
+                    background: right-resize.has-hover || right-resize.pressed ? Theme.accent : Theme.border;
+                }
+
+                right-resize := TouchArea {
                     mouse-cursor: ew-resize;
                     moved => {
                         // The handle follows the pointer, so the unapplied
                         // remainder is the current press offset (same pattern
                         // as Slint's table column resizer).
-                        root.agent-resized(self.pressed-x - self.mouse-x);
+                        if self.pressed {
+                            root.agent-resized(self.pressed-x - self.mouse-x);
+                        }
                     }
                 }
             }
@@ -1154,11 +1298,6 @@ export component AppWindow inherits Window {
             output-toggle-follow => { root.output-toggle-follow(); }
         }
 
-        if root.progress-tasks.length > 0 : ProgressStrip {
-            tasks: root.progress-tasks;
-        }
-
-
         BottomBar {
             active: root.bottom-tool;
             problems-count: root.bottom-problems-count;
@@ -1170,6 +1309,7 @@ export component AppWindow inherits Window {
         // ── Status bar ───────────────────────────────────────────────────
         StatusBar {
             segments: root.status-segments;
+            progress-tasks: root.progress-tasks;
             file: root.status-file;
             modified: root.status-modified;
             message: root.status-message;
@@ -1311,26 +1451,6 @@ export component AppWindow inherits Window {
         dismiss(i) => { root.notify-dismiss(i); }
     }
 
-    // ── Find bar (in-buffer search/replace) ──────────────────────────────
-    if root.find-bar-visible : FindBar {
-        x: parent.width - self.preferred-width - 24px;
-        y: Theme.menu-height + Theme.tab-height + 8px;
-        query <=> root.find-bar-query;
-        replacement <=> root.find-bar-replacement;
-        replace-visible: root.find-bar-replace-visible;
-        match-text: root.find-bar-match-text;
-        has-error: root.find-bar-has-error;
-        regex: root.find-bar-regex;
-        query-changed => { root.find-bar-changed(); }
-        find-next => { root.find-bar-next(); }
-        find-prev => { root.find-bar-prev(); }
-        replace-next => { root.find-bar-replace-next(); }
-        replace-all => { root.find-bar-replace-all(); }
-        toggle-replace => { root.find-bar-toggle-replace(); }
-        toggle-regex => { root.find-bar-toggle-regex(); }
-        close => { root.find-bar-close(); }
-    }
-
     // ── Quit confirmation overlay ────────────────────────────────────────
     if root.quit-confirm-visible : QuitView {
         message: root.quit-confirm-message;
@@ -1454,6 +1574,14 @@ export component AppWindow inherits Window {
         quickfix-y: editor-pane.absolute-position.y + root.quickfix-y;
         quickfix-items: root.quickfix-items;
         quickfix-selected: root.quickfix-selected;
+    }
+
+    // ── Frameless-window perimeter border ────────────────────────────────
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-width: 1px;
+        border-color: Theme.border;
     }
 
     // ── Frameless-window resize zones ─────────────────────────────────────

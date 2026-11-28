@@ -17,8 +17,8 @@ pub fn builtin(name: &str) -> Option<Palette> {
 
 fn magma_dark() -> Palette {
     Palette {
-        chrome: (30, 31, 34),
-        surface_panel: (43, 45, 48),
+        chrome: (24, 25, 28),
+        surface_panel: (37, 39, 43),
         surface: (30, 31, 34),
         fill_muted: (57, 59, 64),
         fill: (67, 69, 74),

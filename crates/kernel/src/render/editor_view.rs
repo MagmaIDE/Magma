@@ -308,7 +308,9 @@ impl View for EditorView {
                         provider.render(abs_line, &gutter_ctx)
                     };
                     if let Some(cell) = cell {
-                        surface.set_text(col_x, surf_row, &cell.text, Some(cell.style));
+                        let mut style = cell.style;
+                        style.bg = gutter_bg.bg;
+                        surface.set_text(col_x, surf_row, &cell.text, Some(style));
                     }
                     col_x += col_w as u16;
                 }

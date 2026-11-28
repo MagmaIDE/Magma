@@ -127,6 +127,8 @@ pub(crate) struct AppState {
     pub(crate) last_logical_width: f32,
     /// The launcher window; visible exactly while no project is open.
     pub(crate) welcome: slint::Weak<WelcomeWindow>,
+    /// The standalone settings window; opens independently from Welcome or Editor.
+    pub(crate) settings_win: slint::Weak<crate::SettingsWindow>,
     pub(crate) launcher_visible: bool,
     pub(crate) theme_name: String,
     /// The theme registry epoch the applied `theme_name` came from; a

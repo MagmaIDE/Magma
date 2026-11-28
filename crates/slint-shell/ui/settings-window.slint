@@ -1,0 +1,63 @@
+import { Theme } from "theme.slint";
+import { SettingsView, SettingsRow, PluginRow, KeybindRow } from "views/settings-view.slint";
+
+export component SettingsWindow inherits Window {
+    title: "Settings — Magma";
+    icon: @image-url("../../../assets/logo.svg");
+    no-frame: true;
+    preferred-width: 780px;
+    preferred-height: 560px;
+    min-width: 520px;
+    min-height: 380px;
+    background: Theme.surface-panel;
+    default-font-family: root.app-font-name;
+    default-font-size: root.app-font-size;
+
+    in property <[SettingsRow]> rows;
+    in property <[PluginRow]> plugin-rows;
+    in property <[KeybindRow]> keybinding-rows;
+    in property <[string]> available-fonts;
+    in-out property <int> settings-category: 0;
+    in-out property <string> settings-search: "";
+    in-out property <string> settings-app-font-name: "";
+    in-out property <int> settings-app-font-size: 12;
+    in-out property <string> settings-editor-font-name: "";
+    in-out property <int> settings-editor-font-size: 15;
+    in-out property <bool> settings-ligatures: false;
+    in property <string> app-font-name: "";
+    in property <length> app-font-size: 12px;
+
+    callback set-option(string, string);
+    callback reset-option(string);
+    callback plugin-toggled(string, bool);
+    callback rebind-key(string, string, string, string);
+    callback search-changed();
+    callback select-category(int);
+    callback apply-font-settings();
+    callback dismiss();
+    callback command(string);
+
+    SettingsView {
+        standalone: true;
+        rows: root.rows;
+        plugin-rows: root.plugin-rows;
+        keybinding-rows: root.keybinding-rows;
+        available-fonts: root.available-fonts;
+        settings-category <=> root.settings-category;
+        settings-search <=> root.settings-search;
+        settings-app-font-name <=> root.settings-app-font-name;
+        settings-app-font-size <=> root.settings-app-font-size;
+        settings-editor-font-name <=> root.settings-editor-font-name;
+        settings-editor-font-size <=> root.settings-editor-font-size;
+        settings-ligatures <=> root.settings-ligatures;
+        set-option(n, v) => { root.set-option(n, v); }
+        reset-option(n) => { root.reset-option(n); }
+        plugin-toggled(n, c) => { root.plugin-toggled(n, c); }
+        rebind-key(l, o, n, c) => { root.rebind-key(l, o, n, c); }
+        search-changed() => { root.search-changed(); }
+        select-category(c) => { root.select-category(c); }
+        apply-font-settings => { root.apply-font-settings(); }
+        close => { root.dismiss(); }
+        command(cmd) => { root.command(cmd); }
+    }
+}

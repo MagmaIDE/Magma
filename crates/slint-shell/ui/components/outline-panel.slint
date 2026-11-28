@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { MIcon } from "icon.slint";
+import { ToolWindowHeader } from "controls.slint";
+import { RowPill, StripButton } from "panel-kit.slint";
 import { EmptyState } from "tool-window.slint";
 
 export struct OutlineRow {
@@ -23,48 +24,29 @@ export component OutlinePanel inherits Rectangle {
 
     VerticalLayout {
         Rectangle {
-            height: 30px;
-            background: Theme.chrome;
+            height: Theme.tool-header-height;
+
+            ToolWindowHeader {
+                width: 100%;
+                title: "Outline";
+                glyph: "ui/layout";
+                status-text: root.rows.length == 0 ? ""
+                    : root.rows.length + (root.rows.length == 1 ? " symbol" : " symbols");
+                status-tint: root.rows.length > 0 ? Theme.accent : Theme.text-faint;
+            }
+
             HorizontalLayout {
-                padding-left: 10px;
                 padding-right: 6px;
-                alignment: space-between;
+                alignment: end;
 
-                Text {
-                    text: "OUTLINE";
-                    color: Theme.text-muted;
-                    font-size: 10px;
-                    font-weight: 700;
-                    letter-spacing: 0.6px;
-                    vertical-alignment: center;
-                }
-
-                Rectangle {
-                    y: (parent.height - 22px) / 2;
-                    width: 22px;
-                    height: 22px;
-                    border-radius: Theme.radius;
-                    background: ref-touch.has-hover ? Theme.fill : transparent;
-                    MIcon {
-                        width: 100%;
-                        height: 100%;
-                        name: "ui/refresh";
-                        size: 13px;
-                        tint: ref-touch.has-hover ? Theme.text-primary : Theme.text-faint;
-                    }
-                    ref-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        accessible-role: button;
-                        accessible-label: "Refresh Outline";
+                VerticalLayout {
+                    alignment: center;
+                    StripButton {
+                        glyph: "ui/refresh";
+                        label: "Refresh Outline";
                         clicked => { root.refresh-requested(); }
                     }
                 }
-            }
-            Rectangle {
-                y: parent.height - 1px;
-                height: 1px;
-                width: 100%;
-                background: Theme.border;
             }
         }
 
@@ -81,13 +63,18 @@ export component OutlinePanel inherits Rectangle {
                 alignment: start;
                 padding-top: 4px;
                 padding-bottom: 8px;
-                spacing: 1px;
+                spacing: 0px;
 
                 for row in root.rows : Rectangle {
-                    height: 24px;
-                    background: row-touch.has-hover ? Theme.fill-muted : transparent;
+                    height: Theme.row-height;
                     accessible-role: list-item;
                     accessible-label: row.name;
+
+                    RowPill {
+                        width: 100%;
+                        height: 100%;
+                        hovered: row-touch.has-hover;
+                    }
 
                     row-touch := TouchArea {
                         mouse-cursor: pointer;
@@ -95,8 +82,8 @@ export component OutlinePanel inherits Rectangle {
                     }
 
                     HorizontalLayout {
-                        padding-left: 8px + row.depth * 14px;
-                        padding-right: 8px;
+                        padding-left: 10px + row.depth * 14px;
+                        padding-right: 10px;
                         spacing: 6px;
                         alignment: start;
 
@@ -105,7 +92,7 @@ export component OutlinePanel inherits Rectangle {
                             height: 16px;
                             min-width: 26px;
                             border-radius: 3px;
-                            background: Theme.fill;
+                            background: Theme.accent.transparentize(0.86);
                             HorizontalLayout {
                                 padding-left: 4px;
                                 padding-right: 4px;
@@ -121,8 +108,8 @@ export component OutlinePanel inherits Rectangle {
 
                         Text {
                             text: row.name;
-                            color: Theme.text-primary;
-                            font-size: Theme.font-small;
+                            color: row-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+                            font-size: Theme.font-ui;
                             vertical-alignment: center;
                             overflow: elide;
                             horizontal-stretch: 1;
@@ -131,6 +118,7 @@ export component OutlinePanel inherits Rectangle {
                         Text {
                             text: ":" + (row.line + 1);
                             color: Theme.text-faint;
+                            font-family: Theme.font-mono;
                             font-size: 10px;
                             vertical-alignment: center;
                         }
