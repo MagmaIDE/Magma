@@ -52,7 +52,10 @@ pub fn feed(screen: &mut TerminalScreen, data: &str) {
                         screen.parser.intermediates.clear();
                         Phase::Csi
                     }
-                    ']' => Phase::Osc,
+                    ']' => {
+                        screen.parser.osc_buf.clear();
+                        Phase::Osc
+                    }
                     '(' | ')' => Phase::Charset,
                     '7' => {
                         screen.saved_cursor = (screen.cursor_row, screen.cursor_col);
@@ -106,17 +109,91 @@ pub fn feed(screen: &mut TerminalScreen, data: &str) {
                 }
             },
             Phase::Osc => match ch {
-                '\x07' => screen.parser.phase = Phase::Ground,
+                '\x07' => {
+                    dispatch_osc(screen);
+                    screen.parser.osc_buf.clear();
+                    screen.parser.phase = Phase::Ground;
+                }
                 '\x1b' => {
-                    // ST is ESC \ — a lone ESC re-enters Esc state; the
-                    // following '\' is an ignored Esc final.
+                    // ST is ESC \ — dispatch the buffered OSC payload and
+                    // enter Esc state so the following '\' is consumed.
+                    dispatch_osc(screen);
+                    screen.parser.osc_buf.clear();
                     screen.parser.phase = Phase::Esc;
                 }
-                _ => {}
+                c => {
+                    if screen.parser.osc_buf.len() < 4096 {
+                        screen.parser.osc_buf.push(c);
+                    }
+                }
             },
         }
     }
     screen.revision += 1;
+}
+
+use super::screen::{Hyperlink, ShellMarker, ShellMarkerKind};
+
+const MAX_OSC_RECORDS: usize = 1024;
+
+fn dispatch_osc(screen: &mut TerminalScreen) {
+    let payload = screen.parser.osc_buf.clone();
+    let Some((code, rest)) = payload.split_once(';') else {
+        return;
+    };
+    match code {
+        "0" | "2" => {
+            screen.osc_title = Some(rest.to_string());
+        }
+        "8" => {
+            // OSC 8 ; params ; uri
+            let Some((_, uri)) = rest.split_once(';') else {
+                return;
+            };
+            if uri.is_empty() {
+                if let Some((open_uri, row, start_col)) = screen.active_hyperlink.take() {
+                    let end_col = screen.cursor_col;
+                    if end_col > start_col {
+                        if screen.hyperlinks.len() >= MAX_OSC_RECORDS {
+                            screen.hyperlinks.remove(0);
+                        }
+                        screen.hyperlinks.push(Hyperlink {
+                            uri: open_uri,
+                            row,
+                            start_col,
+                            end_col,
+                        });
+                    }
+                }
+            } else {
+                screen.active_hyperlink =
+                    Some((uri.to_string(), screen.abs_cursor_row(), screen.cursor_col));
+            }
+        }
+        "133" => {
+            let mut parts = rest.split(';');
+            let kind = match parts.next() {
+                Some("A") => Some(ShellMarkerKind::PromptStart),
+                Some("B") => Some(ShellMarkerKind::CommandStart),
+                Some("C") => Some(ShellMarkerKind::OutputStart),
+                Some("D") => Some(ShellMarkerKind::CommandFinished(
+                    parts.next().and_then(|c| c.parse::<i32>().ok()),
+                )),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                if screen.shell_markers.len() >= MAX_OSC_RECORDS {
+                    screen.shell_markers.remove(0);
+                }
+                screen.shell_markers.push(ShellMarker {
+                    row: screen.abs_cursor_row(),
+                    col: screen.cursor_col,
+                    kind,
+                });
+            }
+        }
+        _ => {}
+    }
 }
 
 struct CsiRef<'a> {

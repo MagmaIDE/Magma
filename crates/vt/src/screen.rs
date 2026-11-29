@@ -67,6 +67,32 @@ pub struct StyledLine {
 }
 
 /// Parser state carried across `apply` calls — a PTY read can split an
+/// An OSC 8 hyperlink span recorded on the terminal screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hyperlink {
+    pub uri: String,
+    pub row: usize,
+    pub start_col: u16,
+    pub end_col: u16,
+}
+
+/// An OSC 133 shell-integration marker kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShellMarkerKind {
+    PromptStart,
+    CommandStart,
+    OutputStart,
+    CommandFinished(Option<i32>),
+}
+
+/// An OSC 133 shell-integration marker anchored to an absolute row and column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShellMarker {
+    pub row: usize,
+    pub col: u16,
+    pub kind: ShellMarkerKind,
+}
+
 /// escape sequence at any byte.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct ParserState {
@@ -74,6 +100,7 @@ pub(super) struct ParserState {
     pub private: bool,
     pub params: String,
     pub intermediates: String,
+    pub osc_buf: String,
 }
 
 impl Default for ParserState {
@@ -83,6 +110,7 @@ impl Default for ParserState {
             private: false,
             params: String::new(),
             intermediates: String::new(),
+            osc_buf: String::new(),
         }
     }
 }
@@ -104,6 +132,14 @@ pub struct TerminalScreen {
     pub(super) scroll_bottom: u16,
     pub(super) scrollback: std::collections::VecDeque<Vec<Cell>>,
     pub(super) alt: Option<AltScreen>,
+    /// Window title set via OSC 0 / OSC 2.
+    pub osc_title: Option<String>,
+    /// Currently open OSC 8 hyperlink `(uri, abs_row, start_col)`.
+    pub(super) active_hyperlink: Option<(String, usize, u16)>,
+    /// Closed OSC 8 hyperlink spans (bounded to last 1024).
+    pub hyperlinks: Vec<Hyperlink>,
+    /// OSC 133 shell-integration prompt/command markers (bounded to last 1024).
+    pub shell_markers: Vec<ShellMarker>,
     /// Bumped on every mutation; repaint scheduling mixes it.
     pub revision: u64,
 }
@@ -148,8 +184,57 @@ impl TerminalScreen {
             scroll_bottom: rows.saturating_sub(1),
             scrollback: std::collections::VecDeque::new(),
             alt: None,
+            osc_title: None,
+            active_hyperlink: None,
+            hyperlinks: Vec::new(),
+            shell_markers: Vec::new(),
             revision: 0,
         }
+    }
+
+    /// Absolute row index of the cursor across scrollback + live screen.
+    pub fn abs_cursor_row(&self) -> usize {
+        self.scrollback.len() + self.cursor_row as usize
+    }
+
+    /// Search scrollback and live screen rows for `needle`, returning
+    /// `(abs_row, char_col)` positions of all non-overlapping matches.
+    pub fn find_in_scrollback(&self, needle: &str, case_insensitive: bool) -> Vec<(usize, usize)> {
+        if needle.is_empty() {
+            return Vec::new();
+        }
+        let target = if case_insensitive {
+            needle.to_lowercase()
+        } else {
+            needle.to_string()
+        };
+        let mut matches = Vec::new();
+        let search_row = |abs_row: usize, cells: &[Cell], out: &mut Vec<(usize, usize)>| {
+            let line: String = cells.iter().map(|c| c.ch).collect();
+            let hay = if case_insensitive {
+                line.to_lowercase()
+            } else {
+                line
+            };
+            let mut at = 0usize;
+            while let Some(pos) = hay[at..].find(&target) {
+                let byte_pos = at + pos;
+                let col = hay[..byte_pos].chars().count();
+                out.push((abs_row, col));
+                at = byte_pos + target.len();
+            }
+        };
+        for (i, row) in self.scrollback.iter().enumerate() {
+            search_row(i, row, &mut matches);
+        }
+        let base = self.scrollback.len();
+        let cols = self.cols as usize;
+        for r in 0..self.rows as usize {
+            let start = r * cols;
+            let end = (start + cols).min(self.cells.len());
+            search_row(base + r, &self.cells[start..end], &mut matches);
+        }
+        matches
     }
 
     // ── Grid operations (pub(super): the ANSI parser drives these) ──
@@ -427,5 +512,40 @@ impl TerminalScreen {
 
     pub fn cursor_visible(&self) -> bool {
         self.cursor_visible
+    }
+}
+
+#[cfg(test)]
+mod osc_and_search_tests {
+    use super::*;
+
+    #[test]
+    fn osc_title_hyperlinks_shell_markers_and_scrollback_find() {
+        let mut screen = TerminalScreen::with_size(40, 3);
+        screen.apply("\x1b]2;my-shell\x07");
+        assert_eq!(screen.osc_title.as_deref(), Some("my-shell"));
+
+        screen.apply("\x1b]133;A\x07$ \x1b]133;B\x07echo hi\r\n");
+        screen.apply("\x1b]133;C\x07See \x1b]8;;https://example.com\x07Docs\x1b]8;;\x07!\r\n");
+        screen.apply("line2\r\nline3\r\nline4\x1b]133;D;0\x07");
+
+        assert_eq!(screen.hyperlinks.len(), 1);
+        assert_eq!(screen.hyperlinks[0].uri, "https://example.com");
+        assert_eq!(screen.hyperlinks[0].start_col, 4);
+        assert_eq!(screen.hyperlinks[0].end_col, 8);
+
+        assert_eq!(screen.shell_markers.len(), 4);
+        assert_eq!(screen.shell_markers[0].kind, ShellMarkerKind::PromptStart);
+        assert_eq!(screen.shell_markers[1].kind, ShellMarkerKind::CommandStart);
+        assert_eq!(screen.shell_markers[2].kind, ShellMarkerKind::OutputStart);
+        assert_eq!(
+            screen.shell_markers[3].kind,
+            ShellMarkerKind::CommandFinished(Some(0))
+        );
+
+        let hits = screen.find_in_scrollback("docs", true);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].1, 4);
+        assert!(screen.find_in_scrollback("docs", false).is_empty());
     }
 }

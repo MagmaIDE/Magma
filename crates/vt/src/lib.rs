@@ -9,4 +9,6 @@ pub mod ansi;
 pub mod screen;
 
 pub use ansi::feed;
-pub use screen::{Cell, Color, Span, Style, StyledLine, TerminalScreen};
+pub use screen::{
+    Cell, Color, Hyperlink, ShellMarker, ShellMarkerKind, Span, Style, StyledLine, TerminalScreen,
+};
