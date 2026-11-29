@@ -6,8 +6,8 @@ use crate::kernel::command::execute_command;
 use crate::kernel::state::Editor;
 use std::collections::HashMap;
 
-use kernel::command::args::ArgValue;
 use db::NodeRef;
+use kernel::command::args::ArgValue;
 use kernel::db::{DataTabKind, NodeStatus};
 
 fn editor() -> Editor {
@@ -69,8 +69,8 @@ fn connected_sqlite(ed: &mut Editor, tag: &str) -> (u64, std::path::PathBuf) {
         "db-source-add",
         &args(&[
             ("name", ArgValue::String("demo".into())),
-            ("kind", ArgValue::String("sqlite".into())),
-            ("host", ArgValue::Path(path.to_string_lossy().to_string())),
+            ("provider", ArgValue::String("sqlite".into())),
+            ("path", ArgValue::Path(path.to_string_lossy().to_string())),
         ]),
     )
     .unwrap();
@@ -94,8 +94,8 @@ fn source_add_select_and_remove_updates_state() {
         "db-source-add",
         &args(&[
             ("name", ArgValue::String("demo".into())),
-            ("kind", ArgValue::String("sqlite".into())),
-            ("host", ArgValue::Path(path.to_string_lossy().to_string())),
+            ("provider", ArgValue::String("sqlite".into())),
+            ("path", ArgValue::Path(path.to_string_lossy().to_string())),
         ]),
     )
     .unwrap();
@@ -133,7 +133,7 @@ fn source_add_requires_name_and_file() {
             "db-source-add",
             &args(&[
                 ("name", ArgValue::String("x".into())),
-                ("kind", ArgValue::String("postgres".into())),
+                ("provider", ArgValue::String("postgres".into())),
             ])
         )
         .is_err(),
@@ -465,11 +465,8 @@ fn concurrent_modification_refuses_the_apply() {
     // Someone else wins the race behind the editor's back.
     {
         let conn = ed.db.connections.values().next().unwrap().clone();
-        conn.execute_script(
-            "UPDATE items SET label = 'stolen' WHERE id = 1",
-            10,
-        )
-        .unwrap();
+        conn.execute_script("UPDATE items SET label = 'stolen' WHERE id = 1", 10)
+            .unwrap();
     }
     let err = execute_command(&mut ed, "db-grid-apply", &args(&[])).unwrap_err();
     assert!(err.contains("concurrently"), "got: {err}");
@@ -484,9 +481,9 @@ fn connect_failure_marks_the_tree_root_failed() {
         "db-source-add",
         &args(&[
             ("name", ArgValue::String("bad".into())),
-            ("kind", ArgValue::String("sqlite".into())),
+            ("provider", ArgValue::String("sqlite".into())),
             (
-                "host",
+                "path",
                 ArgValue::Path("/nonexistent-dir-xyz/nope.sqlite".into()),
             ),
         ]),
@@ -533,27 +530,48 @@ fn persistence_round_trips_connection_facts_without_secrets() {
         "db-source-add",
         &args(&[
             ("name", ArgValue::String("pg".into())),
-            ("kind", ArgValue::String("postgres".into())),
+            ("provider", ArgValue::String("postgres".into())),
             ("host", ArgValue::String("db.example.com".into())),
             ("port", ArgValue::Integer(5433)),
             ("database", ArgValue::String("app".into())),
             ("user", ArgValue::String("app".into())),
             ("password", ArgValue::String("hunter2".into())),
             ("save-password", ArgValue::Boolean(true)),
-            ("ssl", ArgValue::String("require".into())),
+            ("ssl-mode", ArgValue::String("require".into())),
         ]),
     )
     .unwrap();
     let id = ed.db.active.unwrap();
     let snapshot = crate::kernel::storage::workspace::WorkspaceManager::snapshot(&ed);
     let persisted = &snapshot.data_sources[0];
-    assert_eq!(persisted.kind, "postgres");
-    assert_eq!(persisted.host, "db.example.com");
-    assert_eq!(persisted.port, 5433);
-    assert_eq!(persisted.database, "app");
-    assert_eq!(persisted.user, "app");
-    assert_eq!(persisted.ssl_mode, "require");
+    assert_eq!(persisted.provider.as_deref(), Some("postgres"));
+    assert_eq!(
+        persisted
+            .params
+            .iter()
+            .find(|(k, _)| k == "host")
+            .map(|(_, v)| v.as_str()),
+        Some("db.example.com")
+    );
+    assert_eq!(
+        persisted
+            .params
+            .iter()
+            .find(|(k, _)| k == "port")
+            .map(|(_, v)| v.as_str()),
+        Some("5433")
+    );
+    assert_eq!(
+        persisted
+            .params
+            .iter()
+            .find(|(k, _)| k == "ssl-mode")
+            .map(|(_, v)| v.as_str()),
+        Some("require")
+    );
     assert!(persisted.save_password);
+    // Legacy flat fields are never written.
+    assert!(persisted.kind.is_none());
 
     // The password itself never lands in the snapshot.
     let json = serde_json::to_string(&snapshot).unwrap();
@@ -561,13 +579,72 @@ fn persistence_round_trips_connection_facts_without_secrets() {
 
     // And the source survives a restore.
     let mut restored = editor();
-    crate::kernel::storage::workspace::WorkspaceManager::apply(&mut restored, &snapshot)
-        .unwrap();
+    crate::kernel::storage::workspace::WorkspaceManager::apply(&mut restored, &snapshot).unwrap();
     assert_eq!(restored.db.sources.len(), 1);
     let src = &restored.db.sources[0];
     assert_eq!(src.kind, db::DriverKind::Postgres);
     assert_eq!(src.ssl_mode, db::SslMode::Require);
     assert_eq!(src.id, id);
+}
+
+#[test]
+fn legacy_kind_snapshots_migrate_on_load() {
+    // A pre-redesign snapshot: flat fields, `kind`, the SQLite file in
+    // `path` where applicable.
+    let legacy = crate::kernel::storage::workspace::PersistedDataSource {
+        id: 3,
+        name: "old pg".into(),
+        provider: None,
+        params: vec![],
+        save_password: true,
+        kind: Some("postgres".into()),
+        host: Some("legacy.corp".into()),
+        port: Some(5434),
+        database: Some("oldapp".into()),
+        user: Some("bob".into()),
+        ssl_mode: Some("require".into()),
+        trust_cert: Some(true),
+        url: None,
+        path: None,
+    };
+    let src = legacy.to_data_source().expect("migrate");
+    assert_eq!(src.kind, db::DriverKind::Postgres);
+    assert_eq!(src.host, "legacy.corp");
+    assert_eq!(src.port, 5434);
+    assert_eq!(src.database, "oldapp");
+    assert_eq!(src.user, "bob");
+    assert_eq!(src.ssl_mode, db::SslMode::Require);
+    assert!(src.trust_cert);
+    assert!(src.save_password);
+
+    // A SQLite legacy snapshot keeps its file path.
+    let legacy_sqlite = crate::kernel::storage::workspace::PersistedDataSource {
+        id: 4,
+        name: "old file".into(),
+        provider: None,
+        params: vec![],
+        save_password: false,
+        kind: Some("sqlite".into()),
+        host: Some(String::new()),
+        port: Some(0),
+        database: Some(String::new()),
+        user: Some(String::new()),
+        ssl_mode: Some(String::new()),
+        trust_cert: Some(false),
+        url: None,
+        path: Some("/tmp/old.db".into()),
+    };
+    let src = legacy_sqlite.to_data_source().expect("migrate sqlite");
+    assert_eq!(src.kind, db::DriverKind::Sqlite);
+    assert_eq!(src.host, "/tmp/old.db");
+
+    // Unknown providers are skipped, not fatal.
+    let unknown = crate::kernel::storage::workspace::PersistedDataSource {
+        provider: Some("oracle".into()),
+        params: vec![],
+        ..legacy_sqlite
+    };
+    assert!(unknown.to_data_source().is_none());
 }
 
 #[test]
@@ -632,8 +709,8 @@ fn async_connect_updates_state() {
         "db-source-add",
         &args(&[
             ("name", ArgValue::String("demo".into())),
-            ("kind", ArgValue::String("sqlite".into())),
-            ("host", ArgValue::Path(path.to_string_lossy().to_string())),
+            ("provider", ArgValue::String("sqlite".into())),
+            ("path", ArgValue::Path(path.to_string_lossy().to_string())),
         ]),
     )
     .unwrap();
@@ -659,7 +736,11 @@ fn async_connect_updates_state() {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
     }
-    assert!(ed.db.is_connected(id), "connected={}", ed.db.is_connected(id));
+    assert!(
+        ed.db.is_connected(id),
+        "connected={}",
+        ed.db.is_connected(id)
+    );
 }
 
 #[test]
@@ -671,14 +752,17 @@ fn typed_password_survives_a_properties_edit_with_an_empty_field() {
         "db-source-add",
         &args(&[
             ("name", ArgValue::String("demo".into())),
-            ("kind", ArgValue::String("sqlite".into())),
-            ("host", ArgValue::Path(path.to_string_lossy().to_string())),
+            ("provider", ArgValue::String("sqlite".into())),
+            ("path", ArgValue::Path(path.to_string_lossy().to_string())),
             ("password", ArgValue::String("hunter2".into())),
         ]),
     )
     .unwrap();
     let id = ed.db.active.unwrap();
-    assert_eq!(ed.db.session_passwords.get(&id).map(String::as_str), Some("hunter2"));
+    assert_eq!(
+        ed.db.session_passwords.get(&id).map(String::as_str),
+        Some("hunter2")
+    );
 
     execute_command(
         &mut ed,
@@ -686,12 +770,15 @@ fn typed_password_survives_a_properties_edit_with_an_empty_field() {
         &args(&[
             ("source", ArgValue::Integer(id as i64)),
             ("name", ArgValue::String("renamed".into())),
-            ("kind", ArgValue::String("sqlite".into())),
-            ("host", ArgValue::Path(path.to_string_lossy().to_string())),
+            ("provider", ArgValue::String("sqlite".into())),
+            ("path", ArgValue::Path(path.to_string_lossy().to_string())),
         ]),
     )
     .unwrap();
-    assert_eq!(ed.db.session_passwords.get(&id).map(String::as_str), Some("hunter2"));
+    assert_eq!(
+        ed.db.session_passwords.get(&id).map(String::as_str),
+        Some("hunter2")
+    );
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
@@ -808,7 +895,9 @@ fn connect_auto_expands_down_to_tables_folder() {
     let mut ed = editor();
     let (id, path) = connected_sqlite(&mut ed, "cascade");
     let tree = ed.db.tree(id);
-    let tables = tree.node("/main/main/tables").expect("tables folder auto-loaded");
+    let tables = tree
+        .node("/main/main/tables")
+        .expect("tables folder auto-loaded");
     assert!(tables.expanded);
     assert!(
         tables
@@ -824,7 +913,14 @@ fn sql_console_highlights_keywords_comments_and_single_quoted_strings() {
     let mut ed = editor();
     ed.fallback_syntax.define_rules(
         "sql",
-        vec!["SELECT".into(), "select".into(), "FROM".into(), "from".into(), "WHERE".into(), "where".into()],
+        vec![
+            "SELECT".into(),
+            "select".into(),
+            "FROM".into(),
+            "from".into(),
+            "WHERE".into(),
+            "where".into(),
+        ],
         Some("--".into()),
     );
     ed.fallback_syntax.map_extension("sql", "sql");
@@ -934,7 +1030,7 @@ fn postgres_source_defaults_port_user_database_and_supports_url() {
         "db-source-add",
         &args(&[
             ("name", ArgValue::String("pg-default".into())),
-            ("kind", ArgValue::String("postgres".into())),
+            ("provider", ArgValue::String("postgres".into())),
             ("host", ArgValue::String("localhost".into())),
         ]),
     )
@@ -942,14 +1038,16 @@ fn postgres_source_defaults_port_user_database_and_supports_url() {
     let src = ed.db.active_source().unwrap();
     assert_eq!(src.port, 5432);
     assert_eq!(src.user, "postgres");
-    assert_eq!(src.database, "postgres");
+    // The kernel no longer pre-fills the database; the connection itself
+    // defaults it to the user at connect time.
+    assert_eq!(src.database, "");
 
     execute_command(
         &mut ed,
         "db-source-add",
         &args(&[
             ("name", ArgValue::String("pg-url".into())),
-            ("kind", ArgValue::String("postgres".into())),
+            ("provider", ArgValue::String("postgres".into())),
             (
                 "url",
                 ArgValue::String("postgres://alice@localhost:5433/analytics".into()),
@@ -990,7 +1088,11 @@ fn table_viewer_yields_center_view_on_console_and_buffer_focus() {
     .unwrap();
     assert_eq!(ed.db.active_tab, Some(tab_id));
 
-    crate::kernel::command::builtin::buffer::open_loaded_file(&mut ed, "/tmp/demo.rs", "fn main() {}\n");
+    crate::kernel::command::builtin::buffer::open_loaded_file(
+        &mut ed,
+        "/tmp/demo.rs",
+        "fn main() {}\n",
+    );
     assert!(ed.db.active_tab.is_none());
 
     execute_command(
@@ -1055,7 +1157,11 @@ fn db_console_opens_dedicated_tab_and_close_buffer_closes_active_db_tab() {
     let mut ed = editor();
     let (_id, path) = connected_sqlite(&mut ed, "console_tab");
 
-    crate::kernel::command::builtin::buffer::open_loaded_file(&mut ed, "/tmp/app.rs", "fn main() {}\n");
+    crate::kernel::command::builtin::buffer::open_loaded_file(
+        &mut ed,
+        "/tmp/app.rs",
+        "fn main() {}\n",
+    );
     let panes_before = ed.view_tree.panes().len();
 
     execute_command(&mut ed, "db-console", &args(&[])).unwrap();

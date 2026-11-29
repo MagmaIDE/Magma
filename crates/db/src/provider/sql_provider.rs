@@ -4,10 +4,22 @@
 
 use super::language::{LanguageDescriptor, SQL_LANGUAGE};
 use super::registry::{
-    ConnectionConfig, Credentials, FormField, FormKind, ProviderCategory, ProviderDescriptor,
-    ProviderFactory, ProviderId,
+    ConnectionConfig, ConnectionParams, Credentials, FormField, FormKind, ProviderCategory,
+    ProviderDescriptor, ProviderFactory, ProviderId, ProviderRegistry,
 };
 use crate::{Connection, DataSource, DriverKind, SslMode};
+
+/// The builtin SQL providers as a shared registry.  Kernel commands and
+/// the UI read descriptors and open connections from here; nothing
+/// hardcodes a driver list.
+pub fn sql_registry() -> &'static ProviderRegistry {
+    static REGISTRY: std::sync::LazyLock<ProviderRegistry> = std::sync::LazyLock::new(|| {
+        let mut registry = ProviderRegistry::new();
+        register_sql_providers(&mut registry);
+        registry
+    });
+    &REGISTRY
+}
 
 /// Register the builtin SQL providers into `registry`.
 pub fn register_sql_providers(registry: &mut super::registry::ProviderRegistry) {
@@ -43,13 +55,85 @@ pub fn builtin_sql_factory(id: &str) -> Result<BuiltinSql, String> {
     BuiltinSql::for_id(id)
 }
 
+/// Schema-driven params from raw field values: only the provider's
+/// declared field ids are kept, absent optional fields fall back to the
+/// schema's defaults, and a missing required field is an error.  This is
+/// the single mapping command forms and dialogs go through.
+pub fn params_from_values(
+    provider: &str,
+    values: &[(&str, String)],
+) -> Result<ConnectionParams, String> {
+    let factory = BuiltinSql::for_id(provider)?;
+    // A connection URL carries the endpoint itself, satisfying the host
+    // requirement.
+    let has_url = values
+        .iter()
+        .any(|(id, v)| id == &"url" && !v.trim().is_empty());
+    let mut params = Vec::new();
+    for field in &factory.descriptor.schema {
+        let value = values
+            .iter()
+            .find(|(id, _)| id == &field.id)
+            .map(|(_, v)| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .or_else(|| field.default.clone().filter(|d| !d.is_empty()));
+        match value {
+            Some(v) => params.push((field.id.clone(), v)),
+            None if field.required && !(field.id == "host" && has_url) => {
+                return Err(format!(
+                    "{} needs a {}",
+                    provider,
+                    field.label.to_lowercase()
+                ));
+            }
+            None => {}
+        }
+    }
+    Ok(ConnectionParams::from_pairs(params))
+}
+
+/// The ordered params describing an existing [`DataSource`] — the
+/// persistence direction of [`sql_data_source`].
+pub fn connection_params(source: &DataSource) -> Result<ConnectionParams, String> {
+    let mut values: Vec<(&str, String)> = Vec::with_capacity(8);
+    let host_field = if source.kind == DriverKind::Sqlite {
+        "path"
+    } else {
+        "host"
+    };
+    values.push((host_field, source.host.clone()));
+    if source.port > 0 {
+        values.push(("port", source.port.to_string()));
+    }
+    if !source.database.is_empty() {
+        values.push(("database", source.database.clone()));
+    }
+    if !source.user.is_empty() {
+        values.push(("user", source.user.clone()));
+    }
+    values.push(("ssl-mode", source.ssl_mode.as_str().to_string()));
+    if source.trust_cert {
+        values.push(("trust-cert", "true".to_string()));
+    }
+    if let Some(url) = &source.url {
+        values.push(("url", url.clone()));
+    }
+    params_from_values(source.kind.as_str(), &values)
+}
+
 pub struct BuiltinSql {
     descriptor: ProviderDescriptor,
 }
 
 impl BuiltinSql {
     fn for_id(id: &str) -> Result<Self, String> {
-        match id {
+        // Historical spellings users still type.
+        let normalized = match id {
+            "postgresql" => "postgres",
+            "mssql" => "sqlserver",
+            other => other,
+        };
+        match normalized {
             "sqlite" => Ok(Self::sqlite()),
             "postgres" => Ok(Self::postgres()),
             "mysql" => Ok(Self::mysql()),
@@ -189,7 +273,13 @@ impl BuiltinSql {
         let host = if kind == DriverKind::Sqlite {
             param("path").ok_or_else(|| "sqlite needs a database file path".to_string())?
         } else {
-            param("host").ok_or_else(|| format!("{id} needs a host"))?
+            // A connection URL carries the endpoint; host is only
+            // required when there is no URL.
+            match param("host") {
+                Some(host) => host,
+                None if param("url").is_some() => String::new(),
+                None => return Err(format!("{id} needs a host")),
+            }
         };
         Ok(DataSource {
             id: config.source_id,

@@ -28,14 +28,22 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
         .and_then(|_| state.editor.db.active_tab)
         .and_then(|tab| state.db_col_widths.get(&tab).cloned())
         .unwrap_or_default();
-    app.set_db_tabs(ModelRc::new(VecModel::from(projection::db_tabs(&state.editor))));
+    app.set_db_tabs(ModelRc::new(VecModel::from(projection::db_tabs(
+        &state.editor,
+    ))));
     app.set_db_grid_title(projection::db_grid_title(&state.editor).into());
     let columns = projection::db_columns(&state.editor, &widths);
     state.m_db_columns.set(columns, |m| app.set_db_columns(m));
     let rows = projection::db_rows(&state.editor);
     let raw_rows: Vec<(String, String, Vec<crate::DbCell>)> = rows
         .iter()
-        .map(|r| (r.status.to_string(), r.number.to_string(), r.cells.iter().collect()))
+        .map(|r| {
+            (
+                r.status.to_string(),
+                r.number.to_string(),
+                r.cells.iter().collect(),
+            )
+        })
         .collect();
     if state.db_rows_cache != raw_rows {
         state.db_rows_cache = raw_rows;
@@ -97,26 +105,41 @@ fn dialog_sync(app: &AppWindow, state: &mut AppState) {
         }
         .into(),
     );
+    let providers = crate::actions::db::providers();
     app.set_db_dialog_kinds(ModelRc::new(VecModel::from(
-        [
-            db::DriverKind::Sqlite,
-            db::DriverKind::Postgres,
-            db::DriverKind::MySql,
-            db::DriverKind::MariaDb,
-            db::DriverKind::SqlServer,
-        ]
-        .iter()
-        .map(|k| SharedString::from(k.label()))
-        .collect::<Vec<_>>(),
-    )));
-    app.set_db_dialog_ssl_choices(ModelRc::new(VecModel::from(
-        ["disabled", "prefer", "require"]
+        providers
             .iter()
-            .map(|s| SharedString::from(*s))
+            .map(|p| SharedString::from(p.label.as_str()))
+            .collect::<Vec<_>>(),
+    )));
+    // SSL choices come from the selected provider's schema, when it
+    // declares an ssl-mode field at all.
+    let ssl_choices = providers
+        .get(d.kind_index)
+        .map(|p| {
+            p.schema
+                .iter()
+                .find(|f| f.id == "ssl-mode")
+                .and_then(|f| match &f.kind {
+                    db::provider::FormKind::Choice(values) => {
+                        Some(values.iter().map(|(v, _)| v.clone()).collect::<Vec<_>>())
+                    }
+                    _ => None,
+                })
+        })
+        .unwrap_or_default()
+        .unwrap_or_default();
+    app.set_db_dialog_ssl_choices(ModelRc::new(VecModel::from(
+        ssl_choices
+            .iter()
+            .map(|s| SharedString::from(s.as_str()))
             .collect::<Vec<_>>(),
     )));
     app.set_db_dialog_kind_index(d.kind_index as i32);
-    app.set_db_dialog_embedded(d.kind_index == 0);
+    let embedded = providers
+        .get(d.kind_index)
+        .is_some_and(|p| p.category == db::provider::ProviderCategory::Embedded);
+    app.set_db_dialog_embedded(embedded);
     // Hydrate the editable fields only once, when the dialog opens, so
     // subsequent refreshes don't clobber in-progress typing.
     if d.needs_hydration {
@@ -157,4 +180,3 @@ fn dialog_note(state: &AppState, token: u64) -> (String, bool) {
     }
     (String::new(), false)
 }
-

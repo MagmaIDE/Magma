@@ -85,31 +85,7 @@ pub fn load_settings_from(dir: &Path, ed: &mut super::Editor) {
         ed.db.sources = settings
             .data_sources
             .iter()
-            .filter_map(|src| {
-                let kind = db::DriverKind::parse(&src.kind)?;
-                let host = if src.host.is_empty() {
-                    src.path.clone().unwrap_or_default()
-                } else {
-                    src.host.clone()
-                };
-                Some(db::DataSource {
-                    id: src.id,
-                    name: src.name.clone(),
-                    kind,
-                    host,
-                    port: if src.port == 0 {
-                        kind.default_port()
-                    } else {
-                        src.port
-                    },
-                    database: src.database.clone(),
-                    user: src.user.clone(),
-                    ssl_mode: db::SslMode::parse(&src.ssl_mode).unwrap_or_default(),
-                    trust_cert: src.trust_cert,
-                    save_password: src.save_password,
-                    url: src.url.clone(),
-                })
-            })
+            .filter_map(crate::storage::workspace::PersistedDataSource::to_data_source)
             .collect();
         ed.db.next_id_after_restore();
     }
@@ -149,20 +125,7 @@ fn snapshot_settings(dir: PathBuf, ed: &super::Editor) -> SettingsSnapshot {
         .db
         .sources
         .iter()
-        .map(|src| crate::storage::workspace::PersistedDataSource {
-            id: src.id,
-            name: src.name.clone(),
-            kind: src.kind.as_str().to_string(),
-            host: src.host.clone(),
-            port: src.port,
-            database: src.database.clone(),
-            user: src.user.clone(),
-            ssl_mode: src.ssl_mode.as_str().to_string(),
-            trust_cert: src.trust_cert,
-            save_password: src.save_password,
-            url: src.url.clone(),
-            path: None,
-        })
+        .filter_map(crate::storage::workspace::PersistedDataSource::from_data_source)
         .collect();
     SettingsSnapshot {
         dir,
@@ -206,9 +169,13 @@ fn write_snapshot(snap: SettingsSnapshot) {
 pub fn save_settings(ed: &super::Editor) {
     let snap = snapshot_settings(config_dir(), ed);
     if let Some(bg) = &ed.background {
-        bg.spawn_on(bgpool::Lane::Maintenance, Some("save-settings"), move || {
-            write_snapshot(snap);
-        });
+        bg.spawn_on(
+            bgpool::Lane::Maintenance,
+            Some("save-settings"),
+            move || {
+                write_snapshot(snap);
+            },
+        );
     } else {
         write_snapshot(snap);
     }
@@ -291,14 +258,21 @@ mod tests {
     #[test]
     fn secrets_live_in_their_own_file_and_round_trip() {
         const TEST_ACCOUNT: &str = "agent.api-key.zctestprovider";
-        let dir = std::env::temp_dir().join(format!("magma-secrets-file-test-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("magma-secrets-file-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let ed = editor_with_options(&[(TEST_ACCOUNT, "sk-test"), ("agent.provider", "openai")]);
         save_settings_to(&dir, &ed);
 
         let raw = std::fs::read_to_string(dir.join(SETTINGS_FILE)).unwrap();
-        assert!(!raw.contains("sk-test"), "secret value must not leak into settings");
-        assert!(!raw.contains(TEST_ACCOUNT), "secret account must not leak into settings");
+        assert!(
+            !raw.contains("sk-test"),
+            "secret value must not leak into settings"
+        );
+        assert!(
+            !raw.contains(TEST_ACCOUNT),
+            "secret account must not leak into settings"
+        );
         let secrets = std::fs::read_to_string(dir.join("secrets.json")).unwrap();
         assert!(secrets.contains("sk-test"));
 
@@ -333,7 +307,8 @@ mod tests {
 
     #[test]
     fn settings_round_trip_persists_data_sources() {
-        let dir = std::env::temp_dir().join(format!("magma-db-settings-test-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("magma-db-settings-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let mut ed = editor_with_options(&[]);
         ed.db.add_source(db::DataSource {

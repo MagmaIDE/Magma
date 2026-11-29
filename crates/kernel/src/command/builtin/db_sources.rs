@@ -8,9 +8,9 @@ use std::sync::Arc;
 use crate::command::args::{ArgSpec, ArgType, ArgValue};
 use crate::db::DbEvent;
 use crate::runtime::BackgroundEvent;
-use crate::state::secrets;
 use crate::state::Editor;
-use db::{DataSource, DriverKind, SslMode};
+use crate::state::secrets;
+use db::DataSource;
 
 fn conn_specs(with_name: bool) -> Vec<ArgSpec> {
     let mut specs = Vec::new();
@@ -18,16 +18,17 @@ fn conn_specs(with_name: bool) -> Vec<ArgSpec> {
         specs.push(ArgSpec::new("name", ArgType::String));
     }
     for (n, t) in [
-        ("kind", ArgType::String),
+        ("provider", ArgType::String),
         ("host", ArgType::String),
         ("port", ArgType::Integer),
         ("database", ArgType::String),
         ("user", ArgType::String),
         ("password", ArgType::String),
         ("save-password", ArgType::Boolean),
-        ("ssl", ArgType::String),
+        ("ssl-mode", ArgType::String),
         ("trust-cert", ArgType::Boolean),
         ("url", ArgType::String),
+        ("path", ArgType::String),
     ] {
         specs.push(ArgSpec::optional(
             n,
@@ -67,7 +68,11 @@ pub(super) fn register(editor: &mut Editor) {
         },
     );
 
-    let mut update_specs = vec![ArgSpec::optional("source", ArgType::Integer, ArgValue::Integer(0))];
+    let mut update_specs = vec![ArgSpec::optional(
+        "source",
+        ArgType::Integer,
+        ArgValue::Integer(0),
+    )];
     update_specs.extend(conn_specs(true));
     cmds.register_fn(
         "db-source-update",
@@ -99,7 +104,11 @@ pub(super) fn register(editor: &mut Editor) {
     cmds.register_fn(
         "db-source-remove",
         "Remove a data source and drop its connection",
-        vec![ArgSpec::optional("source", ArgType::Integer, ArgValue::Integer(0))],
+        vec![ArgSpec::optional(
+            "source",
+            ArgType::Integer,
+            ArgValue::Integer(0),
+        )],
         |editor, args| {
             let id = source_id(editor, args)?;
             secrets::delete_key(&source_account(id));
@@ -112,7 +121,11 @@ pub(super) fn register(editor: &mut Editor) {
     cmds.register_fn(
         "db-select",
         "Point the Database tool at a data source",
-        vec![ArgSpec::optional("source", ArgType::Integer, ArgValue::Integer(0))],
+        vec![ArgSpec::optional(
+            "source",
+            ArgType::Integer,
+            ArgValue::Integer(0),
+        )],
         |editor, args| {
             let id = source_id(editor, args)?;
             editor.db.active = Some(id);
@@ -124,7 +137,11 @@ pub(super) fn register(editor: &mut Editor) {
     cmds.register_fn(
         "db-connect",
         "Connect to a data source and load its catalog tree",
-        vec![ArgSpec::optional("source", ArgType::Integer, ArgValue::Integer(0))],
+        vec![ArgSpec::optional(
+            "source",
+            ArgType::Integer,
+            ArgValue::Integer(0),
+        )],
         |editor, args| {
             let id = source_id(editor, args)?;
             let source = editor
@@ -132,10 +149,9 @@ pub(super) fn register(editor: &mut Editor) {
                 .source(id)
                 .cloned()
                 .ok_or_else(|| "no such data source".to_string())?;
-            let password = editor.db.password_for(
-                id,
-                || secrets::load_key(&source_account(id)),
-            );
+            let password = editor
+                .db
+                .password_for(id, || secrets::load_key(&source_account(id)));
             editor.db.tree_mut(id).mark_loading("/");
             editor.db.loading.insert((id, "/".to_string()));
             connect_dispatch(editor, source, password);
@@ -147,7 +163,11 @@ pub(super) fn register(editor: &mut Editor) {
     cmds.register_fn(
         "db-disconnect",
         "Close a data source's connection and drop its tree",
-        vec![ArgSpec::optional("source", ArgType::Integer, ArgValue::Integer(0))],
+        vec![ArgSpec::optional(
+            "source",
+            ArgType::Integer,
+            ArgValue::Integer(0),
+        )],
         |editor, args| {
             let id = source_id(editor, args)?;
             editor.db.connections.remove(&id);
@@ -174,10 +194,9 @@ pub(super) fn register(editor: &mut Editor) {
                     let sender = bg.sender.clone();
                     bg.spawn_blocking(move || {
                         let result = db::test_connection(&probe, password.as_deref());
-                        logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(DbEvent::TestDone {
-                            token,
-                            result,
-                        })));
+                        logging::LogErr::log_warn(
+                            sender.send(BackgroundEvent::Db(DbEvent::TestDone { token, result })),
+                        );
                     });
                 }
                 None => {
@@ -199,25 +218,31 @@ pub(super) fn connect_dispatch(editor: &mut Editor, source: DataSource, password
                 Ok(conn) => {
                     let conn = Arc::new(conn);
                     let steps = introspect_cascade(&conn, &db::NodeRef::Root);
-                    logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(DbEvent::Connected {
-                        source_id: source.id,
-                        connection: Some(Arc::clone(&conn)),
-                        error: None,
-                    })));
-                    for (path, children) in steps {
-                        logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(DbEvent::Introspected {
+                    logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(
+                        DbEvent::Connected {
                             source_id: source.id,
-                            path,
-                            children,
-                        })));
+                            connection: Some(Arc::clone(&conn)),
+                            error: None,
+                        },
+                    )));
+                    for (path, children) in steps {
+                        logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(
+                            DbEvent::Introspected {
+                                source_id: source.id,
+                                path,
+                                children,
+                            },
+                        )));
                     }
                 }
                 Err(e) => {
-                    logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(DbEvent::Connected {
-                        source_id: source.id,
-                        connection: None,
-                        error: Some(e),
-                    })));
+                    logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(
+                        DbEvent::Connected {
+                            source_id: source.id,
+                            connection: None,
+                            error: Some(e),
+                        },
+                    )));
                 }
             });
         }
@@ -236,11 +261,10 @@ pub(super) fn connect_dispatch(editor: &mut Editor, source: DataSource, password
                     crate::db::dispatch_catalog(editor, source.id);
                 }
                 Err(e) => {
-                    editor.db.tree_mut(source.id).apply_children(
-                        "/",
-                        Vec::new(),
-                        Some(e.clone()),
-                    );
+                    editor
+                        .db
+                        .tree_mut(source.id)
+                        .apply_children("/", Vec::new(), Some(e.clone()));
                     editor.db.last_error = Some(e);
                 }
             }
@@ -251,7 +275,11 @@ pub(super) fn connect_dispatch(editor: &mut Editor, source: DataSource, password
 
 /// Re-run an introspection against the live connection (background when a
 /// pool exists).  Shared by expand, refresh-node, and refresh-source.
-pub(super) fn introspect_dispatch(editor: &mut Editor, source_id: u64, path: &str) -> Result<(), String> {
+pub(super) fn introspect_dispatch(
+    editor: &mut Editor,
+    source_id: u64,
+    path: &str,
+) -> Result<(), String> {
     let conn = editor
         .db
         .connections
@@ -266,11 +294,13 @@ pub(super) fn introspect_dispatch(editor: &mut Editor, source_id: u64, path: &st
             bg.spawn_blocking(move || {
                 let node = db::NodeRef::parse(&path).unwrap_or(db::NodeRef::Root);
                 for (step_path, children) in introspect_cascade(&conn, &node) {
-                    logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(DbEvent::Introspected {
-                        source_id,
-                        path: step_path,
-                        children,
-                    })));
+                    logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(
+                        DbEvent::Introspected {
+                            source_id,
+                            path: step_path,
+                            children,
+                        },
+                    )));
                 }
             });
         }
@@ -278,7 +308,9 @@ pub(super) fn introspect_dispatch(editor: &mut Editor, source_id: u64, path: &st
             let node = db::NodeRef::parse(&path).unwrap_or(db::NodeRef::Root);
             editor.db.loading.remove(&(source_id, path));
             for (step_path, children) in introspect_cascade(&conn, &node) {
-                editor.db.apply_introspected(source_id, &step_path, children);
+                editor
+                    .db
+                    .apply_introspected(source_id, &step_path, children);
             }
             editor.frame_dirty = true;
         }
@@ -320,7 +352,14 @@ fn introspect_cascade(
             }
             (db::NodeRef::Schema { database, schema }, Ok(children)) => children
                 .iter()
-                .any(|c| matches!(c, db::Child::Folder { kind: db::FolderKind::Tables }))
+                .any(|c| {
+                    matches!(
+                        c,
+                        db::Child::Folder {
+                            kind: db::FolderKind::Tables
+                        }
+                    )
+                })
                 .then(|| db::NodeRef::Folder {
                     database: database.clone(),
                     schema: schema.clone(),
@@ -334,7 +373,10 @@ fn introspect_cascade(
     out
 }
 
-pub(super) fn source_id(editor: &mut Editor, args: &HashMap<String, ArgValue>) -> Result<u64, String> {
+pub(super) fn source_id(
+    editor: &mut Editor,
+    args: &HashMap<String, ArgValue>,
+) -> Result<u64, String> {
     // Optional args arrive with their injected default (0); real source
     // ids start at 1, so 0 means "not provided" — fall back to active.
     if let Some(v) = args.get("source").and_then(|a| a.as_integer())
@@ -357,7 +399,9 @@ fn bool_arg(args: &HashMap<String, ArgValue>, key: &str) -> bool {
 }
 
 /// Build a `DataSource` from the connection form's arguments.  `id` is the
-/// existing source when updating, `None` when probing/creating.
+/// existing source when updating, `None` when probing/creating.  Field
+/// values map through the provider's declared schema — the kernel holds
+/// no per-provider defaults of its own.
 fn source_from_args(
     editor: &mut Editor,
     args: &HashMap<String, ArgValue>,
@@ -376,82 +420,49 @@ fn source_from_args(
         (None, _) if !require_name => "probe".to_string(),
         (None, _) => return Err("a data source name is required".to_string()),
     };
-    let kind = string_arg(args, "kind")
-        .filter(|s| !s.is_empty())
-        .and_then(DriverKind::parse)
-        .or_else(|| id.and_then(|id| editor.db.source(id)).map(|s| s.kind))
-        .unwrap_or(DriverKind::Sqlite);
-    let url = string_arg(args, "url")
+    let provider = string_arg(args, "provider")
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .or_else(|| {
             id.and_then(|id| editor.db.source(id))
-                .and_then(|s| s.url.clone())
-        });
-    let host = string_arg(args, "host")
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .or_else(|| id.and_then(|id| editor.db.source(id)).map(|s| s.host.clone()))
-        .unwrap_or_default();
-    if kind.is_embedded() && host.is_empty() && url.is_none() {
-        return Err("SQLite needs a database file path".to_string());
-    }
-    if !kind.is_embedded() && host.is_empty() && url.is_none() {
-        return Err("a host is required".to_string());
+                .map(|s| s.kind.as_str().to_string())
+        })
+        .unwrap_or_else(|| "sqlite".to_string());
+    let mut values: Vec<(&str, String)> = Vec::with_capacity(8);
+    for field in [
+        "host",
+        "path",
+        "database",
+        "user",
+        "ssl-mode",
+        "trust-cert",
+        "url",
+    ] {
+        if let Some(v) = string_arg(args, field)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            values.push((field, v.to_string()));
+        }
     }
     let port = args
         .get("port")
         .and_then(|a| a.as_integer())
         .filter(|&p| p > 0)
-        .map(|p| p as u16)
-        .or_else(|| {
-            id.and_then(|id| editor.db.source(id))
-                .map(|s| s.port)
-                .filter(|&p| p > 0)
-        })
-        .unwrap_or_else(|| kind.default_port());
-    let ssl_mode = string_arg(args, "ssl")
-        .filter(|s| !s.is_empty())
-        .and_then(SslMode::parse)
-        .or_else(|| id.and_then(|id| editor.db.source(id)).map(|s| s.ssl_mode))
-        .unwrap_or(SslMode::Prefer);
-    let user = string_arg(args, "user")
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            id.and_then(|id| editor.db.source(id))
-                .map(|s| s.user.clone())
-                .filter(|s| !s.is_empty())
-        })
-        .unwrap_or_else(|| match kind {
-            DriverKind::Postgres => "postgres".to_string(),
-            _ => String::new(),
-        });
-    let database = string_arg(args, "database")
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            id.and_then(|id| editor.db.source(id))
-                .map(|s| s.database.clone())
-                .filter(|s| !s.is_empty())
-        })
-        .unwrap_or_else(|| match kind {
-            DriverKind::Postgres => user.clone(),
-            _ => String::new(),
-        });
-    Ok(DataSource {
-        id: id.unwrap_or(0),
-        name,
-        kind,
-        host,
-        port,
-        database,
-        user,
-        ssl_mode,
-        trust_cert: bool_arg(args, "trust-cert"),
-        save_password: bool_arg(args, "save-password"),
-        url,
-    })
+        .map(|p| p.to_string());
+    if let Some(port) = port {
+        values.push(("port", port));
+    }
+    let params = db::provider::params_from_values(&provider, &values)?;
+    let config = db::provider::ConnectionConfig {
+        source_id: id.unwrap_or(0),
+        provider: db::provider::ProviderId::new(provider),
+        params,
+    };
+    let mut source = db::provider::sql_data_source(config.provider.as_str(), &config)?;
+    source.name = name;
+    source.save_password = bool_arg(args, "save-password");
+    Ok(source)
 }
 
 /// Saved passwords go to the secrets file; unsaved ones stay session-only

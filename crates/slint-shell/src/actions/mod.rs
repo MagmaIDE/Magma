@@ -11,7 +11,7 @@ pub(crate) mod agent_context;
 mod build_tools;
 pub(crate) mod containers;
 pub(crate) mod context_menu;
-mod db;
+pub(crate) mod db;
 mod debug;
 mod dock;
 mod editor;

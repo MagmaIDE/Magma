@@ -51,32 +51,137 @@ pub struct WorkspaceState {
 }
 
 /// One configured database data source, persisted across sessions.
-/// All connection fields default so snapshots predating a driver family
-/// still restore.
+/// One configured database data source, persisted across sessions: a
+/// stable provider id plus the schema-driven non-secret params.  Secrets
+/// stay in the secrets file keyed by the source id.  Legacy snapshots
+/// carrying `kind` + flat fields migrate on load and are never written
+/// back.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PersistedDataSource {
     pub id: u64,
     pub name: String,
-    pub kind: String,
+    /// Stable provider id ("sqlite", "postgres", …).
     #[serde(default)]
-    pub host: String,
+    pub provider: Option<String>,
     #[serde(default)]
-    pub port: u16,
-    #[serde(default)]
-    pub database: String,
-    #[serde(default)]
-    pub user: String,
-    #[serde(default)]
-    pub ssl_mode: String,
-    #[serde(default)]
-    pub trust_cert: bool,
+    pub params: Vec<(String, String)>,
     #[serde(default)]
     pub save_password: bool,
-    #[serde(default)]
+    // ── legacy snapshot fields: read during migration, never written ──
+    #[serde(default, skip_serializing)]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub host: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub port: Option<u16>,
+    #[serde(default, skip_serializing)]
+    pub database: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub user: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub ssl_mode: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub trust_cert: Option<bool>,
+    #[serde(default, skip_serializing)]
     pub url: Option<String>,
-    /// Pre-redesign snapshots stored the SQLite file here.
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub path: Option<String>,
+}
+
+impl PersistedDataSource {
+    /// The live connection input for this snapshot.  `None` when the
+    /// provider is unknown to the runtime — the source is skipped, not a
+    /// hard failure.
+    pub fn to_data_source(&self) -> Option<db::DataSource> {
+        let provider = match (&self.provider, &self.kind) {
+            (Some(provider), _) => provider.clone(),
+            (None, Some(kind)) => db::DriverKind::parse(kind)?.as_str().to_string(),
+            (None, None) => return None,
+        };
+        let params = if self.provider.is_some() {
+            db::provider::ConnectionParams::from_pairs(self.params.clone())
+        } else {
+            legacy_params(&provider, self)
+        };
+        let config = db::provider::ConnectionConfig {
+            source_id: self.id,
+            provider: db::provider::ProviderId::new(provider),
+            params,
+        };
+        let mut source = db::provider::sql_data_source(config.provider.as_str(), &config).ok()?;
+        source.name = self.name.clone();
+        source.save_password = self.save_password;
+        Some(source)
+    }
+
+    /// Snapshot form of a live source: provider id plus schema-ordered
+    /// params.
+    pub fn from_data_source(src: &db::DataSource) -> Option<Self> {
+        let params = db::provider::connection_params(src).ok()?;
+        Some(PersistedDataSource {
+            id: src.id,
+            name: src.name.clone(),
+            provider: Some(src.kind.as_str().to_string()),
+            params: params
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            save_password: src.save_password,
+            kind: None,
+            host: None,
+            port: None,
+            database: None,
+            user: None,
+            ssl_mode: None,
+            trust_cert: None,
+            url: None,
+            path: None,
+        })
+    }
+}
+
+/// Flat legacy fields → provider params.  Absent optional fields let the
+/// provider schema's defaults apply; `port` 0 was "unset" in old
+/// snapshots.
+fn legacy_params(provider: &str, legacy: &PersistedDataSource) -> db::provider::ConnectionParams {
+    let mut values: Vec<(&str, String)> = Vec::with_capacity(8);
+    let host = legacy.host.clone().filter(|s| !s.is_empty());
+    let file = legacy.path.clone().filter(|s| !s.is_empty());
+    // Pre-multi-driver snapshots kept the SQLite file in `path`.
+    if provider == "sqlite" {
+        values.push(("path", file.or(host).unwrap_or_default()));
+    } else if let Some(host) = host {
+        values.push(("host", host));
+    }
+    if let Some(port) = legacy.port
+        && port > 0
+    {
+        values.push(("port", port.to_string()));
+    }
+    if let Some(database) = &legacy.database
+        && !database.is_empty()
+    {
+        values.push(("database", database.clone()));
+    }
+    if let Some(user) = &legacy.user
+        && !user.is_empty()
+    {
+        values.push(("user", user.clone()));
+    }
+    if let Some(ssl) = &legacy.ssl_mode
+        && !ssl.is_empty()
+    {
+        values.push(("ssl-mode", ssl.clone()));
+    }
+    if legacy.trust_cert == Some(true) {
+        values.push(("trust-cert", "true".to_string()));
+    }
+    if let Some(url) = &legacy.url
+        && !url.is_empty()
+    {
+        values.push(("url", url.clone()));
+    }
+    db::provider::params_from_values(provider, &values).unwrap_or_default()
 }
 
 // ── WorkspaceManager ─────────────────────────────────────────────────────────
@@ -127,20 +232,7 @@ impl WorkspaceManager {
                 .db
                 .sources
                 .iter()
-                .map(|src| PersistedDataSource {
-                    id: src.id,
-                    name: src.name.clone(),
-                    kind: src.kind.as_str().to_string(),
-                    host: src.host.clone(),
-                    port: src.port,
-                    database: src.database.clone(),
-                    user: src.user.clone(),
-                    ssl_mode: src.ssl_mode.as_str().to_string(),
-                    trust_cert: src.trust_cert,
-                    save_password: src.save_password,
-                    url: src.url.clone(),
-                    path: None,
-                })
+                .filter_map(PersistedDataSource::from_data_source)
                 .collect(),
         }
     }
@@ -180,29 +272,7 @@ impl WorkspaceManager {
         editor.db.sources = state
             .data_sources
             .iter()
-            .filter_map(|src| {
-                let kind = db::DriverKind::parse(&src.kind)?;
-                // Snapshots predating the multi-driver design kept the
-                // SQLite file in `path`.
-                let host = if src.host.is_empty() {
-                    src.path.clone().unwrap_or_default()
-                } else {
-                    src.host.clone()
-                };
-                Some(db::DataSource {
-                    id: src.id,
-                    name: src.name.clone(),
-                    kind,
-                    host,
-                    port: src.port,
-                    database: src.database.clone(),
-                    user: src.user.clone(),
-                    ssl_mode: db::SslMode::parse(&src.ssl_mode).unwrap_or_default(),
-                    trust_cert: src.trust_cert,
-                    save_password: src.save_password,
-                    url: src.url.clone(),
-                })
-            })
+            .filter_map(PersistedDataSource::to_data_source)
             .collect();
         editor.db.next_id_after_restore();
         Ok(count)
@@ -312,7 +382,10 @@ impl WorkspaceManager {
                     fname.strip_suffix(".json").map(|s| s.to_string())
                 })
                 .collect(),
-            Err(e) => { logging::error!("listing workspaces: {e}"); Vec::new() }
+            Err(e) => {
+                logging::error!("listing workspaces: {e}");
+                Vec::new()
+            }
         }
     }
 

@@ -23,4 +23,7 @@ pub use request::{
 };
 pub use sql::{SqlSession, sql_session};
 pub use sql_nodes::meta;
-pub use sql_provider::{builtin_sql_factory, register_sql_providers, sql_data_source};
+pub use sql_provider::{
+    builtin_sql_factory, connection_params, params_from_values, register_sql_providers,
+    sql_data_source, sql_registry,
+};
