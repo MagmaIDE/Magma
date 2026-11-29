@@ -13,15 +13,30 @@
 //! the cached tree's base plus exactly one pending edit is available, the
 //! reparse is incremental; everything else reparses from scratch.
 
-use std::collections::VecDeque;
-use std::sync::LazyLock;
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use super::ts_registry::TsTreeState;
 
 const HANDOFF_CAP: usize = 8;
 
-static HANDOFF: LazyLock<std::sync::Mutex<VecDeque<(usize, u64, u64, tree_sitter::Tree)>>> =
-    LazyLock::new(|| std::sync::Mutex::new(VecDeque::new()));
+static HANDOFF: LazyLock<Mutex<VecDeque<(usize, u64, u64, tree_sitter::Tree)>>> =
+    LazyLock::new(|| Mutex::new(VecDeque::new()));
+
+/// Active in-flight parse cancellation flag per buffer.  Scheduling a newer
+/// parse flips the previous flag so tree-sitter aborts superseded work.
+static ACTIVE_CANCELS: LazyLock<Mutex<HashMap<usize, Arc<AtomicBool>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn begin_parse_cancel(buf_key: usize) -> Arc<AtomicBool> {
+    let next = Arc::new(AtomicBool::new(false));
+    let mut map = ACTIVE_CANCELS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(prev) = map.insert(buf_key, next.clone()) {
+        prev.store(true, Ordering::Relaxed);
+    }
+    next
+}
 
 fn point_of(buf: &crate::text_engine::Buffer, offset: usize) -> tree_sitter::Point {
     let (row, col) = buf.line_col_bytes(offset);
@@ -112,19 +127,31 @@ pub fn schedule_tree_update(ed: &mut crate::state::Editor, buf_key: usize) {
         (revision, txn_seq, rope, base)
     };
     let coalesce = format!("ts-{buf_key}");
-    // Lane P1, coalesced per buffer: typing past a queued parse
-    // supersedes it.
+    let cancel = begin_parse_cancel(buf_key);
+    // Lane P1, coalesced per buffer: typing past a queued or in-flight parse
+    // cancels it immediately.
     bg.spawn_on(
         crate::runtime::Lane::Foreground,
         Some(&coalesce),
         move || {
+            if cancel.load(Ordering::Relaxed) {
+                return;
+            }
             let tree = match base {
                 Some((mut old_tree, edit)) => {
                     old_tree.edit(&edit);
-                    super::ts_registry::parse_rope(&lang, &rope, Some(&old_tree))
+                    super::ts_registry::parse_rope_cancellable(
+                        &lang,
+                        &rope,
+                        Some(&old_tree),
+                        Some(&cancel),
+                    )
                 }
-                None => super::ts_registry::parse_rope(&lang, &rope, None),
+                None => super::ts_registry::parse_rope_cancellable(&lang, &rope, None, Some(&cancel)),
             };
+            if cancel.load(Ordering::Relaxed) {
+                return;
+            }
             let Some(tree) = tree else {
                 return;
             };

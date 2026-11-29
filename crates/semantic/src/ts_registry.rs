@@ -192,16 +192,35 @@ pub fn parse_rope(
     rope: &text::rope::Rope,
     old: Option<&tree_sitter::Tree>,
 ) -> Option<tree_sitter::Tree> {
+    parse_rope_cancellable(lang_name, rope, old, None)
+}
+
+/// Like [`parse_rope`], but aborts mid-parse whenever `cancel` flips to `true`
+/// so superseded background parses stop burning CPU immediately.
+pub fn parse_rope_cancellable(
+    lang_name: &str,
+    rope: &text::rope::Rope,
+    old: Option<&tree_sitter::Tree>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Option<tree_sitter::Tree> {
     with_language_map(|map| {
         let language = map.get(lang_name)?;
         let mut parser = tree_sitter::Parser::new();
         parser.set_language(language).ok()?;
+        let mut progress = |_: &tree_sitter::ParseState| {
+            if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
+                std::ops::ControlFlow::Break(())
+            } else {
+                std::ops::ControlFlow::Continue(())
+            }
+        };
+        let options = cancel.map(|_| tree_sitter::ParseOptions::new().progress_callback(&mut progress));
         parser.parse_with_options(
             &mut |offset: usize, _: tree_sitter::Point| -> &[u8] {
                 rope.read_from(offset).as_bytes()
             },
             old,
-            None,
+            options,
         )
     })
 }
