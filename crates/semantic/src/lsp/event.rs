@@ -40,8 +40,9 @@ pub struct DocumentSymbolItem {
 #[derive(Debug, Clone)]
 pub enum Event {
     /// `textDocument/publishDiagnostics`, with the server-side version when
-    /// the server provides one.
+    /// the server provides one and the server/language provenance identifier.
     Diagnostics {
+        server: String,
         path: String,
         version: Option<u64>,
         diagnostics: Vec<Diagnostic>,

@@ -20,13 +20,25 @@ pub struct SemanticEngine {
     pub symbol_index: SymbolIndex,
     /// Project-level file relationship graph.
     pub project_graph: ProjectGraph,
-    /// Typed diagnostics keyed by file path.
+    /// Typed diagnostics keyed by file path (merged across all servers).
     pub diagnostics: HashMap<String, Vec<Diagnostic>>,
+    /// Per-server diagnostics keyed by file path → server id, so multiple
+    /// language servers publishing for the same file merge instead of clobbering.
+    diagnostics_by_server: HashMap<String, HashMap<String, Vec<Diagnostic>>>,
 }
 
 impl SemanticEngine {
     pub fn new() -> Self {
         SemanticEngine::default()
+    }
+
+    /// Reset per-workspace semantic state when switching projects, preserving
+    /// editor-wide registered language providers.
+    pub fn clear_workspace_state(&mut self) {
+        self.symbol_index = SymbolIndex::default();
+        self.project_graph = ProjectGraph::default();
+        self.diagnostics.clear();
+        self.diagnostics_by_server.clear();
     }
 
     /// Register a language provider.  Replaces any existing provider for the language.
@@ -99,13 +111,44 @@ impl SemanticEngine {
         }
     }
 
-    /// Store typed diagnostics for a file path, replacing any existing entry.
+    /// Store typed diagnostics for a file path from the default server, replacing
+    /// any existing entry from that server.
     pub fn update_diagnostics(&mut self, path: &str, diagnostics: Vec<Diagnostic>) {
+        self.update_diagnostics_for_server(path, "", diagnostics);
+    }
+
+    /// Store typed diagnostics for a file path tagged with `server` provenance,
+    /// returning the merged diagnostics across all servers for that path.
+    pub fn update_diagnostics_for_server(
+        &mut self,
+        path: &str,
+        server: &str,
+        diagnostics: Vec<Diagnostic>,
+    ) -> Vec<Diagnostic> {
+        let by_server = self
+            .diagnostics_by_server
+            .entry(path.to_string())
+            .or_default();
         if diagnostics.is_empty() {
-            self.diagnostics.remove(path);
+            by_server.remove(server);
         } else {
-            self.diagnostics.insert(path.to_string(), diagnostics);
+            by_server.insert(server.to_string(), diagnostics);
         }
+        if by_server.is_empty() {
+            self.diagnostics_by_server.remove(path);
+            self.diagnostics.remove(path);
+            return Vec::new();
+        }
+        let mut servers: Vec<&String> = by_server.keys().collect();
+        servers.sort();
+        let mut merged = Vec::new();
+        for s in servers {
+            if let Some(list) = by_server.get(s) {
+                merged.extend(list.iter().cloned());
+            }
+        }
+        self.diagnostics.insert(path.to_string(), merged.clone());
+        merged
     }
 
     /// Return the typed diagnostics for a file.

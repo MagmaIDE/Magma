@@ -137,6 +137,7 @@ fn diagnostics_notification_is_delivered() {
 
     match &sink.events()[0] {
         Event::Diagnostics {
+            server: _,
             path,
             version,
             diagnostics,

@@ -48,6 +48,7 @@ fn diagnostics_with_stale_version_are_dropped() {
     runtime::process_background_event(
         &mut ed,
         BackgroundEvent::Lsp(crate::kernel::semantic::Event::Diagnostics {
+            server: "rust".to_string(),
             path: "/tmp/stale.rs".to_string(),
             version: Some(rev_at_request),
             diagnostics: vec![diag("stale", 0)],
@@ -84,6 +85,7 @@ fn diagnostics_with_current_version_apply() {
     runtime::process_background_event(
         &mut ed,
         BackgroundEvent::Lsp(crate::kernel::semantic::Event::Diagnostics {
+            server: "rust".to_string(),
             path: "/tmp/current.rs".to_string(),
             version: Some(rev),
             diagnostics: vec![diag("fresh", 1)],
@@ -110,6 +112,7 @@ fn diagnostics_without_version_apply() {
     runtime::process_background_event(
         &mut ed,
         BackgroundEvent::Lsp(crate::kernel::semantic::Event::Diagnostics {
+            server: "rust".to_string(),
             path: "/tmp/nover.rs".to_string(),
             version: None,
             diagnostics: vec![diag("unversioned", 2)],

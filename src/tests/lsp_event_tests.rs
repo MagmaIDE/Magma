@@ -97,6 +97,7 @@ fn lsp_diagnostics_dispatch_updates_the_buffer_and_semantic_store() {
     process_background_event(
         &mut ed,
         BackgroundEvent::Lsp(LspEvent::Diagnostics {
+            server: "rust".into(),
             path: "/tmp/lsp_event.rs".into(),
             version: None,
             diagnostics: vec![diag("bad thing", 3)],

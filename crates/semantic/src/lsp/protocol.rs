@@ -47,6 +47,7 @@ pub(super) fn dispatch<S: EventSink>(core: &Arc<Core>, language_id: &str, sink: 
                 let version = params.get("version").and_then(Value::as_u64);
                 let diagnostics = parse_diagnostics(&params);
                 sink.send(Event::Diagnostics {
+                    server: language_id.to_string(),
                     path: uri,
                     version,
                     diagnostics,

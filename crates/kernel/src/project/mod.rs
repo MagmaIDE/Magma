@@ -338,6 +338,7 @@ pub fn open_root(editor: &mut crate::state::Editor, path: &str) -> Result<(), St
     // would be dropped as stale.
     editor.session_restore_pending = 0;
     editor.index.clear_pending();
+    editor.semantic.clear_workspace_state();
     let generation = editor.project_manager.project.generation.wrapping_add(1);
     editor.project_manager.project = Project {
         root: Some(pb),

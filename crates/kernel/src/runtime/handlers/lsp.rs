@@ -100,6 +100,7 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
     use crate::semantic::Event;
     match event {
         Event::Diagnostics {
+            server,
             path,
             version,
             diagnostics,
@@ -117,23 +118,21 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
             if stale {
                 return;
             }
-            let count = diagnostics.len();
-            // Typed diagnostics live in the semantic engine (canonical);
-            // the buffer keeps display strings only.  The engine keys by
-            // raw buffer path — decode the URI before storing so readers
-            // querying by `buf.path` match.
-            let display: Vec<String> = diagnostics.iter().map(|d| d.display()).collect();
+            let decoded_path = crate::semantic::lsp_proto::uri_to_path(&path);
+            let merged = ed
+                .semantic
+                .update_diagnostics_for_server(&decoded_path, &server, diagnostics);
+            let count = merged.len();
+            let display: Vec<String> = merged.iter().map(|d| d.display()).collect();
             let mut buffer_id: Option<usize> = None;
             for (key, arc) in ed.buffers.iter_mut() {
                 let mut buf = arc.lock().unwrap_or_else(|e| e.into_inner());
                 if lsp_path_matches(buf.path.as_deref(), &path) {
-                    buf.set_lsp_diagnostics(diagnostics.clone());
+                    buf.set_lsp_diagnostics(merged.clone());
                     buffer_id = Some(key);
                     break;
                 }
             }
-            ed.semantic
-                .update_diagnostics(&crate::semantic::lsp_proto::uri_to_path(&path), diagnostics);
             ed.quickfix_epoch += 1;
             if let Some(buf) = buffer_id {
                 crate::inlay_hints::request(ed, buf);
