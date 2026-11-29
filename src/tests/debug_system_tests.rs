@@ -585,8 +585,10 @@ fn conditional_breakpoints_serialize_the_condition() {
     }
     let _ = id;
     let json = mgr.set_breakpoints_args("a.rs");
+    // serde_json maps serialize keys alphabetically; DAP parses by key, so
+    // only the field presence and escaping matter.
     assert!(
-        json.contains(r#"{"line":7,"condition":"i > 3 && name == \"x\""}"#),
+        json.contains(r#"{"condition":"i > 3 && name == \"x\"","line":7}"#),
         "the condition must be a DAP SourceBreakpoint field with JSON escaping: {json}"
     );
 }
