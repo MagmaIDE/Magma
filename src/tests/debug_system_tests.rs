@@ -191,6 +191,8 @@ fn breakpoint_struct() {
         verified: false,
         enabled: true,
         condition: None,
+        hit_condition: None,
+        log_message: None,
     };
     assert_eq!(bp.line, 10);
     assert!(!bp.verified);

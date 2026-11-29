@@ -113,6 +113,8 @@ fn breakpoints_carry_disabled_state_and_conditions() {
         verified: false,
         enabled: false,
         condition: Some("i > 3".into()),
+        hit_condition: Some(">= 2".into()),
+        log_message: Some("i = {i}".into()),
     };
     assert!(!bp.enabled && !bp.verified);
     assert_eq!(bp.condition.as_deref(), Some("i > 3"));

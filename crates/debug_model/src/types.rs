@@ -15,6 +15,10 @@ pub struct Breakpoint {
     /// withheld from `setBreakpoints` — DAP has no per-breakpoint enabled flag.
     pub enabled: bool,
     pub condition: Option<String>,
+    /// DAP `hitCondition` expression (e.g., `">= 5"`).
+    pub hit_condition: Option<String>,
+    /// DAP `logMessage` (logpoint template; does not pause execution).
+    pub log_message: Option<String>,
 }
 
 /// A stack frame from the debuggee's call stack.

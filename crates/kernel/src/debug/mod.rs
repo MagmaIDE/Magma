@@ -81,6 +81,8 @@ impl DebugManager {
                 verified: false,
                 enabled: true,
                 condition: None,
+                hit_condition: None,
+                log_message: None,
             });
         id
     }
@@ -169,13 +171,19 @@ impl DebugManager {
             .collect::<Vec<_>>();
         let lines_json: String = bps
             .iter()
-            .map(|bp| match &bp.condition {
-                Some(c) => format!(
-                    r#"{{"line":{},"condition":"{}"}}"#,
-                    bp.line,
-                    c.replace('\\', "\\\\").replace('"', "\\\"")
-                ),
-                None => format!(r#"{{"line":{}}}"#, bp.line),
+            .map(|bp| {
+                let mut obj = serde_json::Map::new();
+                obj.insert("line".into(), serde_json::json!(bp.line));
+                if let Some(c) = &bp.condition {
+                    obj.insert("condition".into(), serde_json::json!(c));
+                }
+                if let Some(hc) = &bp.hit_condition {
+                    obj.insert("hitCondition".into(), serde_json::json!(hc));
+                }
+                if let Some(lm) = &bp.log_message {
+                    obj.insert("logMessage".into(), serde_json::json!(lm));
+                }
+                serde_json::Value::Object(obj).to_string()
             })
             .collect::<Vec<_>>()
             .join(",");
@@ -227,7 +235,7 @@ pub fn send_set_breakpoints(ed: &mut crate::state::Editor, sid: SessionId, file:
     crate::script_runtime::send_dap_command(ed, sid, "setBreakpoints", &args);
 }
 
-/// Set (or clear, with `None`) the hit condition on breakpoints at a
+/// Set (or clear, with `None`) the breakpoint expression condition at a
 /// location and resync the adapter.
 pub fn set_breakpoint_condition(
     ed: &mut crate::state::Editor,
@@ -239,6 +247,46 @@ pub fn set_breakpoint_condition(
     for bp in ed.debug.breakpoints.get_mut(file).into_iter().flatten() {
         if bp.line == line {
             bp.condition = condition.clone();
+            changed = true;
+        }
+    }
+    if changed && let Some(sid) = ed.debug.active_session {
+        send_set_breakpoints(ed, sid, file);
+    }
+}
+
+/// Set (or clear, with `None`) the DAP `hitCondition` on breakpoints at a
+/// location and resync the adapter.
+pub fn set_breakpoint_hit_condition(
+    ed: &mut crate::state::Editor,
+    file: &str,
+    line: usize,
+    hit_condition: Option<String>,
+) {
+    let mut changed = false;
+    for bp in ed.debug.breakpoints.get_mut(file).into_iter().flatten() {
+        if bp.line == line {
+            bp.hit_condition = hit_condition.clone();
+            changed = true;
+        }
+    }
+    if changed && let Some(sid) = ed.debug.active_session {
+        send_set_breakpoints(ed, sid, file);
+    }
+}
+
+/// Set (or clear, with `None`) the DAP `logMessage` (logpoint) on breakpoints
+/// at a location and resync the adapter.
+pub fn set_breakpoint_log_message(
+    ed: &mut crate::state::Editor,
+    file: &str,
+    line: usize,
+    log_message: Option<String>,
+) {
+    let mut changed = false;
+    for bp in ed.debug.breakpoints.get_mut(file).into_iter().flatten() {
+        if bp.line == line {
+            bp.log_message = log_message.clone();
             changed = true;
         }
     }
