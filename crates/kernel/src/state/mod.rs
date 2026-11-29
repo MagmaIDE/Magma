@@ -337,6 +337,8 @@ pub struct Editor {
     pub themes: themes::ThemeRegistry,
     /// Plugin-contributed declarative tool windows and sidebar panels.
     pub tool_windows: tool_windows::ToolWindowRegistry,
+    /// Kernel-side MCP server host for `.magma/mcp.json` tools.
+    pub mcp: crate::agent::mcp_host::McpHost,
     pub agent: AgentManager,
     /// Per-provider connection state for the agent (auth, model catalogs).
     pub agent_connections: crate::agent::connections::AgentConnections,
@@ -480,6 +482,7 @@ impl Editor {
             tests: devtools::TestExplorerState::default(),
             themes: themes::ThemeRegistry::default(),
             tool_windows: tool_windows::ToolWindowRegistry::default(),
+            mcp: crate::agent::mcp_host::McpHost::default(),
             agent: AgentManager::new(),
             agent_connections: crate::agent::connections::AgentConnections::default(),
             db: Default::default(),

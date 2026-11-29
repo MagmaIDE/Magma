@@ -10,6 +10,7 @@ pub mod context;
 pub mod executor;
 #[path = "loop.rs"]
 pub mod loop_;
+pub mod mcp_host;
 pub mod search_tools;
 pub mod session_ops;
 pub mod sound;
