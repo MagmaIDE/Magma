@@ -3,6 +3,7 @@
 use super::conv;
 use super::with_editor;
 use evil_janet::*;
+use kernel::extension::Capability;
 
 /// (editor/eval expr) → result-string
 ///
@@ -10,6 +11,9 @@ use evil_janet::*;
 /// representation as a string.  On error, returns the error message as a
 /// string rather than signalling — callers route both to `*janet-output*`.
 unsafe extern "C-unwind" fn c_editor_eval(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::EditorAccess) {
+        conv::signal_err("editor/eval requires the EditorAccess capability");
+    }
     with_editor(|_ed| unsafe {
         let expr = match conv::get_str(argc, argv, 0) {
             Some(s) => s,

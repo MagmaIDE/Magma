@@ -3,6 +3,7 @@
 use super::conv;
 use super::with_editor;
 use evil_janet::*;
+use kernel::extension::Capability;
 
 /// Stringify a command-line argument: strings and keywords pass through,
 /// numbers render in decimal form — Janet callers pass buffer ids as
@@ -22,6 +23,9 @@ unsafe fn arg_to_string(argc: i32, argv: *mut Janet, i: i32) -> Option<String> {
 }
 
 unsafe extern "C-unwind" fn c_editor_fs_write(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::Filesystem) {
+        conv::signal_err("editor/fs-write requires the Filesystem capability");
+    }
     with_editor(|ed| unsafe {
         let Some(path) = conv::get_str(argc, argv, 0) else {
             conv::signal_err("editor/fs-write requires a path")
@@ -53,6 +57,9 @@ unsafe extern "C-unwind" fn c_editor_fs_write(argc: i32, argv: *mut Janet) -> Ja
 }
 
 unsafe extern "C-unwind" fn c_editor_fs_read(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::Filesystem) {
+        conv::signal_err("editor/fs-read requires the Filesystem capability");
+    }
     with_editor(|ed| unsafe {
         let Some(path) = conv::get_str(argc, argv, 0) else {
             conv::signal_err("editor/fs-read requires a path")
@@ -74,6 +81,9 @@ unsafe extern "C-unwind" fn c_editor_fs_read(argc: i32, argv: *mut Janet) -> Jan
 }
 
 unsafe extern "C-unwind" fn c_editor_shell(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::ProcessExecution) {
+        conv::signal_err("editor/shell requires the ProcessExecution capability");
+    }
     unsafe {
         with_editor(|_ed| {
             let Some(cmd) = conv::get_str(argc, argv, 0) else {
@@ -99,6 +109,9 @@ unsafe extern "C-unwind" fn c_editor_shell(argc: i32, argv: *mut Janet) -> Janet
 }
 
 unsafe extern "C-unwind" fn c_editor_run_command(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::EditorAccess) {
+        conv::signal_err("editor/run-command requires the EditorAccess capability");
+    }
     with_editor(|ed| unsafe {
         let name = match conv::get_str(argc, argv, 0) {
             Some(n) => n,
@@ -128,12 +141,35 @@ unsafe extern "C-unwind" fn c_editor_fs_exists(argc: i32, argv: *mut Janet) -> J
     conv::boolean(std::path::Path::new(&path).exists())
 }
 
+fn is_within_plugin_root(ed: &kernel::state::Editor, path: &str) -> bool {
+    let super::extension_api::ExecContext::Extension(name) =
+        super::extension_api::current_context()
+    else {
+        return false;
+    };
+    let Some(record) = ed.plugin_registry.get(&name) else {
+        return false;
+    };
+    let (Ok(root), Ok(target)) = (
+        std::fs::canonicalize(&record.root),
+        std::fs::canonicalize(path),
+    ) else {
+        return false;
+    };
+    target.starts_with(&root)
+}
+
 unsafe extern "C-unwind" fn c_editor_load_file(argc: i32, argv: *mut Janet) -> Janet {
     unsafe {
-        with_editor(|_ed| {
+        with_editor(|ed| {
             let Some(path) = conv::get_str(argc, argv, 0) else {
                 conv::signal_err("editor/load-file requires a path")
             };
+            if !super::extension_api::check_capability(&Capability::Filesystem)
+                && !is_within_plugin_root(ed, &path)
+            {
+                conv::signal_err("editor/load-file requires the Filesystem capability");
+            }
             match crate::load_file(&path) {
                 Ok(()) => conv::nil(),
                 Err(e) => conv::signal_err(&e),

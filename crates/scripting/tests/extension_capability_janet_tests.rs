@@ -107,17 +107,24 @@ jt!(
 
 // ── extension list count grows with declarations ──────────────────────────────
 
-jt!(
-    extension_list_grows,
-    r#"
-    (extension/declare "ext-a" "1.0" "a.janet" @[])
-    (extension/undeclare)
-    (extension/declare "ext-b" "1.0" "b.janet" @[])
-    (extension/undeclare)
-    (>= (length (extension/list)) 2)
-    "#,
-    "true"
-);
+#[test]
+fn extension_list_grows() {
+    let _lock = scripting::JANET_VM_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let mut ed = helpers::make_editor();
+    scripting::init(&mut ed);
+    ed.extension_registry.register(
+        kernel::extension::ExtensionManifest::new("ext-a", "1.0", vec![], "a.janet"),
+    );
+    ed.extension_registry.register(
+        kernel::extension::ExtensionManifest::new("ext-b", "1.0", vec![], "b.janet"),
+    );
+    let out = scripting::scoped_editor(&mut ed, || {
+        scripting::eval_result("(>= (length (extension/list)) 2)").unwrap()
+    });
+    assert_eq!(out, "true");
+}
 
 // ── extension manifest has entry-point field ──────────────────────────────────
 

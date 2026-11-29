@@ -96,6 +96,9 @@ pub fn reset_current_extension() {
 /// thread-local context so that subsequent C function calls in this loading
 /// session are capability-checked.
 unsafe extern "C-unwind" fn c_extension_declare(argc: i32, argv: *mut Janet) -> Janet {
+    if !matches!(current_context(), ExecContext::Core) {
+        conv::signal_err("extension/declare may only be called from core context");
+    }
     with_editor(|ed| unsafe {
         if argc < 3 {
             conv::signal_err("extension/declare: name version capabilities required");

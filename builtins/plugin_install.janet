@@ -71,12 +71,11 @@
     (set *active-root* root)
     (def config (string root "/.magma/plugins.janet"))
     (when (file-exists? config)
-      # The file is a Janet file whose last expression is the config table
-      # (eval-string returns it across the evaluation boundary; load-file
-      # discards values).
+      # Parse as pure Janet data (no code evaluation) so opening an untrusted
+      # repository cannot execute arbitrary code via .magma/plugins.janet.
       (def spec
         (try
-          (eval-string (slurp config))
+          (parse (slurp config))
           ([err]
             (editor/warn (string "[plugin] bad project config " config ": " err))
             nil)))

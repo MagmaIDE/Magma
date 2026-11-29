@@ -8,6 +8,7 @@ use super::with_editor;
 use evil_janet::*;
 use kernel::event::keys;
 use kernel::event::payload::EmptyPayload;
+use kernel::extension::Capability;
 use kernel::project;
 
 /// (project/recent) → [string ...]
@@ -44,6 +45,9 @@ unsafe extern "C-unwind" fn c_project_path_exists(argc: i32, argv: *mut Janet) -
 
 /// (project/fs-read path) → string or nil
 unsafe extern "C-unwind" fn c_project_fs_read(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::Filesystem) {
+        conv::signal_err("project/fs-read requires the Filesystem capability");
+    }
     unsafe {
         let path_str = match conv::get_str(argc, argv, 0) {
             Some(s) => s,

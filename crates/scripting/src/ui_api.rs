@@ -2,6 +2,7 @@
 
 use super::{conv, with_editor};
 use evil_janet::*;
+use kernel::extension::Capability;
 
 // ── Theme ─────────────────────────────────────────────────────────────────────
 
@@ -10,6 +11,9 @@ use evil_janet::*;
 /// Evaluate a Janet theme file that calls `face/define` and theme setup
 /// functions.  The file path is resolved as-is.
 unsafe extern "C-unwind" fn c_load_theme(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::Filesystem) {
+        conv::signal_err("ui/load-theme requires the Filesystem capability");
+    }
     let Some(path) = (unsafe { conv::get_str(argc, argv, 0) }) else {
         conv::signal_err("ui/load-theme requires a path")
     };
