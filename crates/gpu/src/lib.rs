@@ -5,11 +5,16 @@
 #[cfg(test)]
 mod tests;
 
+pub mod display_list;
 pub mod gpu_atlas;
 pub mod gpu_instances;
 pub mod gpu_rasterizer;
 pub mod oblique;
 pub mod shapes;
+
+pub use display_list::{
+    DisplayItem, DisplayList, InlineWidgetKind, PositionedGlyph, UnderlineStyle,
+};
 
 pub use gpu_atlas::{
     ATLAS_CELL_H, ATLAS_CELL_W, ATLAS_CHARS, ATLAS_COLS, GlyphInstance, GlyphUv, GpuGlyphAtlas,
