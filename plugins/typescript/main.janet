@@ -5,6 +5,9 @@
 (semantic/register-provider "typescript" "treesitter")
 (semantic/register-provider "typescript" "lsp")
 
+(when-let [dir (dyn :magma/plugin-dir)]
+  (try (dofile (string dir "/../javascript/task_parser.janet")) ([_] nil)))
+
 # Attach Tailwind CSS language server alongside tsserver in Tailwind projects.
 (event/on "buffer-created"
   (fn [data]

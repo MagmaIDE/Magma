@@ -5,6 +5,9 @@
 (semantic/register-provider "dart" "treesitter")
 (semantic/register-provider "dart" "lsp")
 
+(when-let [dir (dyn :magma/plugin-dir)]
+  (dofile (string dir "/task_parser.janet")))
+
 # ── Fallback highlighting ────────────────────────────────────────────────────
 
 (syntax/define-rules "dart"

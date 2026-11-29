@@ -5,6 +5,9 @@
 (semantic/register-provider "rust" "treesitter")
 (semantic/register-provider "rust" "lsp")
 
+(when-let [dir (dyn :magma/plugin-dir)]
+  (dofile (string dir "/task_parser.janet")))
+
 # ── Major mode ───────────────────────────────────────────────────────────────
 
 (major-mode/define "rust-mode"

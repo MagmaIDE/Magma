@@ -87,25 +87,6 @@
     (buffer/set-cursor buf-id (buffer/line-start-offset buf-id line))
     (editor/run-command "http-run-at-cursor")))
 
-# Clickable ▶ gutter on unit tests (Rust, Python, Go) that refreshes Test Explorer.
-(run-gutter/register-handler "rust"
-  (fn [s _lines _idx] (or (= s "#[test]") (string/has-suffix? "::test]" s)))
-  (fn [buf-id _line _m]
-    (test/discover-buffer buf-id "rust")
-    (editor/run-command "test-discover-current")))
-
-(run-gutter/register-handler "python"
-  (fn [s _lines _idx] (or (string/has-prefix? "def test_" s) (string/has-prefix? "async def test_" s)))
-  (fn [buf-id _line _m]
-    (test/discover-buffer buf-id "python")
-    (editor/run-command "test-discover-current")))
-
-(run-gutter/register-handler "go"
-  (fn [s _lines _idx] (string/has-prefix? "func Test" s))
-  (fn [buf-id _line _m]
-    (test/discover-buffer buf-id "go")
-    (editor/run-command "test-discover-current")))
-
 (defn- mode->lang [mode]
   (when (and mode (string? mode))
     (if (string/has-suffix? "-mode" mode)
