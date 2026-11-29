@@ -209,6 +209,7 @@ fn main() {
     let typing_small = bench_typing(10_000);
     let typing_mid = bench_typing(100_000);
     let typing_large = bench_typing(1_000_000);
+    let typing_10mb = bench_typing(10_000_000);
 
     println!("\n── memory ──");
     let mem = bench_memory(1_000_000);
@@ -238,6 +239,12 @@ fn main() {
         "typing p99, 1 MB doc",
         typing_large.percentile(99),
         5_000.0,
+        "µs",
+    );
+    all_ok &= gate(
+        "typing p99, 10 MB doc",
+        typing_10mb.percentile(99),
+        10_000.0,
         "µs",
     );
     all_ok &= gate(

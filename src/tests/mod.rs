@@ -103,5 +103,6 @@ mod task_output_parser_tests;
 mod task_event_tests;
 mod vc_event_tests;
 mod concurrency_and_persistence_tests;
+mod editor_scale_perf_tests;
 mod hardening_and_provenance_tests;
 mod viewport_scroll_tests;
