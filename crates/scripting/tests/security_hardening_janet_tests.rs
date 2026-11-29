@@ -37,6 +37,12 @@ fn ungated_editor_io_and_eval_require_capabilities() {
         ("editor/run-command", r#"(editor/run-command "quit")"#),
         ("ui/load-theme", r#"(ui/load-theme "/tmp/t.janet")"#),
         ("project/fs-read", r#"(project/fs-read "/tmp/x")"#),
+        ("os/execute", r#"(os/execute ["echo" "hi"] :p)"#),
+        ("os/shell", r#"(os/shell "echo hi")"#),
+        ("slurp", r#"(slurp "/tmp/nonexistent")"#),
+        ("spit", r#"(spit "/tmp/x" "hi")"#),
+        ("file/open", r#"(file/open "/tmp/nonexistent" :r)"#),
+        ("eval-string", r#"(eval-string "(+ 1 2)")"#),
     ];
 
     for (name, call) in cases {

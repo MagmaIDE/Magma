@@ -1943,6 +1943,10 @@ extension is not registered.
 (extension/capabilities "my-ext") # => @[:filesystem :editor-access]
 ```
 
+### `(extension/require-capability cap caller)` → nil
+
+Signal an error naming `caller` if the active execution context does not hold capability `cap`.
+
 ---
 
 ### Extension Events

@@ -201,6 +201,11 @@ pub fn init_vm() {
     }
 
     load_builtin(
+        "builtins/capability_guards.janet",
+        include_str!("../../../builtins/capability_guards.janet"),
+    );
+
+    load_builtin(
         "builtins/editor_keybindings.janet",
         include_str!("../../../builtins/editor_keybindings.janet"),
     );

@@ -230,6 +230,27 @@ unsafe extern "C-unwind" fn c_extension_capabilities(argc: i32, argv: *mut Janet
     })
 }
 
+/// `(extension/require-capability cap caller)` → nil
+///
+/// Signal an error if the current execution context does not hold `cap`.
+/// Used by `builtins/capability_guards.janet` to gate Janet core primitives
+/// (`os/execute`, `os/spawn`, `os/shell`, `slurp`, `spit`, `file/open`, `eval-string`).
+unsafe extern "C-unwind" fn c_extension_require_capability(argc: i32, argv: *mut Janet) -> Janet {
+    unsafe {
+        let Some(cap_str) = conv::get_str(argc, argv, 0) else {
+            conv::signal_err("extension/require-capability: capability keyword required");
+        };
+        let caller = conv::get_str(argc, argv, 1).unwrap_or_else(|| "operation".to_string());
+        let Some(cap) = Capability::from_str(&cap_str) else {
+            conv::signal_err(&format!("unknown capability: {cap_str}"));
+        };
+        if !check_capability(&cap) {
+            conv::signal_err(&format!("{caller} requires the {cap:?} capability"));
+        }
+        conv::nil()
+    }
+}
+
 /// Build a Janet table from a manifest.
 unsafe fn manifest_to_janet(manifest: &kernel::extension::ExtensionManifest) -> Janet {
     unsafe {
@@ -289,6 +310,15 @@ pub fn register() -> Vec<JanetReg> {
                 c_extension_capabilities as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
             ),
             documentation: c"Return the capability keywords declared by the named extension"
+                .as_ptr() as *const _,
+        },
+        JanetReg {
+            name: c"extension/require-capability".as_ptr() as *const _,
+            cfun: Some(
+                c_extension_require_capability
+                    as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
+            ),
+            documentation: c"Signal an error if the current context lacks the given capability"
                 .as_ptr() as *const _,
         },
     ]
