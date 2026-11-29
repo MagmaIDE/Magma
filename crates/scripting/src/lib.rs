@@ -314,6 +314,8 @@ mod clipboard_api;
 #[cfg(feature = "janet")]
 mod command_api;
 #[cfg(feature = "janet")]
+mod containers_api;
+#[cfg(feature = "janet")]
 mod debug_api;
 #[cfg(feature = "janet")]
 mod decoration_api;
@@ -423,6 +425,8 @@ mod status_api;
 mod syntax_api;
 #[cfg(feature = "janet")]
 mod task_api;
+#[cfg(feature = "janet")]
+mod task_parser_api;
 #[cfg(feature = "janet")]
 mod template_api;
 #[cfg(feature = "janet")]

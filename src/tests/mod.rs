@@ -89,6 +89,7 @@ test_pairs!(
     e2e_scenarios
 );
 
+mod containers_tests;
 mod dap_event_tests;
 mod editor_overlay_tests;
 mod index_event_tests;
@@ -98,6 +99,7 @@ mod project_event_tests;
 mod project_file_ops_tests;
 mod project_open_tests;
 mod render_host_tests;
+mod task_output_parser_tests;
 mod task_event_tests;
 mod vc_event_tests;
 mod viewport_scroll_tests;

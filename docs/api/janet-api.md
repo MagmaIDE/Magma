@@ -1330,6 +1330,22 @@ project's run configurations.  Runs in the background: the call returns
 immediately and the detected language and configurations apply when ready
 (and are discarded if the active project changed in the meantime).
 
+### `(task/register-parser id matcher parser-fn)` → nil
+
+Register a plugin task-output parser under `id`; `matcher` is a program name, an array of program names, or a predicate function `(fn [ctx] ...)`, and `parser-fn` returns a structured result table (`{:status :kind :title :summary :items}`) or `nil`.
+
+### `(task/unregister-parser id)` → bool
+
+Remove a previously registered task-output parser by `id`, returning `true` if one was removed.
+
+### `(task/parsers)` → array
+
+Return an array of registered task-output parser ID strings.
+
+### `(task/parse-output ctx)` → table or nil
+
+Run registered task-output parsers against `ctx` (`{:name :command :args :exit-code :stdout :stderr :duration-ms :cwd}`) and return the first structured result table, or `nil` if none matched.
+
 ---
 
 ## ts/ — Tree-sitter Integration
@@ -2529,3 +2545,46 @@ Return aggregate Test Explorer pass, fail, and total counts.
 ### `(coverage/parse-lcov text)` → table
 
 Parse LCOV coverage output into a table mapping file paths to `[line hits]` pairs.
+
+## Containers (Docker, Compose, and Kubernetes)
+
+### `(containers/detect-project)` → `{:project :compose-files :services :k8s-manifests}`
+
+Scan the open project for Docker Compose files and Kubernetes manifests and return the detected summary.
+
+### `(containers/refresh-docker)` → `:ok`
+
+Asynchronously refresh Docker containers, images, volumes, and networks.
+
+### `(containers/refresh-k8s)` → `:ok`
+
+Asynchronously refresh Kubernetes contexts, namespaces, pods, deployments, services, and auxiliary resources.
+
+### `(containers/compose-action action &opt service)` → `:ok`
+
+Execute a Docker Compose action (`"up"`, `"up-build"`, `"down"`, `"start"`, `"stop"`, `"restart"`, `"build"`, `"pull"`, `"logs"`, or `"exec"`) on the detected project or a single service.
+
+### `(containers/container-action id action &opt name)` → `:ok`
+
+Execute a lifecycle action (`"start"`, `"stop"`, `"restart"`, `"pause"`, `"unpause"`, `"rm"`, `"inspect"`, `"logs"`, or `"exec"`) on a Docker container.
+
+### `(containers/k8s-set-context context)` → `:ok`
+
+Switch the active `kubectl` context and refresh Kubernetes resources.
+
+### `(containers/k8s-set-namespace namespace)` → `:ok`
+
+Set the active Kubernetes namespace filter (or `"all"`) and refresh Kubernetes resources.
+
+### `(containers/k8s-action kind name namespace action)` → `:ok`
+
+Run a `kubectl` action (`"logs"`, `"exec"`, `"describe"`, `"yaml"`, `"delete"`, `"restart"`, or `"scale:<n>"`) on a cluster resource.
+
+### `(containers/open-dock &opt tab)` → `:ok`
+
+Open or toggle the Containers dock, optionally selecting `"docker"`, `"k8s"`, or `"toggle"`.
+
+### `(containers/status)` → `{:docker-available :containers :running :compose-services :k8s-available :k8s-context :k8s-namespace :pods :deployments :k8s-manifests}`
+
+Return a summary table of the current Docker, Compose, and Kubernetes state.
+

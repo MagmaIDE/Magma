@@ -72,6 +72,7 @@ pub fn init(editor: &mut Editor) {
     super::event_api::reset_handlers();
     super::process_api::reset_task_functions();
     super::task_api::reset_task_complete_callbacks();
+    super::task_parser_api::reset_task_parsers();
     super::extension_api::reset_current_extension();
     super::scoped_editor(editor, init_vm);
     #[cfg(feature = "janet")]
@@ -119,6 +120,7 @@ pub fn init_vm() {
         regs.extend(super::buffer_api::register());
         regs.extend(super::special_buffer_api::register());
         regs.extend(super::command_api::register());
+        regs.extend(super::containers_api::register());
         regs.extend(super::event_api::register());
         regs.extend(super::window_api::register());
         regs.extend(super::editor_state_api::register());
@@ -171,6 +173,7 @@ pub fn init_vm() {
         regs.extend(super::search_api::register());
         regs.extend(super::clipboard_api::register());
         regs.extend(super::task_api::register());
+        regs.extend(super::task_parser_api::register());
         regs.extend(super::debug_api::register());
         regs.extend(super::toolchain_api::register());
         regs.extend(super::install_api::register());
