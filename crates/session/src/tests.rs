@@ -18,6 +18,7 @@ fn the_session_file_lives_under_dot_magma() {
 fn write_then_read_round_trips_every_field() {
     let root = temp_dir("roundtrip");
     let state = SessionState {
+        schema_version: SESSION_SCHEMA_VERSION,
         buffers: vec![SessionBuffer {
             path: "/a.rs".into(),
             cursor: 12,

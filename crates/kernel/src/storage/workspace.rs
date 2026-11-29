@@ -19,9 +19,17 @@ pub struct PersistedBuffer {
     pub content: Option<String>,
 }
 
+pub const WORKSPACE_SCHEMA_VERSION: u32 = 1;
+
+fn default_workspace_schema_version() -> u32 {
+    WORKSPACE_SCHEMA_VERSION
+}
+
 /// Serializable snapshot of Editor state suitable for workspace persistence.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct WorkspaceState {
+    #[serde(default = "default_workspace_schema_version")]
+    pub schema_version: u32,
     /// Non-ephemeral buffers open at snapshot time.
     pub buffers: Vec<PersistedBuffer>,
     /// File path of the focused buffer (used to restore focus after reload).
@@ -107,6 +115,7 @@ impl WorkspaceManager {
             .and_then(|v| v.buffer.lock().ok())
             .and_then(|b| b.path.clone());
         WorkspaceState {
+            schema_version: WORKSPACE_SCHEMA_VERSION,
             buffers,
             focused_buffer,
             command_history: editor.command_history.clone(),
@@ -201,12 +210,14 @@ impl WorkspaceManager {
 
     // ── Save ─────────────────────────────────────────────────────────────────
 
-    /// Save the current workspace to `dir/workspace.json`.
+    /// Save the current workspace to `dir/workspace.json` atomically.
     pub fn save_to(editor: &Editor, dir: &Path) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        let state = Self::snapshot(editor);
+        let mut state = Self::snapshot(editor);
+        state.schema_version = WORKSPACE_SCHEMA_VERSION;
         let json = serde_json::to_string_pretty(&state).map_err(|e| e.to_string())?;
-        std::fs::write(dir.join("workspace.json"), &json).map_err(|e| e.to_string())?;
+        let target = dir.join("workspace.json");
+        fs::atomic_write(&target.to_string_lossy(), &json).map_err(|e| e.to_string())?;
         Ok(())
     }
 
@@ -224,6 +235,12 @@ impl WorkspaceManager {
         let path = dir.join("workspace.json");
         let json = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
         let state: WorkspaceState = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+        if state.schema_version > WORKSPACE_SCHEMA_VERSION {
+            return Err(format!(
+                "unsupported workspace schema version {} (max supported {})",
+                state.schema_version, WORKSPACE_SCHEMA_VERSION
+            ));
+        }
         Self::apply(editor, &state)
     }
 
@@ -248,13 +265,14 @@ impl WorkspaceManager {
         format!("{safe}.json")
     }
 
-    /// Save the current editor state as named session `name` inside `sessions_dir`.
+    /// Save the current editor state as named session `name` inside `sessions_dir` atomically.
     pub fn session_save_to(editor: &Editor, name: &str, sessions_dir: &Path) -> Result<(), String> {
         std::fs::create_dir_all(sessions_dir).map_err(|e| e.to_string())?;
-        let state = Self::snapshot(editor);
+        let mut state = Self::snapshot(editor);
+        state.schema_version = WORKSPACE_SCHEMA_VERSION;
         let json = serde_json::to_string_pretty(&state).map_err(|e| e.to_string())?;
-        std::fs::write(sessions_dir.join(Self::session_filename(name)), &json)
-            .map_err(|e| e.to_string())?;
+        let target = sessions_dir.join(Self::session_filename(name));
+        fs::atomic_write(&target.to_string_lossy(), &json).map_err(|e| e.to_string())?;
         Ok(())
     }
 

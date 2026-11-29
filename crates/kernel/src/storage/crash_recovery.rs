@@ -27,7 +27,9 @@ pub fn recover_from(ed: &mut crate::state::Editor, crash_root: &Path) -> usize {
             let label = format!("*recovered {}*", snap.label.trim_matches('*'));
             let key = ed.create_buffer_from_str(&label, &snap.content);
             if let Some(arc) = ed.buffers.get(key) {
-                arc.lock().unwrap_or_else(|e| e.into_inner()).read_only = true;
+                let mut buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+                buf.read_only = true;
+                buf.path = snap.path.clone();
             }
             count += 1;
         }

@@ -15,7 +15,12 @@ pub fn state_dir() -> PathBuf {
 
 fn write_logged(path: impl AsRef<std::path::Path>, content: impl AsRef<[u8]>) {
     let path = path.as_ref();
-    if let Err(e) = std::fs::write(path, content) {
+    let bytes = content.as_ref();
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        if let Err(e) = fs::atomic_write(&path.to_string_lossy(), text) {
+            logging::error!("cannot write {}: {e}", path.display());
+        }
+    } else if let Err(e) = std::fs::write(path, bytes) {
         logging::error!("cannot write {}: {e}", path.display());
     }
 }

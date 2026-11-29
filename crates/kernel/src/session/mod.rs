@@ -66,6 +66,7 @@ pub fn capture(ed: &Editor) -> SessionState {
         .collect();
 
     SessionState {
+        schema_version: session::SESSION_SCHEMA_VERSION,
         buffers,
         focused,
         breakpoints,

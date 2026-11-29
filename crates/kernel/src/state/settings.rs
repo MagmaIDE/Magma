@@ -19,8 +19,16 @@ pub struct PersistedKeybind {
     pub command: String,
 }
 
+const SETTINGS_SCHEMA_VERSION: u32 = 1;
+
+fn default_settings_schema_version() -> u32 {
+    SETTINGS_SCHEMA_VERSION
+}
+
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 struct PersistedSettings {
+    #[serde(default = "default_settings_schema_version")]
+    schema_version: u32,
     #[serde(default)]
     options: std::collections::HashMap<String, String>,
     #[serde(default)]
@@ -182,6 +190,7 @@ fn write_snapshot(snap: SettingsSnapshot) {
     }
     super::secrets::save_all(&snap.dir, &stored_secrets);
     let settings = PersistedSettings {
+        schema_version: SETTINGS_SCHEMA_VERSION,
         options: file_options,
         data_sources: snap.data_sources,
         keybinds: snap.keybinds,
@@ -209,9 +218,10 @@ pub fn save_settings_to(dir: &Path, ed: &super::Editor) {
     write_snapshot(snapshot_settings(dir.to_path_buf(), ed));
 }
 
-/// Secrets sit in the same directory; keep both files owner-only where the
-/// OS supports permission bits.
+/// Secrets sit in the same directory; write atomically (temp + fsync + rename)
+/// and keep owner-only permissions where the OS supports mode bits.
 pub(crate) fn write_private(path: &Path, content: &str) {
+    let tmp = path.with_extension("json.tmp");
     #[cfg(unix)]
     {
         use std::io::Write as _;
@@ -221,13 +231,20 @@ pub(crate) fn write_private(path: &Path, content: &str) {
             .create(true)
             .truncate(true)
             .mode(0o600)
-            .open(path)
+            .open(&tmp)
         {
-            logging::LogErr::log_err(file.write_all(content.as_bytes()));
+            if let Err(e) = file
+                .write_all(content.as_bytes())
+                .and_then(|()| file.sync_all())
+                .and_then(|()| std::fs::rename(&tmp, path))
+            {
+                let _ = std::fs::remove_file(&tmp);
+                logging::error!("cannot write {}: {e}", path.display());
+            }
             return;
         }
     }
-    if let Err(e) = std::fs::write(path, content) {
+    if let Err(e) = fs::atomic_write(&path.to_string_lossy(), content) {
         logging::error!("cannot write {}: {e}", path.display());
     }
 }
