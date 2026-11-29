@@ -18,6 +18,7 @@ import { CommitPanel, ChangeRow } from "components/commit-panel.slint";
 import { DebuggerPanel } from "components/debugger-panel.slint";
 import { DatabasePanel, DbTreeRow, DbTabInfo, DbGridColumn, DbCell, DbGridRow } from "components/database-panel.slint";
 import { BuildToolsPanel, BuildToolRow } from "components/build-tools-panel.slint";
+import { ContainersPanel, ContainerRow } from "components/containers-panel.slint";
 import { DatabaseDataView } from "components/database-data-view.slint";
 import { DbConnectionDialog } from "components/db-dialog.slint";
 import { Field } from "components/controls.slint";
@@ -30,7 +31,7 @@ import { EditorEmptyState } from "components/editor-empty-state.slint";
 import { PreviewPane, PreviewModeBar, MarkdownBlockRow, MarkdownLinkRow } from "components/preview-pane.slint";
 import { DiffBar } from "components/diff-bar.slint";
 import { FindBar } from "components/find-bar.slint";
-import { BottomBar, BottomDock, FindRow, GitHistoryRow, OutputLine, ProblemRow, TestRow } from "components/bottom-dock.slint";
+import { BottomBar, BottomDock, FindRow, GitHistoryRow, OutputLine, ProblemRow, TaskResultRow, TaskRunTab, TestRow } from "components/bottom-dock.slint";
 import { AgentDock } from "components/agent-dock.slint";
 import {
     AgentApprovalView,
@@ -233,6 +234,12 @@ export component AppWindow inherits Window {
     in-out property <string> find-query: "";
     in property <string> find-status;
     in property <string> output-title;
+    in property <string> output-outcome;
+    in property <string> output-headline;
+    in property <string> output-summary;
+    in property <string> output-kind;
+    in property <[TaskRunTab]> output-runs;
+    in property <[TaskResultRow]> output-items;
     in property <[OutputLine]> output-lines;
     in property <[ProblemRow]> problems;
     in property <[TestRow]> test-rows;
@@ -301,6 +308,31 @@ export component AppWindow inherits Window {
     in property <bool> build-running: false;
     in property <string> build-status: "";
     in property <[BuildToolRow]> build-rows;
+
+    // ── Containers (Docker & Kubernetes) dock ────────────────────────────
+    in property <bool> containers-visible: false;
+    in property <bool> containers-open: false;
+    in property <int> containers-tab: 0;
+    in property <bool> containers-busy: false;
+    in property <string> containers-status: "";
+    in property <string> containers-status-kind: "muted";
+    in property <string> containers-docker-badge: "";
+    in property <string> containers-k8s-badge: "";
+    in property <bool> containers-has-compose: false;
+    in property <string> containers-compose-label: "";
+    in property <bool> containers-project-only: false;
+    in property <[string]> containers-k8s-contexts;
+    in property <string> containers-k8s-context: "";
+    in property <[string]> containers-k8s-namespaces;
+    in property <string> containers-k8s-namespace: "default";
+    in-out property <string> containers-filter: "";
+    in property <bool> containers-filter-active: false;
+    in property <string> containers-selected-key: "";
+    in property <[ContainerRow]> containers-rows;
+    in property <string> containers-notice: "";
+    in property <bool> containers-notice-error: false;
+    in property <string> containers-empty-title: "";
+    in property <string> containers-empty-detail: "";
 
     // ── Status ───────────────────────────────────────────────────────────
     in property <string> status-file;
@@ -504,6 +536,8 @@ export component AppWindow inherits Window {
     callback dock-resize-reset();
     callback output-clear();
     callback output-toggle-follow();
+    callback output-select-run(int);
+    callback output-close-run(int);
     callback test-discover();
     callback preview-close();
     callback preview-set-mode(string);
@@ -588,6 +622,16 @@ export component AppWindow inherits Window {
     callback agent-fix-problem(string, int, string);
     callback build-toggle();
     callback build-toolbar(string);
+    callback containers-toggle();
+    callback containers-tab-changed(int);
+    callback containers-toolbar(string);
+    callback containers-compose-action(string);
+    callback containers-row-clicked(string);
+    callback containers-row-action(string, string);
+    callback containers-filter-edited();
+    callback containers-k8s-context-changed(string);
+    callback containers-k8s-namespace-changed(string);
+    callback containers-dismiss-notice();
     callback build-row-clicked(string);
     callback build-row-run(string);
     callback build-row-debug(string);
@@ -1222,8 +1266,8 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // Drag handle: resize the right tool column (Agent, Database, Build Tools).
-            if root.agent-open || root.db-open || root.build-open : Rectangle {
+            // Drag handle: resize the right tool column (Agent, Database, Build Tools, Containers).
+            if root.agent-open || root.db-open || root.build-open || root.containers-open : Rectangle {
                 width: 5px;
                 background: right-resize.has-hover || right-resize.pressed
                     ? Theme.accent.transparentize(0.65) : transparent;
@@ -1360,13 +1404,51 @@ export component AppWindow inherits Window {
                 row-save(k) => { root.build-row-save(k); }
             }
 
+            if root.containers-open && root.containers-visible : ContainersPanel {
+                vertical-stretch: 1;
+                width: root.agent-dock-width;
+                active-tab: root.containers-tab;
+                busy: root.containers-busy;
+                status-text: root.containers-status;
+                status-kind: root.containers-status-kind;
+                docker-badge: root.containers-docker-badge;
+                k8s-badge: root.containers-k8s-badge;
+                has-compose: root.containers-has-compose;
+                compose-label: root.containers-compose-label;
+                project-only: root.containers-project-only;
+                k8s-contexts: root.containers-k8s-contexts;
+                k8s-context: root.containers-k8s-context;
+                k8s-namespaces: root.containers-k8s-namespaces;
+                k8s-namespace: root.containers-k8s-namespace;
+                filter-text <=> root.containers-filter;
+                filter-active: root.containers-filter-active;
+                selected-key: root.containers-selected-key;
+                rows: root.containers-rows;
+                notice-text: root.containers-notice;
+                notice-error: root.containers-notice-error;
+                empty-title: root.containers-empty-title;
+                empty-detail: root.containers-empty-detail;
+                tab-changed(t) => { root.containers-tab-changed(t); }
+                toolbar(a) => { root.containers-toolbar(a); }
+                compose-action(a) => { root.containers-compose-action(a); }
+                row-clicked(k) => { root.containers-row-clicked(k); }
+                row-action(k, a) => { root.containers-row-action(k, a); }
+                filter-edited => { root.containers-filter-edited(); }
+                k8s-context-changed(c) => { root.containers-k8s-context-changed(c); }
+                k8s-namespace-changed(n) => { root.containers-k8s-namespace-changed(n); }
+                dismiss-notice => { root.containers-dismiss-notice(); }
+            }
+
             RightRail {
                 agent-open: root.agent-open;
                 db-open: root.db-open;
                 build-open: root.build-open;
+                containers-visible: root.containers-visible;
+                containers-open: root.containers-open;
                 agent-toggled => { root.agent-toggle(); }
                 db-toggled => { root.db-toggle(); }
                 build-toggled => { root.build-toggle(); }
+                containers-toggled => { root.containers-toggle(); }
             }
         }
 
@@ -1388,6 +1470,12 @@ export component AppWindow inherits Window {
             find-query <=> root.find-query;
             find-status: root.find-status;
             output-title: root.output-title;
+            output-outcome: root.output-outcome;
+            output-headline: root.output-headline;
+            output-summary: root.output-summary;
+            output-kind: root.output-kind;
+            output-runs: root.output-runs;
+            output-items: root.output-items;
             output-lines: root.output-lines;
             output-follow: root.output-follow;
             problems: root.problems;
@@ -1410,6 +1498,8 @@ export component AppWindow inherits Window {
             find-open(path, line) => { root.find-open(path, line); }
             output-clear => { root.output-clear(); }
             output-toggle-follow => { root.output-toggle-follow(); }
+            output-select-run(idx) => { root.output-select-run(idx); }
+            output-close-run(idx) => { root.output-close-run(idx); }
         }
 
         BottomBar {

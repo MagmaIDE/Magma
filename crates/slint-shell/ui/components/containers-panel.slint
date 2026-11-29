@@ -1,0 +1,399 @@
+import { Theme } from "../theme.slint";
+import { MIconRow } from "icon.slint";
+import { ListView } from "std-widgets.slint";
+import { ToolWindowHeader, Field, Picker } from "controls.slint";
+import { EmptyState } from "tool-window.slint";
+import { ActionStrip, StripButton, StripDivider, StripTip } from "panel-kit.slint";
+import { ContainerRow, ContainerListRow } from "containers-rows.slint";
+
+export { ContainerRow }
+
+component TabPill inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    in property <string> badge;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 28px;
+    horizontal-stretch: 1;
+    background: root.active ? Theme.surface-panel : (touch.has-hover ? Theme.fill : Theme.chrome);
+
+    Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        background: root.active ? Theme.accent : transparent;
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 5px;
+        padding-left: 8px;
+        padding-right: 8px;
+
+        MIconRow {
+            name: root.glyph;
+            size: 13px;
+            tint: root.active ? Theme.accent : Theme.text-muted;
+        }
+        Text {
+            text: root.label;
+            color: root.active ? Theme.text-primary : Theme.text-muted;
+            font-size: Theme.font-small;
+            font-weight: root.active ? 600 : 500;
+            vertical-alignment: center;
+        }
+        if root.badge != "" : Rectangle {
+            width: Math.max(16px, badge-txt.preferred-width + 8px);
+            height: 15px;
+            y: (parent.height - 15px) / 2;
+            border-radius: 7px;
+            background: root.active ? Theme.accent.transparentize(0.80) : Theme.fill-muted;
+            badge-txt := Text {
+                text: root.badge;
+                color: root.active ? Theme.accent : Theme.text-faint;
+                font-size: 9px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ContainersPanel inherits Rectangle {
+    in property <int> active-tab: 0;            // 0 = Docker, 1 = Kubernetes
+    in property <bool> busy: false;
+    in property <string> status-text: "";
+    in property <string> status-kind: "muted";  // ok | warn | error | muted
+    in property <string> docker-badge: "";
+    in property <string> k8s-badge: "";
+
+    // Project Compose bar
+    in property <bool> has-compose: false;
+    in property <string> compose-label: "";
+    in property <bool> project-only: false;
+
+    // Kubernetes context & namespace selectors
+    in property <[string]> k8s-contexts;
+    in property <string> k8s-context: "";
+    in property <[string]> k8s-namespaces;
+    in property <string> k8s-namespace: "default";
+
+    // Filter & list rows
+    in-out property <string> filter-text: "";
+    in property <bool> filter-active: false;
+    in property <string> selected-key: "";
+    in property <[ContainerRow]> rows;
+
+    // Inline feedback banner
+    in property <string> notice-text: "";
+    in property <bool> notice-error: false;
+
+    // Empty state
+    in property <string> empty-title: "";
+    in property <string> empty-detail: "";
+
+    callback tab-changed(int);
+    callback toolbar(string);
+    callback compose-action(string);
+    callback row-clicked(string);
+    callback row-action(string, string);
+    callback filter-edited();
+    callback k8s-context-changed(string);
+    callback k8s-namespace-changed(string);
+    callback dismiss-notice();
+
+    property <string> hint;
+    property <length> hint-x;
+
+    background: Theme.surface-panel;
+
+    VerticalLayout {
+        ToolWindowHeader {
+            title: "Containers";
+            glyph: root.active-tab == 0 ? "tech/docker" : "tech/kubernetes";
+            status-text: root.busy ? "refreshing…" : root.status-text;
+            status-tint: root.busy ? Theme.warning
+                : root.status-kind == "ok" ? Theme.success
+                : root.status-kind == "error" ? Theme.danger
+                : Theme.text-faint;
+        }
+
+        // ── Docker / Kubernetes tabs ─────────────────────────────────────
+        Rectangle {
+            height: 29px;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                TabPill {
+                    label: "Docker";
+                    glyph: "tech/docker";
+                    badge: root.docker-badge;
+                    active: root.active-tab == 0;
+                    clicked => { root.tab-changed(0); }
+                }
+                TabPill {
+                    label: "Kubernetes";
+                    glyph: "tech/kubernetes";
+                    badge: root.k8s-badge;
+                    active: root.active-tab == 1;
+                    clicked => { root.tab-changed(1); }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+
+        // ── Docker Compose project bar ───────────────────────────────────
+        if root.active-tab == 0 && root.has-compose : Rectangle {
+            height: 28px;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 6px;
+                spacing: 2px;
+                alignment: stretch;
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        spacing: 5px;
+                        alignment: start;
+                        MIconRow {
+                            name: "ui/file";
+                            size: 12px;
+                            tint: Theme.accent;
+                        }
+                        Text {
+                            text: root.compose-label;
+                            color: Theme.text-primary;
+                            font-size: 11px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.compose-action("open-file"); }
+                    }
+                }
+
+                StripButton {
+                    glyph: "ui/run";
+                    label: "Compose Up (-d)";
+                    tint: Theme.success;
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
+                    clicked => { root.compose-action("up"); }
+                }
+                StripButton {
+                    glyph: "ui/build";
+                    label: "Compose Up --build";
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
+                    clicked => { root.compose-action("up-build"); }
+                }
+                StripButton {
+                    glyph: "ui/restart";
+                    label: "Compose Restart";
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
+                    clicked => { root.compose-action("restart"); }
+                }
+                StripButton {
+                    glyph: "ui/stop";
+                    label: "Compose Down";
+                    tint: Theme.danger;
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
+                    clicked => { root.compose-action("down"); }
+                }
+                StripButton {
+                    glyph: "ui/output";
+                    label: "Compose Logs";
+                    hint <=> root.hint;
+                    hint-x <=> root.hint-x;
+                    clicked => { root.compose-action("logs"); }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+
+        // ── Kubernetes context & namespace pickers ───────────────────────
+        if root.active-tab == 1 : Rectangle {
+            height: 30px;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                spacing: 4px;
+                alignment: stretch;
+
+                Picker {
+                    height: 22px;
+                    horizontal-stretch: 1;
+                    choices: root.k8s-contexts;
+                    current-value: root.k8s-context;
+                    min-w: 72px;
+                    placeholder: "no context";
+                    changed(v) => { root.k8s-context-changed(v); }
+                }
+                Picker {
+                    height: 22px;
+                    width: 100px;
+                    choices: root.k8s-namespaces;
+                    current-value: root.k8s-namespace;
+                    min-w: 64px;
+                    placeholder: "namespace";
+                    changed(v) => { root.k8s-namespace-changed(v); }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+
+        // ── Action strip ─────────────────────────────────────────────────
+        ActionStrip {
+            StripButton {
+                glyph: "ui/refresh";
+                label: "Refresh";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.toolbar("refresh"); }
+            }
+            StripButton {
+                glyph: "ui/filter";
+                label: "Filter list";
+                active: root.filter-active;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.toolbar("filter"); }
+            }
+            if root.active-tab == 0 && root.has-compose : StripButton {
+                glyph: "ui/pin";
+                label: root.project-only ? "Showing project containers only" : "Filter to project containers";
+                active: root.project-only;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.toolbar("project-only"); }
+            }
+            StripDivider {}
+            if root.active-tab == 0 : StripButton {
+                glyph: "ui/trash";
+                label: "Prune unused images";
+                hover-tint: Theme.danger;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.toolbar("prune-images"); }
+            }
+            StripButton {
+                glyph: "ui/collapse";
+                label: "Collapse all sections";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.toolbar("collapse"); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+
+        // ── Optional live filter input ───────────────────────────────────
+        if root.filter-active : Rectangle {
+            height: 30px;
+            background: Theme.chrome;
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                padding-top: 3px;
+                padding-bottom: 3px;
+                Field {
+                    height: 24px;
+                    placeholder: root.active-tab == 0 ? "Filter containers, images, volumes…" : "Filter pods, deployments, services…";
+                    text <=> root.filter-text;
+                    edited => { root.filter-edited(); }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+
+        // ── Feedback / error banner ──────────────────────────────────────
+        if root.notice-text != "" : Rectangle {
+            min-height: 26px;
+            background: root.notice-error ? Theme.danger.transparentize(0.86) : Theme.success.transparentize(0.86);
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 4px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                spacing: 6px;
+                Text {
+                    text: root.notice-text;
+                    color: root.notice-error ? Theme.danger : Theme.success;
+                    font-size: 10px;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                StripButton {
+                    glyph: "ui/close";
+                    label: "Dismiss";
+                    tint: root.notice-error ? Theme.danger : Theme.success;
+                    clicked => { root.dismiss-notice(); }
+                }
+            }
+        }
+
+        // ── Content list or empty state ──────────────────────────────────
+        if root.rows.length == 0 : EmptyState {
+            vertical-stretch: 1;
+            glyph: root.active-tab == 0 ? "tech/docker" : "tech/kubernetes";
+            title: root.empty-title;
+            detail: root.empty-detail;
+        }
+
+        if root.rows.length > 0 : ListView {
+            vertical-stretch: 1;
+            for row in root.rows : ContainerListRow {
+                item: row;
+                selected: row.key == root.selected-key;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked(k) => { root.row-clicked(k); }
+                action(k, a) => { root.row-action(k, a); }
+            }
+        }
+    }
+
+    StripTip {
+        text: root.hint;
+        x: Math.clamp(root.hint-x - root.absolute-position.x, 6px, Math.max(6px, root.width - self.width - 6px));
+        y: 66px;
+    }
+}

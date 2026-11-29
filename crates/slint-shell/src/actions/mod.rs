@@ -9,6 +9,7 @@ mod agent;
 mod agent_composer;
 pub(crate) mod agent_context;
 mod build_tools;
+pub(crate) mod containers;
 pub(crate) mod context_menu;
 mod db;
 mod debug;
@@ -47,6 +48,7 @@ pub(crate) fn install(app: &crate::AppWindow, state: Rc<RefCell<AppState>>) {
     db::install(&app, Rc::clone(&state));
     preview::install(&app, Rc::clone(&state));
     build_tools::install(&app, Rc::clone(&state));
+    containers::install(&app, Rc::clone(&state));
     run_config::install(&app, Rc::clone(&state));
     debug::install(&app, Rc::clone(&state));
     agent::install(&app, Rc::clone(&state));

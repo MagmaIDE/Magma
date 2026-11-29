@@ -7,6 +7,7 @@ description = "Magma's Slint frontend — declarative shell over the kernel's Su
 [dependencies]
 kernel = { path = "../kernel" }
 db = { path = "../db" }
+containers = { path = "../containers" }
 logging = { path = "../logging" }
 scripting = { path = "../scripting", optional = true }
 slint = { version = "=1.18.1", features = ["compat-1-18", "backend-winit", "renderer-skia", "renderer-software", "unstable-fontique-011", "unstable-wgpu-30"] }

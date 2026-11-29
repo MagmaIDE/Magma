@@ -13,7 +13,11 @@ use kernel::workspace::WorkspaceRuntime;
 
 use crate::actions::{picker, run_config};
 use crate::sync;
-use crate::{BuildToolRow, CompletionEntry, DbCell, DbGridColumn, DbTreeRow, FindRow, GitHistoryRow, HoverLine, LanguageItem, MenuItem, OutputLine, ProblemRow, ProgressTask, TabItem, TemplateItem, TreeItem, WelcomeWindow};
+use crate::{
+    BuildToolRow, CompletionEntry, ContainerRow, DbCell, DbGridColumn, DbTreeRow, FindRow,
+    GitHistoryRow, HoverLine, LanguageItem, MenuItem, OutputLine, ProblemRow, ProgressTask,
+    TabItem, TaskResultRow, TaskRunTab, TemplateItem, TreeItem, WelcomeWindow,
+};
 use crate::context;
 
 use crate::new_project;
@@ -119,6 +123,14 @@ pub(crate) struct AppState {
     /// The Build Tools right dock and the set of collapsed toolchain ids.
     pub(crate) build_open: bool,
     pub(crate) build_collapsed: HashSet<String>,
+    /// The Containers (Docker & Kubernetes) right dock state.
+    pub(crate) containers_open: bool,
+    pub(crate) containers_tab: i32,
+    pub(crate) containers_project_only: bool,
+    pub(crate) containers_filter: String,
+    pub(crate) containers_filter_active: bool,
+    pub(crate) containers_selected_key: String,
+    pub(crate) containers_collapsed: HashSet<String>,
     /// Per-tab grid column widths, the drag handle edits the active tab's.
     pub(crate) db_col_widths: HashMap<u64, Vec<f32>>,
     /// Explorer object-name filter (live, projection-side).
@@ -227,6 +239,8 @@ pub(crate) struct AppState {
     pub(crate) m_crumbs: sync::ModelGate<slint::SharedString>,
     pub(crate) m_find_rows: sync::ModelGate<FindRow>,
     pub(crate) m_output_lines: sync::ModelGate<OutputLine>,
+    pub(crate) m_output_runs: sync::ModelGate<TaskRunTab>,
+    pub(crate) m_output_items: sync::ModelGate<TaskResultRow>,
     pub(crate) m_problems: sync::ModelGate<ProblemRow>,
     pub(crate) m_progress: sync::ModelGate<ProgressTask>,
     pub(crate) m_recents: sync::ModelGate<crate::RecentProject>,
@@ -242,6 +256,7 @@ pub(crate) struct AppState {
     pub(crate) m_db_tree: sync::ModelGate<DbTreeRow>,
     pub(crate) m_db_columns: sync::ModelGate<DbGridColumn>,
     pub(crate) m_build_rows: sync::ModelGate<BuildToolRow>,
+    pub(crate) m_containers_rows: sync::ModelGate<ContainerRow>,
     pub(crate) m_toolbar_run_configs: sync::ModelGate<slint::SharedString>,
     pub(crate) m_rc_items: sync::ModelGate<crate::RunConfigItem>,
     pub(crate) m_rc_options: sync::ModelGate<crate::RunConfigOptionRow>,

@@ -6,6 +6,8 @@
 
 mod agent;
 mod build_tools;
+mod containers;
+mod containers_k8s;
 mod db;
 mod geometry;
 mod hover;
@@ -94,12 +96,33 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
                 state.db_open = true;
                 state.agent_open = false;
                 state.build_open = false;
+                state.containers_open = false;
                 continue;
             }
             if request == "build-tools" {
                 state.build_open = true;
                 state.agent_open = false;
                 state.db_open = false;
+                state.containers_open = false;
+                continue;
+            }
+            if request == "containers" || request == "containers:k8s" || request == "containers:toggle" {
+                if request == "containers:toggle" {
+                    state.containers_open = !state.containers_open;
+                } else {
+                    state.containers_open = true;
+                    state.containers_tab = if request == "containers:k8s" { 1 } else { 0 };
+                }
+                if state.containers_open {
+                    state.agent_open = false;
+                    state.db_open = false;
+                    state.build_open = false;
+                    crate::actions::containers::trigger_initial_refresh(state);
+                }
+                continue;
+            }
+            if request == "terminal" {
+                state.bottom = 0;
                 continue;
             }
             if crate::actions::tree_ops::handle_request(weak, state, &request) {
@@ -267,6 +290,17 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
         let rows = projection::output_lines(ed);
         state.output_cache = Some((task_gen, rows.clone()));
         state.m_output_lines.set(rows, |m| app.set_output_lines(m));
+        let summary = projection::output_summary(ed);
+        app.set_output_outcome(summary.outcome.as_str().into());
+        app.set_output_headline(summary.headline.as_str().into());
+        app.set_output_summary(summary.summary.as_str().into());
+        app.set_output_kind(summary.kind.as_str().into());
+        state
+            .m_output_runs
+            .set(summary.runs, |m| app.set_output_runs(m));
+        state
+            .m_output_items
+            .set(summary.items, |m| app.set_output_items(m));
     }
     let qf_epoch = ed.quickfix_epoch;
     if state.problems_cache.as_ref().map(|(g, _)| *g) != Some(qf_epoch) {
@@ -341,6 +375,7 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
 
     agent::sync(&app, state);
     build_tools::sync(&app, state);
+    containers::sync(&app, state);
     run_config::sync(&app, state);
     state.editor.file_conflicts.retain(|c| {
         state.editor.buffers.get(c.buf_key).is_some_and(|arc| {

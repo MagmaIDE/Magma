@@ -86,9 +86,12 @@ export component RightRail inherits Rectangle {
     in property <bool> agent-open: false;
     in property <bool> db-open: false;
     in property <bool> build-open: false;
+    in property <bool> containers-visible: false;
+    in property <bool> containers-open: false;
     callback agent-toggled();
     callback db-toggled();
     callback build-toggled();
+    callback containers-toggled();
 
     width: Theme.rail-width;
     background: Theme.chrome;
@@ -126,6 +129,13 @@ export component RightRail inherits Rectangle {
             active: root.build-open;
             indicator-right: true;
             clicked => { root.build-toggled(); }
+        }
+        if root.containers-visible : RailButton {
+            glyph: "tech/docker";
+            name: "Containers";
+            active: root.containers-open;
+            indicator-right: true;
+            clicked => { root.containers-toggled(); }
         }
     }
 }

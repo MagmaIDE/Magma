@@ -1,0 +1,397 @@
+import { Theme } from "../theme.slint";
+import { MIconRow } from "icon.slint";
+import { StatusDot } from "controls.slint";
+import { StripButton } from "panel-kit.slint";
+
+export struct ContainerRow {
+    key: string,
+    depth: int,
+    kind: string,           // section | compose-svc | container | image | volume | network | k8s-pod | k8s-deploy | k8s-svc | k8s-extra | k8s-manifest
+    label: string,
+    detail: string,
+    badge: string,
+    status: string,         // ok | warn | error | muted | ""
+    running: bool,
+    paused: bool,
+    expanded: bool,
+    project-related: bool,
+}
+
+export component ContainerListRow inherits Rectangle {
+    in property <ContainerRow> item;
+    in property <bool> selected: false;
+    in-out property <string> hint;
+    in-out property <length> hint-x;
+    callback clicked(string);
+    callback action(string, string);
+
+    height: 28px;
+    background: root.selected ? Theme.fill-strong
+        : touch.has-hover ? Theme.fill-muted : transparent;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(item.key); }
+        double-clicked => {
+            if item.kind == "container" || item.kind == "compose-svc" || item.kind == "k8s-pod" {
+                root.action(item.key, "logs");
+            } else if item.kind == "k8s-manifest" {
+                root.action(item.key, "open");
+            } else if item.kind == "k8s-deploy" || item.kind == "k8s-svc" || item.kind == "k8s-extra" {
+                root.action(item.key, "describe");
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px + item.depth * 12px;
+        padding-right: 6px;
+        spacing: 6px;
+        alignment: stretch;
+
+        if item.kind == "section" : MIconRow {
+            width: 12px;
+            name: item.expanded ? "ui/chevron-down" : "ui/chevron-right";
+            size: 11px;
+            tint: Theme.text-faint;
+        }
+
+        if item.kind != "section" && item.status != "" : Rectangle {
+            width: 10px;
+            StatusDot {
+                x: 1px;
+                y: (parent.height - 8px) / 2;
+                tint: item.status == "ok" ? Theme.success
+                    : item.status == "warn" ? Theme.warning
+                    : item.status == "error" ? Theme.danger
+                    : Theme.text-faint;
+            }
+        }
+
+        if item.kind == "image" || item.kind == "volume" || item.kind == "network" || item.kind == "k8s-manifest" : MIconRow {
+            width: 12px;
+            name: item.kind == "k8s-manifest" ? "ui/file"
+                : item.kind == "network" ? "ui/connection"
+                : item.kind == "volume" ? "ui/database"
+                : "ui/services";
+            size: 12px;
+            tint: Theme.text-muted;
+        }
+
+        Text {
+            text: item.label;
+            color: item.kind == "section" ? Theme.text-primary : Theme.text-secondary;
+            font-size: Theme.font-small;
+            font-weight: item.kind == "section" ? 600 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if item.project-related : Rectangle {
+            width: 44px;
+            height: 16px;
+            y: (parent.height - 16px) / 2;
+            border-radius: 3px;
+            background: Theme.accent.transparentize(0.84);
+            Text {
+                text: "project";
+                color: Theme.accent;
+                font-size: 9px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if item.detail != "" : Text {
+            text: item.detail;
+            color: Theme.text-faint;
+            font-size: 10px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+
+        if item.detail == "" : Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        if item.badge != "" && !touch.has-hover : Text {
+            text: item.badge;
+            color: item.status == "ok" ? Theme.success
+                : item.status == "warn" ? Theme.warning
+                : item.status == "error" ? Theme.danger
+                : Theme.text-faint;
+            font-size: 10px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+
+        // ── Hover action buttons ─────────────────────────────────────────
+        if item.kind == "compose-svc" && (touch.has-hover || root.selected) : HorizontalLayout {
+            spacing: 1px;
+            alignment: end;
+            StripButton {
+                glyph: item.running ? "ui/stop" : "ui/run";
+                label: item.running ? "Stop service" : "Up service";
+                tint: item.running ? Theme.danger : Theme.success;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, item.running ? "stop" : "up"); }
+            }
+            StripButton {
+                glyph: "ui/restart";
+                label: "Restart service";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "restart"); }
+            }
+            StripButton {
+                glyph: "ui/output";
+                label: "Stream logs";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "logs"); }
+            }
+            if item.running : StripButton {
+                glyph: "ui/terminal";
+                label: "Open shell";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "exec"); }
+            }
+        }
+
+        if item.kind == "container" && (touch.has-hover || root.selected) : HorizontalLayout {
+            spacing: 1px;
+            alignment: end;
+            StripButton {
+                glyph: item.running ? "ui/stop" : "ui/run";
+                label: item.running ? "Stop container" : "Start container";
+                tint: item.running ? Theme.danger : Theme.success;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, item.running ? "stop" : "start"); }
+            }
+            if item.running || item.paused : StripButton {
+                glyph: item.paused ? "ui/run" : "ui/pause";
+                label: item.paused ? "Unpause" : "Pause";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, item.paused ? "unpause" : "pause"); }
+            }
+            StripButton {
+                glyph: "ui/restart";
+                label: "Restart";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "restart"); }
+            }
+            StripButton {
+                glyph: "ui/output";
+                label: "Stream logs";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "logs"); }
+            }
+            if item.running : StripButton {
+                glyph: "ui/terminal";
+                label: "Exec shell";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "exec"); }
+            }
+            StripButton {
+                glyph: "ui/info";
+                label: "Inspect JSON";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "inspect"); }
+            }
+            StripButton {
+                glyph: "ui/trash";
+                label: "Remove container";
+                hover-tint: Theme.danger;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "rm"); }
+            }
+        }
+
+        if item.kind == "image" && (touch.has-hover || root.selected) : HorizontalLayout {
+            spacing: 1px;
+            alignment: end;
+            StripButton {
+                glyph: "ui/pull";
+                label: "Pull image";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "pull"); }
+            }
+            StripButton {
+                glyph: "ui/trash";
+                label: "Remove image";
+                hover-tint: Theme.danger;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "rm"); }
+            }
+        }
+
+        if (item.kind == "volume" || item.kind == "network") && (touch.has-hover || root.selected) : HorizontalLayout {
+            spacing: 1px;
+            alignment: end;
+            if item.kind == "network" : StripButton {
+                glyph: "ui/info";
+                label: "Inspect network";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "inspect"); }
+            }
+            StripButton {
+                glyph: "ui/trash";
+                label: "Remove";
+                hover-tint: Theme.danger;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "rm"); }
+            }
+        }
+
+        if item.kind == "k8s-pod" && (touch.has-hover || root.selected) : HorizontalLayout {
+            spacing: 1px;
+            alignment: end;
+            StripButton {
+                glyph: "ui/output";
+                label: "Stream pod logs";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "logs"); }
+            }
+            StripButton {
+                glyph: "ui/terminal";
+                label: "Exec shell";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "exec"); }
+            }
+            StripButton {
+                glyph: "ui/info";
+                label: "Describe pod";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "describe"); }
+            }
+            StripButton {
+                glyph: "ui/eye";
+                label: "View YAML";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "yaml"); }
+            }
+            StripButton {
+                glyph: "ui/trash";
+                label: "Delete pod";
+                hover-tint: Theme.danger;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "delete"); }
+            }
+        }
+
+        if item.kind == "k8s-deploy" && (touch.has-hover || root.selected) : HorizontalLayout {
+            spacing: 1px;
+            alignment: end;
+            StripButton {
+                glyph: "ui/minus";
+                label: "Scale down (-1)";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "scale-down"); }
+            }
+            StripButton {
+                glyph: "ui/plus";
+                label: "Scale up (+1)";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "scale-up"); }
+            }
+            StripButton {
+                glyph: "ui/restart";
+                label: "Rollout restart";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "restart"); }
+            }
+            StripButton {
+                glyph: "ui/info";
+                label: "Describe";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "describe"); }
+            }
+            StripButton {
+                glyph: "ui/eye";
+                label: "View YAML";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "yaml"); }
+            }
+        }
+
+        if (item.kind == "k8s-svc" || item.kind == "k8s-extra") && (touch.has-hover || root.selected) : HorizontalLayout {
+            spacing: 1px;
+            alignment: end;
+            StripButton {
+                glyph: "ui/info";
+                label: "Describe";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "describe"); }
+            }
+            StripButton {
+                glyph: "ui/eye";
+                label: "View YAML";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "yaml"); }
+            }
+            StripButton {
+                glyph: "ui/trash";
+                label: "Delete";
+                hover-tint: Theme.danger;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "delete"); }
+            }
+        }
+
+        if item.kind == "k8s-manifest" && (touch.has-hover || root.selected) : HorizontalLayout {
+            spacing: 1px;
+            alignment: end;
+            StripButton {
+                glyph: "ui/file";
+                label: "Open manifest";
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "open"); }
+            }
+            StripButton {
+                glyph: "ui/run";
+                label: "kubectl apply -f";
+                tint: Theme.success;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "apply"); }
+            }
+            StripButton {
+                glyph: "ui/trash";
+                label: "kubectl delete -f";
+                hover-tint: Theme.danger;
+                hint <=> root.hint;
+                hint-x <=> root.hint-x;
+                clicked => { root.action(item.key, "delete"); }
+            }
+        }
+    }
+}

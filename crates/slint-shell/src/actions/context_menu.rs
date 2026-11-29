@@ -250,6 +250,7 @@ fn run_command(weak: &slint::Weak<AppWindow>, s: &mut AppState, cmd: &str) {
             s.agent_open = true;
             s.db_open = false;
             s.build_open = false;
+            s.containers_open = false;
             s.message = "attached context to Agent".into();
         }
         // Editor menu rows carry kernel command names directly.
