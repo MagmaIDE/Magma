@@ -6,33 +6,62 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use kernel::command::args::ArgValue;
 use kernel::command::execute_command;
 use kernel::project::tree::ancestor_dirs;
 use slint::ComponentHandle;
 
-use crate::{AppState, AppWindow, projection, sync::refresh};
+use crate::{AppState, AppWindow, input, projection, sync::refresh};
 
 pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
-        app.on_tree_clicked(move |path| {
-            let path = path.to_string();
+        app.on_project_view_mode_changed(move |mode| {
             let mut s = state.borrow_mut();
-            if s.dirs.contains(&path) {
-                if !s.expanded.remove(&path) {
-                    s.expanded.insert(path);
-                }
-            } else {
-                let mut args = HashMap::new();
-                args.insert("path".to_string(), ArgValue::Path(path));
-                match execute_command(&mut s.editor, "open-file", &args) {
-                    Ok(()) => s.message.clear(),
-                    Err(e) => s.message = e,
-                }
-                s.editor.frame_dirty = true;
+            s.project_view_mode = mode;
+            if mode == 1 {
+                let buf_key = kernel::input::focused_buffer_id(&s.editor);
+                kernel::outline::request(&mut s.editor, buf_key);
             }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_tree_clicked(move |path, toggle, range| {
+            let mut s = state.borrow_mut();
+            super::tree_ops::handle_row_click(&mut s, path.to_string(), toggle, range);
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_tree_rename_commit(move || {
+            let mut s = state.borrow_mut();
+            super::tree_ops::commit_rename(&weak, &mut s);
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_tree_rename_cancel(move || {
+            let mut s = state.borrow_mut();
+            super::tree_ops::cancel_rename(&weak, &mut s);
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_tree_key(move |text, ctrl, shift, alt, meta| {
+            let Some(key) = input::translate_key(&text, ctrl, shift, alt, meta) else {
+                return;
+            };
+            let mut s = state.borrow_mut();
+            super::tree_ops::handle_tree_key(&weak, &mut s, &key);
             refresh(&weak, &mut s);
         });
     }

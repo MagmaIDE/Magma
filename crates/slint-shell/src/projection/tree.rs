@@ -114,6 +114,7 @@ pub fn tree_rows(
     ed: &Editor,
     nodes: &[FileNode],
     expanded: &HashSet<String>,
+    selected: &HashSet<String>,
     filter: &str,
     compact: bool,
     scale: f32,
@@ -195,6 +196,7 @@ pub fn tree_rows(
                 has_error,
                 git_status: git_status.into(),
                 expanded: row.expanded,
+                selected: selected.contains(&row.path),
                 icon: icon.into(),
                 icon_color: color,
                 icon_path: icon_path.into(),
@@ -242,6 +244,35 @@ fn icon_for(
     crate::icons::resolve(ed, &icon_kind_for(ed, name, is_dir, expanded), px)
 }
 
+/// Build a synthetic `TreeItem` for inline New File / New Folder creation.
+pub fn inline_placeholder_row(
+    ed: &Editor,
+    sentinel_path: &str,
+    placeholder: &str,
+    is_dir: bool,
+    depth: i32,
+    scale: f32,
+) -> TreeItem {
+    let icon_px = crate::icons::physical_px(16.0, scale);
+    let (icon, color, icon_path, icon_image) = icon_for(ed, "", is_dir, false, icon_px);
+    TreeItem {
+        name: placeholder.into(),
+        path: sentinel_path.into(),
+        depth,
+        is_dir,
+        ignored: false,
+        modified: false,
+        has_error: false,
+        git_status: "".into(),
+        expanded: false,
+        selected: true,
+        icon: icon.into(),
+        icon_color: color,
+        icon_path: icon_path.into(),
+        icon_image,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,7 +312,7 @@ mod tests {
         expanded.insert("src/b".into());
         expanded.insert("docs".into());
 
-        let rows = tree_rows(&ed, &nodes, &expanded, "", false, 1.0);
+        let rows = tree_rows(&ed, &nodes, &expanded, &HashSet::new(), "", false, 1.0);
         let status_of = |p: &str| {
             rows.iter()
                 .find(|r| r.path.as_str() == p)

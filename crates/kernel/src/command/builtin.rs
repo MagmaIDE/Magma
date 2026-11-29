@@ -28,6 +28,7 @@ mod scroll_cmds;
 mod search;
 pub mod search_query;
 mod template_cmds;
+mod tree_cmds;
 pub(crate) mod vc_actions;
 pub mod vc_blame;
 pub mod vc_diff;
@@ -71,4 +72,5 @@ pub fn register_builtin_commands(editor: &mut Editor) {
     indent_cmds::register(editor);
     scroll_cmds::register(editor);
     template_cmds::register(editor);
+    tree_cmds::register(editor);
 }

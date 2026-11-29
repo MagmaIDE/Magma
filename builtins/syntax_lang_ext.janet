@@ -186,5 +186,3 @@
 (syntax/map-extension "org" "org")
 (syntax/map-extension "tf" "terraform")
 (syntax/map-extension "proto" "protobuf")
-
-(print "syntax language extensions loaded")

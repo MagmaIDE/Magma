@@ -25,12 +25,6 @@ pub(crate) enum PickerKind {
     Branches,
     /// Plain numeric prompt.
     GotoLine,
-    /// Create a file inside the payload directory.
-    NewFile(String),
-    /// Create a directory inside the payload directory.
-    NewFolder(String),
-    /// Rename the payload path to the typed name.
-    Rename(String),
     /// Rename the symbol at the cursor via LSP.
     RenameSymbol,
     /// A plugin-registered source: entries come from the kernel's
@@ -55,11 +49,7 @@ fn refresh_rows(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
     let query = s.picker_query.trim().to_string();
     let prompt = matches!(
         s.picker,
-        PickerKind::GotoLine
-            | PickerKind::NewFile(_)
-            | PickerKind::NewFolder(_)
-            | PickerKind::Rename(_)
-            | PickerKind::RenameSymbol
+        PickerKind::GotoLine | PickerKind::RenameSymbol
     );
     let indices = ranked(s, &query, prompt);
     s.picker_selected = s.picker_selected.min(indices.len().saturating_sub(1));
@@ -121,11 +111,6 @@ pub(crate) fn open(weak: &slint::Weak<AppWindow>, s: &mut AppState, kind: Picker
         a.set_picker_hint(hint.into());
         a.set_picker_query(s.picker_query.clone().into());
     }
-    refresh_rows(weak, s);
-}
-
-
-pub(crate) fn preset(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
     refresh_rows(weak, s);
 }
 
@@ -264,57 +249,6 @@ pub(crate) fn confirm(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
                 Err(_) => s.message = "Go to line needs a number, like 42.".into(),
             }
         }
-        PickerKind::NewFile(parent) => {
-            let name = s.picker_query.trim().to_string();
-            cancel(s);
-            if name.is_empty() {
-                s.message = "Name the file first.".into();
-            } else {
-                let path = join_path(&parent, &name);
-                run(s, "create-file", ("path", ArgValue::Path(path)));
-                s.tree_epoch = u64::MAX;
-            }
-        }
-        PickerKind::NewFolder(parent) => {
-            let name = s.picker_query.trim().to_string();
-            let parent = parent.clone();
-            cancel(s);
-            if name.is_empty() {
-                s.message = "Name the folder first.".into();
-            } else {
-                let path = join_path(&parent, &name);
-                match std::fs::create_dir_all(&path) {
-                    Ok(()) => {
-                        s.message.clear();
-                        s.tree_epoch = u64::MAX;
-                    }
-                    Err(e) => s.message = format!("Cannot create folder: {e}"),
-                }
-            }
-        }
-        PickerKind::Rename(from) => {
-            let name = s.picker_query.trim().to_string();
-            cancel(s);
-            if name.is_empty() {
-                s.message = "Name it something first.".into();
-            } else {
-                let parent = std::path::Path::new(&from)
-                    .parent()
-                    .map(|p| p.to_path_buf())
-                    .unwrap_or_default();
-                let to = join_path(&parent.to_string_lossy(), &name);
-                let mut args = HashMap::new();
-                args.insert("from".to_string(), ArgValue::Path(from));
-                args.insert("to".to_string(), ArgValue::Path(to));
-                match execute_command(&mut s.editor, "rename-path", &args) {
-                    Ok(()) => {
-                        s.message.clear();
-                        s.tree_epoch = u64::MAX;
-                    }
-                    Err(e) => s.message = e,
-                }
-            }
-        }
         PickerKind::RenameSymbol => {
             let name = s.picker_query.trim().to_string();
             cancel(s);
@@ -340,14 +274,6 @@ fn run(s: &mut AppState, command: &str, arg: (&str, ArgValue)) {
     match execute_command(&mut s.editor, command, &args) {
         Ok(()) => s.message.clear(),
         Err(e) => s.message = e,
-    }
-}
-
-fn join_path(parent: &str, name: &str) -> String {
-    if parent.is_empty() {
-        name.to_string()
-    } else {
-        format!("{parent}/{name}")
     }
 }
 

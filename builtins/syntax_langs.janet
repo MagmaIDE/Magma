@@ -228,5 +228,3 @@
    "Box" "Rc" "Arc" "Option" "Result"
    "unsafe" "async" "await" "dyn" "where"
    "println" "format" "vec" "print"])
-
-(print "syntax languages loaded")

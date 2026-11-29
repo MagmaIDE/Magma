@@ -220,6 +220,7 @@ pub struct Editor {
     /// `gui-goto-file`, …).  Frontends drain this each frame: the keymap can
     /// only name kernel commands, and "open the file picker" is chrome.
     pub ui_requests: Vec<String>,
+    pub file_ops: crate::project::file_ops::FileOpHistory,
     pub vc: crate::vc::VcState,
     pub faces: std::collections::HashMap<String, crate::render::surface::Style>,
     pub scope_faces: Vec<(String, String)>,
@@ -396,6 +397,7 @@ impl Editor {
             quickfix_index: 0,
             quickfix_focus: crate::task::QuickfixList::Problems,
             ui_requests: Vec::new(),
+            file_ops: crate::project::file_ops::FileOpHistory::new(),
             vc: crate::vc::VcState::new(),
             faces: std::collections::HashMap::new(),
             scope_faces: Vec::new(),

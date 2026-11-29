@@ -61,7 +61,8 @@ pub fn request(ed: &mut Editor, buf_key: usize) {
 }
 
 /// Effective outline symbols for `buf_key`: LSP symbols when available,
-/// otherwise symbols extracted by the local `ProjectIndex`.
+/// otherwise symbols extracted by the local `ProjectIndex` with nesting
+/// depth inferred from buffer indentation.
 pub fn effective_symbols(ed: &Editor, buf_key: usize) -> Vec<DocumentSymbolItem> {
     let lsp = ed.outline.symbols_for(buf_key);
     if !lsp.is_empty() {
@@ -70,11 +71,8 @@ pub fn effective_symbols(ed: &Editor, buf_key: usize) -> Vec<DocumentSymbolItem>
     let Some(arc) = ed.buffers.get(buf_key) else {
         return Vec::new();
     };
-    let path = {
-        let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
-        buf.path.clone()
-    };
-    let Some(path) = path else {
+    let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(path) = buf.path.as_deref() else {
         return Vec::new();
     };
     let rel = ed
@@ -82,19 +80,108 @@ pub fn effective_symbols(ed: &Editor, buf_key: usize) -> Vec<DocumentSymbolItem>
         .project
         .root
         .as_ref()
-        .and_then(|root| std::path::Path::new(&path).strip_prefix(root).ok())
+        .and_then(|root| std::path::Path::new(path).strip_prefix(root).ok())
         .and_then(|p| p.to_str())
-        .unwrap_or(path.as_str());
-    ed.index
-        .symbols_in_file(rel)
+        .unwrap_or(path);
+    let mut syms = ed.index.symbols_in_file(rel).to_vec();
+    syms.sort_by_key(|s| s.line);
+
+    let line_indents: Vec<(usize, usize)> = syms
         .iter()
-        .map(|s| DocumentSymbolItem {
-            name: s.name.clone(),
-            kind: s.kind.clone(),
-            detail: String::new(),
-            line: s.line,
-            column: 0,
-            depth: 0,
+        .map(|s| {
+            buf.line(s.line)
+                .map(|l| leading_indent(&l))
+                .unwrap_or((0, 0))
         })
-        .collect()
+        .collect();
+
+    infer_nesting_from_indent(&syms, &line_indents)
+}
+
+/// Return `(visual_indent_cols, char_col)` for the first non-whitespace
+/// character on `line`.
+fn leading_indent(line: &str) -> (usize, usize) {
+    let mut cols = 0usize;
+    let mut chars = 0usize;
+    for ch in line.chars() {
+        match ch {
+            ' ' => {
+                cols += 1;
+                chars += 1;
+            }
+            '\t' => {
+                cols += 4;
+                chars += 1;
+            }
+            _ => break,
+        }
+    }
+    (cols, chars)
+}
+
+fn normalize_index_kind(kind: &str) -> String {
+    match kind {
+        "def" | "defn" | "defn-" | "func" | "fun" | "proc" | "defp" => "fn".to_string(),
+        "mod" | "defmodule" => "module".to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn infer_nesting_from_indent(
+    syms: &[index::IndexedSymbol],
+    indents: &[(usize, usize)],
+) -> Vec<DocumentSymbolItem> {
+    let mut stack: Vec<usize> = Vec::new();
+    let mut out = Vec::with_capacity(syms.len());
+
+    for (sym, &(indent_cols, char_col)) in syms.iter().zip(indents.iter()) {
+        while let Some(&top) = stack.last() {
+            if top >= indent_cols {
+                stack.pop();
+            } else {
+                break;
+            }
+        }
+        let depth = stack.len();
+        stack.push(indent_cols);
+
+        let kind = if depth > 0 && matches!(sym.kind.as_str(), "fn" | "def" | "func" | "fun") {
+            "method".to_string()
+        } else {
+            normalize_index_kind(&sym.kind)
+        };
+
+        out.push(DocumentSymbolItem {
+            name: sym.name.clone(),
+            kind,
+            detail: String::new(),
+            line: sym.line,
+            column: char_col,
+            depth,
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn infers_nested_depths_from_source_indentation() {
+        let syms = vec![
+            index::IndexedSymbol { name: "Editor".into(), kind: "impl".into(), line: 1 },
+            index::IndexedSymbol { name: "open".into(), kind: "fn".into(), line: 3 },
+            index::IndexedSymbol { name: "inner".into(), kind: "fn".into(), line: 5 },
+            index::IndexedSymbol { name: "close".into(), kind: "fn".into(), line: 10 },
+            index::IndexedSymbol { name: "main".into(), kind: "fn".into(), line: 20 },
+        ];
+        let indents = vec![(0, 0), (4, 4), (8, 8), (4, 4), (0, 0)];
+        let items = infer_nesting_from_indent(&syms, &indents);
+
+        let depths: Vec<usize> = items.iter().map(|i| i.depth).collect();
+        assert_eq!(depths, vec![0, 1, 2, 1, 0]);
+        assert_eq!(items[1].kind, "method");
+        assert_eq!(items[4].kind, "fn");
+    }
 }

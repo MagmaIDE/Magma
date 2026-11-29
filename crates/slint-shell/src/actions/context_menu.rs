@@ -6,13 +6,11 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-#[cfg(not(target_os = "macos"))]
-use kernel::command::args::ArgValue;
 use kernel::command::execute_command;
 use kernel::render::tabs;
 use slint::ComponentHandle;
 
-use super::picker::{self, PickerKind};
+use super::tree_ops;
 use crate::context::ContextTarget;
 use crate::{AppState, AppWindow, sync::refresh};
 
@@ -31,8 +29,15 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let weak = app.as_weak();
         app.on_tree_context(move |path, x, y| {
             let mut s = state.borrow_mut();
-            s.context_menu = Some(ContextTarget::Tree(path.to_string()));
-            s.context_path = path.to_string();
+            let path_str = path.to_string();
+            if !path_str.is_empty() && !s.tree_selected_set.contains(&path_str) {
+                s.tree_selected = path_str.clone();
+                s.tree_selected_set.clear();
+                s.tree_selected_set.insert(path_str.clone());
+                s.tree_selection_anchor = path_str.clone();
+            }
+            s.context_menu = Some(ContextTarget::Tree(path_str.clone()));
+            s.context_path = path_str;
             show(&weak, &mut s, x, y);
         });
     }
@@ -148,45 +153,21 @@ fn run_command(weak: &slint::Weak<AppWindow>, s: &mut AppState, cmd: &str) {
             s.editor.frame_dirty = true;
             s.message = format!("Closed {closed} tab(s)");
         }
-        "context:tree-new-file" | "context:tree-new-folder" => {
-            let dir = dir_of(s, &s.context_path);
-            let kind = if cmd.ends_with("new-file") {
-                PickerKind::NewFile(dir)
-            } else {
-                PickerKind::NewFolder(dir)
-            };
-            picker::open(weak, s, kind);
+        "context:tree-new-file" => {
+            let path = s.context_path.clone();
+            tree_ops::begin_new_file(weak, s, &path);
+        }
+        "context:tree-new-folder" => {
+            let path = s.context_path.clone();
+            tree_ops::begin_new_folder(weak, s, &path);
         }
         "context:tree-copy-path" => {
-            let path = s.context_path.clone();
-            copy_absolute(s, &path);
+            let paths = tree_ops::selected_paths_or(s, &s.context_path);
+            tree_ops::copy_paths(s, &paths);
         }
         "context:tree-reveal" => {
-            let path = absolute(s, &s.context_path);
-            #[cfg(target_os = "macos")]
-            let result = std::process::Command::new("open")
-                .args(["-R", &path])
-                .status()
-                .map(|_| ())
-                .map_err(|e| e.to_string());
-            // xdg-open can only open the containing directory; Explorer's
-            // /select, highlights the entry itself.
-            #[cfg(target_os = "linux")]
-            let result = std::process::Command::new("xdg-open")
-                .arg(dir_of(s, &path))
-                .status()
-                .map(|_| ())
-                .map_err(|e| e.to_string());
-            #[cfg(target_os = "windows")]
-            let result = std::process::Command::new("explorer")
-                .arg(format!("/select,{path}"))
-                .status()
-                .map(|_| ())
-                .map_err(|e| e.to_string());
-            match result {
-                Ok(()) => s.message.clear(),
-                Err(e) => s.message = e,
-            }
+            let path = s.context_path.clone();
+            tree_ops::reveal_in_os(s, &path);
         }
         "context:db-refresh-node"
         | "context:db-open-table"
@@ -251,34 +232,14 @@ fn run_command(weak: &slint::Weak<AppWindow>, s: &mut AppState, cmd: &str) {
         }
         "context:tree-rename" => {
             let path = s.context_path.clone();
-            let name = name_of(&path);
-            picker::open(weak, s, PickerKind::Rename(path));
-            s.picker_query = name.clone();
-            if let Some(a) = weak.upgrade() {
-                a.set_picker_query(name.into());
-            }
-            picker::preset(weak, s);
+            tree_ops::begin_rename(weak, s, path);
         }
         "context:tree-delete" => {
-            let path = absolute(s, &s.context_path);
-            #[cfg(target_os = "macos")]
-            let (result, message) = (trash_macos(&path), format!("Moved {} to Trash", name_of(&path)));
-            // No trash service is wired up off macOS: the delete is
-            // permanent, and the status line must say so.
-            #[cfg(not(target_os = "macos"))]
-            let (result, message) = {
-                let mut args = HashMap::new();
-                args.insert("path".to_string(), ArgValue::Path(path.clone()));
-                let result = execute_command(&mut s.editor, "delete-path", &args);
-                (result, format!("Deleted {} permanently", name_of(&path)))
-            };
-            match result {
-                Ok(()) => {
-                    s.message = message;
-                    s.tree_epoch = u64::MAX;
-                }
-                Err(e) => s.message = e,
-            }
+            let paths = tree_ops::selected_paths_or(s, &s.context_path);
+            tree_ops::request_delete_many(s, paths);
+        }
+        "context:tree-undo" => {
+            tree_ops::handle_request(weak, s, "tree:undo");
         }
         "context:agent-ask" => {
             if let Some(att) = super::agent_context::selection_attachment(s)
@@ -299,30 +260,6 @@ fn run_command(weak: &slint::Weak<AppWindow>, s: &mut AppState, cmd: &str) {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn trash_macos(path: &str) -> Result<(), String> {
-    let script = format!(
-        "tell application \"Finder\" to delete (POSIX file \"{}\" as alias)",
-        path.replace('\\', "\\\\").replace('"', "\\\"")
-    );
-    std::process::Command::new("osascript")
-        .args(["-e", &script])
-        .status()
-        .map(|_| ())
-        .map_err(|e| format!("Cannot move to Trash: {e}"))
-}
-
-fn dir_of(s: &AppState, path: &str) -> String {
-    if s.dirs.contains(path) {
-        path.to_string()
-    } else {
-        std::path::Path::new(path)
-            .parent()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    }
-}
-
 fn absolute(s: &AppState, rel: &str) -> String {
     match &s.editor.project_manager.project.root {
         Some(root) if !std::path::Path::new(rel).is_absolute() => {
@@ -330,13 +267,6 @@ fn absolute(s: &AppState, rel: &str) -> String {
         }
         _ => rel.to_string(),
     }
-}
-
-fn name_of(path: &str) -> String {
-    std::path::Path::new(path)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.to_string())
 }
 
 pub(super) fn copy_absolute(s: &mut AppState, rel: &str) {

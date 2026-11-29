@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use crate::run_config::RunConfigManager;
 
 pub use project::{Event, detect, framework, gitignore, targets, toolchain};
+pub mod file_ops;
 pub mod search;
 pub mod tree;
 mod walk;
@@ -80,6 +81,7 @@ pub struct Project {
     /// session read for project A can never mutate project B after a switch.
     pub generation: u64,
     pub files: Vec<String>,
+    pub dirs: HashSet<String>,
     pub ignored_files: HashSet<String>,
     /// Mirror of `files` for O(1) membership in the per-watcher-event path
     /// (a linear `contains` over 100k entries per FS event re-walked the

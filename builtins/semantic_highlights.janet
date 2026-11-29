@@ -173,5 +173,3 @@
   (fn [data]
     (when-let [buf-id (scan-number (string (get data :buffer-id)))]
       (dead-code/refresh buf-id))))
-
-(print "semantic-highlights loaded")

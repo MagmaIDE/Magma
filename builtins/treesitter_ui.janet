@@ -52,5 +52,3 @@
         (def ws (- pos (length word)))
         (when (and (<= ws s) (< s (+ pos 1)))
           (editor/echo (string "  near-word [" s " " e "] " scope)))))))
-
-(print "tree-sitter ui loaded")

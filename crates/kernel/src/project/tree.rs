@@ -106,6 +106,45 @@ pub fn collect_dirs(nodes: &[FileNode], out: &mut HashSet<String>) {
     }
 }
 
+/// Insert explicitly tracked (possibly empty) directories into a built tree.
+pub fn insert_dirs(nodes: &mut Vec<FileNode>, dirs: &HashSet<String>) {
+    fn insert_dir_parts(nodes: &mut Vec<FileNode>, parts: &[&str], prefix: &str) {
+        if parts.is_empty() {
+            return;
+        }
+        let name = parts[0];
+        let node_path = if prefix.is_empty() {
+            name.to_string()
+        } else {
+            format!("{prefix}/{name}")
+        };
+        if let Some(existing) = nodes.iter_mut().find(|n| n.name == name && n.is_dir) {
+            insert_dir_parts(&mut existing.children, &parts[1..], &node_path);
+        } else {
+            let mut dir = FileNode {
+                name: name.to_string(),
+                path: node_path.clone(),
+                is_dir: true,
+                ignored: false,
+                children: vec![],
+            };
+            insert_dir_parts(&mut dir.children, &parts[1..], &node_path);
+            nodes.push(dir);
+        }
+    }
+
+    if dirs.is_empty() {
+        return;
+    }
+    for dir in dirs {
+        let parts: Vec<&str> = dir.split('/').filter(|s| !s.is_empty()).collect();
+        if !parts.is_empty() {
+            insert_dir_parts(nodes, &parts, "");
+        }
+    }
+    sort_nodes(nodes);
+}
+
 /// Flatten the tree to the rows currently visible under `expanded`.
 pub fn visible_rows(nodes: &[FileNode], expanded: &HashSet<String>) -> Vec<TreeRow> {
     visible_rows_impl(nodes, expanded, false)

@@ -1,0 +1,191 @@
+import { Theme } from "../theme.slint";
+import { MIcon } from "../components/icon.slint";
+import { Button, ToolbarIcon } from "../components/button.slint";
+
+// Confirmation guard for deleting a file or folder from the project tree.
+// Routes back as `delete:confirm` or `delete:cancel`.
+export component DeleteConfirmView inherits Rectangle {
+    in property <string> target-name: "";
+    in property <string> target-path: "";
+    in property <bool> is-dir: false;
+    in property <int> target-count: 1;
+
+    callback command(string);
+
+    x: 0px;
+    y: 0px;
+    width: 100%;
+    height: 100%;
+    background: #00000066;
+
+    TouchArea {
+        clicked => { root.command("delete:cancel"); }
+    }
+
+    Rectangle {
+        width: 440px;
+        height: body-layout.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.surface-panel;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000077;
+        drop-shadow-offset-y: 6px;
+
+        TouchArea { }
+
+        keys := FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.command("delete:cancel");
+                    accept
+                } else if event.text == Key.Return {
+                    root.command("delete:confirm");
+                    accept
+                } else {
+                    reject
+                }
+            }
+        }
+
+        body-layout := VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 30px;
+                        height: 30px;
+                        border-radius: 6px;
+                        background: Theme.danger.with-alpha(0.16);
+                        border-width: 1px;
+                        border-color: Theme.danger.with-alpha(0.32);
+                        MIcon {
+                            width: 100%;
+                            height: 100%;
+                            name: "ui/warning";
+                            size: 16px;
+                            tint: Theme.danger;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    alignment: start;
+
+                    Text {
+                        text: root.target-count > 1
+                            ? "Delete " + root.target-count + " Items?"
+                            : root.is-dir ? "Delete Folder?" : "Delete File?";
+                        color: Theme.text-primary;
+                        font-size: Theme.font-ui + 1px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: root.target-count > 1
+                            ? "Delete " + root.target-count + " selected items? You can undo this action in one step from the project view."
+                            : root.is-dir
+                                ? "Delete \"" + root.target-name + "\" and all of its contents? You can undo this action from the project view."
+                                : "Delete \"" + root.target-name + "\"? You can undo this action from the project view.";
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-ui;
+                        wrap: word-wrap;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    ToolbarIcon {
+                        glyph: "ui/close";
+                        clicked => { root.command("delete:cancel"); }
+                    }
+                }
+            }
+
+            if root.target-path != "" : Rectangle {
+                height: root.target-count > 1 ? 92px : 34px;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.chrome;
+                clip: true;
+
+                HorizontalLayout {
+                    padding: 9px;
+                    spacing: 8px;
+
+                    VerticalLayout {
+                        alignment: root.target-count > 1 ? start : center;
+                        MIcon {
+                            width: 14px;
+                            height: 14px;
+                            name: root.is-dir && root.target-count == 1 ? "ui/folder" : "ui/files";
+                            size: 14px;
+                            tint: Theme.text-muted;
+                        }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.target-path;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-small;
+                        font-family: Theme.font-mono;
+                        vertical-alignment: root.target-count > 1 ? top : center;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                Button {
+                    label: "Cancel";
+                    clicked => { root.command("delete:cancel"); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+
+                confirm := Rectangle {
+                    height: 26px;
+                    width: confirm-label.preferred-width + 24px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.danger.with-alpha(0.75);
+                    background: confirm-touch.pressed ? Theme.danger.darker(0.15)
+                        : confirm-touch.has-hover ? Theme.danger.brighter(0.08)
+                        : Theme.danger;
+
+                    confirm-label := Text {
+                        text: root.target-count > 1
+                            ? "Delete " + root.target-count + " Items"
+                            : root.is-dir ? "Delete Folder" : "Delete File";
+                        color: white;
+                        font-size: Theme.font-small;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    confirm-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.command("delete:confirm"); }
+                    }
+                }
+            }
+        }
+    }
+
+    init => {
+        keys.focus();
+    }
+}

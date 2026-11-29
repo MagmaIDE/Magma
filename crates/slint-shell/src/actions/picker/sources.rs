@@ -135,8 +135,7 @@ pub(super) fn collect_items(s: &mut AppState, kind: &PickerKind) -> Vec<PickerIt
                 payload: b.clone(),
             })
             .collect(),
-        PickerKind::GotoLine | PickerKind::NewFile(_) | PickerKind::NewFolder(_)
-        | PickerKind::Rename(_) | PickerKind::RenameSymbol => Vec::new(),
+        PickerKind::GotoLine | PickerKind::RenameSymbol => Vec::new(),
     }
 }
 
@@ -149,9 +148,6 @@ pub(super) fn header(kind: &PickerKind) -> (&'static str, &'static str, &'static
         PickerKind::Commands => ("Command Palette", "Type a command — Enter runs it", ""),
         PickerKind::Branches => ("Switch Branch", "Type a branch name", ""),
         PickerKind::GotoLine => ("Go to Line", "Line number", "Enter jumps"),
-        PickerKind::NewFile(_) => ("New File", "Name of the file to create", "Enter creates"),
-        PickerKind::NewFolder(_) => ("New Folder", "Name of the folder to create", "Enter creates"),
-        PickerKind::Rename(_) => ("Rename", "New name", "Enter renames"),
         PickerKind::RenameSymbol => ("Rename Symbol", "New name", "Enter renames"),
         PickerKind::Source(_) => ("", "", ""),
     }

@@ -9,7 +9,7 @@ import { MenuBar as CustomMenuBar, MenuItem as CustomMenuItem } from "components
 import { MenuPopup } from "components/menu-popup.slint";
 import { ToolBar } from "components/tool-bar.slint";
 import { ToolRail, RightRail } from "components/tool-rail.slint";
-import { OutlinePanel, OutlineRow } from "components/outline-panel.slint";
+import { OutlineRow } from "components/outline-panel.slint";
 import { RefactorPreviewView, RefactorFileRow } from "views/refactor-preview-view.slint";
 import { TabStrip, TabItem } from "components/tab-strip.slint";
 import { Breadcrumb } from "components/breadcrumb.slint";
@@ -47,6 +47,7 @@ import { RunConfigView, RunConfigItem, RunConfigOptionRow } from "views/run-conf
 import { GalleryView, GalleryRow } from "views/icon-gallery-view.slint";
 import { PickerView, PickerRow } from "views/picker-view.slint";
 import { QuitView } from "views/quit-view.slint";
+import { DeleteConfirmView } from "views/delete-confirm-view.slint";
 import { OfferView } from "views/offer-view.slint";
 import { FileConflictView } from "views/file-conflict-view.slint";
 import { LanguageItem, NewProjectView, TemplateItem, TemplateVar } from "views/new-project-view.slint";
@@ -158,6 +159,7 @@ export component AppWindow inherits Window {
     in property <bool> db-dialog-note-error: false;
     in property <bool> db-dialog-testing: false;
     in property <length> sidebar-width: 300px;
+    in property <int> project-view-mode: 0;
     in property <[TreeItem]> tree;
     in property <bool> tree-has-project: false;
     in property <string> tree-root-name: "";
@@ -168,6 +170,9 @@ export component AppWindow inherits Window {
     in property <bool> tree-filter-active: false;
     in property <bool> tree-compact-middle: true;
     in property <bool> tree-auto-select: false;
+    in property <string> tree-renaming-path: "";
+    in-out property <string> tree-rename-text: "";
+    in-out property <int> tree-focus-seq: 0;
     in property <string> selected-path;
 
     // ── Commit tool window ───────────────────────────────────────────────
@@ -385,6 +390,13 @@ export component AppWindow inherits Window {
     in property <string> quit-confirm-message: "";
     in property <string> quit-confirm-files: "";
 
+    // ── Delete confirmation ──────────────────────────────────────────────
+    in property <bool> delete-confirm-visible: false;
+    in property <string> delete-confirm-name: "";
+    in property <string> delete-confirm-path: "";
+    in property <bool> delete-confirm-is-dir: false;
+    in property <int> delete-confirm-count: 1;
+
     // ── Install offers ───────────────────────────────────────────────────
     in property <bool> offer-visible: false;
     in property <string> offer-title: "";
@@ -430,14 +442,25 @@ export component AppWindow inherits Window {
     callback tab-closed(int);
     callback tab-drag-moved(int, length, length);
     callback tab-drag-ended(int, length, length);
-    callback tree-clicked(string);
+    callback project-view-mode-changed(int);
+    callback tree-clicked(string, bool, bool);
     callback tree-file-drag-moved(string, length, length);
     callback tree-file-drag-ended(string, length, length);
     callback tree-toolbar(string);
     callback tree-filter-edited();
+    callback tree-rename-commit();
+    callback tree-rename-cancel();
+    callback tree-key(string, bool, bool, bool, bool);
     callback rail-selected(int);
     in property <[OutlineRow]> outline-rows;
+    in property <string> outline-file-name: "";
+    in-out property <string> outline-filter: "";
+    in property <bool> outline-filter-active: false;
+    in property <bool> outline-sort-alpha: false;
     callback outline-clicked(int, int);
+    callback outline-toggle-collapse(string);
+    callback outline-toolbar(string);
+    callback outline-filter-edited();
     callback outline-refresh();
     in property <bool> refactor-preview-visible: false;
     in property <string> refactor-preview-title: "Refactor Preview";
@@ -829,23 +852,43 @@ export component AppWindow inherits Window {
 
             if root.active-rail == 0 && root.sidebar-open : ProjectTree {
                 width: root.sidebar-width;
+                view-mode: root.project-view-mode;
                 has-project: root.tree-has-project;
                 root-name: root.tree-root-name;
                 root-hint: root.tree-root-hint;
                 status-text: root.tree-status-text;
                 rows: root.tree;
+                outline-rows: root.outline-rows;
+                outline-file-name: root.outline-file-name;
+                outline-filter <=> root.outline-filter;
+                outline-filter-active: root.outline-filter-active;
+                outline-sort-alpha: root.outline-sort-alpha;
                 selected-path: root.selected-path;
                 empty-message: root.tree-empty;
                 filter-text <=> root.tree-filter;
                 filter-active: root.tree-filter-active;
                 compact-middle: root.tree-compact-middle;
                 auto-select: root.tree-auto-select;
-                activated(path) => { root.tree-clicked(path); }
+                renaming-path: root.tree-renaming-path;
+                rename-text <=> root.tree-rename-text;
+                focus-seq: root.tree-focus-seq;
+                view-mode-changed(mode) => { root.project-view-mode-changed(mode); }
+                outline-activated(line, col) => { root.outline-clicked(line, col); }
+                outline-toggle-collapse(id) => { root.outline-toggle-collapse(id); }
+                outline-toolbar(action) => { root.outline-toolbar(action); }
+                outline-filter-edited => { root.outline-filter-edited(); }
+                outline-refresh => { root.outline-refresh(); }
+                activated(path, toggle, range) => { root.tree-clicked(path, toggle, range); }
                 context-menu(path, x, y) => { root.tree-context(path, x, y); }
                 file-drag-moved(path, x, y) => { root.tree-file-drag-moved(path, x, y); }
                 file-drag-ended(path, x, y) => { root.tree-file-drag-ended(path, x, y); }
                 toolbar(action) => { root.tree-toolbar(action); }
                 filter-edited => { root.tree-filter-edited(); }
+                rename-commit => { root.tree-rename-commit(); }
+                rename-cancel => { root.tree-rename-cancel(); }
+                tree-key(text, ctrl, shift, alt, meta) => {
+                    root.tree-key(text, ctrl, shift, alt, meta);
+                }
             }
 
             if root.active-rail == 1 && root.sidebar-open : CommitPanel {
@@ -897,13 +940,6 @@ export component AppWindow inherits Window {
                 bp-toggle(f, l, on) => { root.debug-bp-toggle(f, l, on); }
                 bp-remove(f, l) => { root.debug-bp-remove(f, l); }
                 bp-open(f, l) => { root.debug-bp-open(f, l); }
-            }
-
-            if root.active-rail == 3 && root.sidebar-open : OutlinePanel {
-                width: root.sidebar-width;
-                rows: root.outline-rows;
-                activated(line, col) => { root.outline-clicked(line, col); }
-                refresh-requested => { root.outline-refresh(); }
             }
 
             // Drag handle: resize the left dock between the rail and editor.
@@ -1533,6 +1569,15 @@ export component AppWindow inherits Window {
     if root.quit-confirm-visible : QuitView {
         message: root.quit-confirm-message;
         files: root.quit-confirm-files;
+        command(cmd) => { root.command(cmd); }
+    }
+
+    // ── Delete confirmation overlay ──────────────────────────────────────
+    if root.delete-confirm-visible : DeleteConfirmView {
+        target-name: root.delete-confirm-name;
+        target-path: root.delete-confirm-path;
+        is-dir: root.delete-confirm-is-dir;
+        target-count: root.delete-confirm-count;
         command(cmd) => { root.command(cmd); }
     }
 

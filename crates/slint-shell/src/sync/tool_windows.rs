@@ -221,22 +221,29 @@ pub(super) fn sync_debug(app: &AppWindow, state: &mut AppState) {
     app.set_debug_console_total(snapshot.console_total as i32);
 }
 
-pub(super) fn sync_outline(app: &AppWindow, state: &AppState) {
-    if state.rail != 3 || !state.sidebar_open {
+pub(super) fn sync_outline(app: &AppWindow, state: &mut AppState) {
+    if state.rail != 0 || !state.sidebar_open || state.project_view_mode != 1 {
         return;
     }
     let buf_key = kernel::input::focused_buffer_id(&state.editor);
-    let rows: Vec<crate::OutlineRow> = kernel::outline::effective_symbols(&state.editor, buf_key)
-        .into_iter()
-        .map(|s| crate::OutlineRow {
-            name: s.name.into(),
-            kind: s.kind.into(),
-            detail: s.detail.into(),
-            line: s.line as i32,
-            col: s.column as i32,
-            depth: s.depth as i32,
-        })
-        .collect();
+    if state.outline_last_buf != Some(buf_key) {
+        state.outline_last_buf = Some(buf_key);
+        state.outline_collapsed.clear();
+        kernel::outline::request(&mut state.editor, buf_key);
+    }
+    let (file_name, cursor_line) = projection::outline::active_buffer_info(&state.editor, buf_key);
+    let syms = kernel::outline::effective_symbols(&state.editor, buf_key);
+    let rows = projection::outline::outline_rows(
+        &syms,
+        &state.outline_collapsed,
+        &state.outline_filter,
+        state.outline_sort_alpha,
+        cursor_line,
+    );
+    app.set_outline_file_name(file_name.into());
+    app.set_outline_filter(state.outline_filter.as_str().into());
+    app.set_outline_filter_active(state.outline_filter_active);
+    app.set_outline_sort_alpha(state.outline_sort_alpha);
     app.set_outline_rows(ModelRc::new(VecModel::from(rows)));
 }
 

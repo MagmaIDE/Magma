@@ -11,6 +11,7 @@ mod db;
 mod db_structure;
 mod debug_view;
 mod menus;
+pub(crate) mod outline;
 mod settings;
 mod tree;
 
@@ -36,7 +37,7 @@ pub use debug_view::snapshot as debug_snapshot;
 pub use settings::keybinding_rows;
 pub use menus::{menu_items, menu_title};
 pub use settings::{disabled_plugins, plugin_rows, settings_rows};
-pub use tree::{project_root_display, tree_rows};
+pub use tree::{inline_placeholder_row, project_root_display, tree_rows};
 
 use kernel::project::tree::{relative_to_project, segments};
 use kernel::state::{Editor, MessageKind};

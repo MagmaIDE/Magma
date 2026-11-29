@@ -26,6 +26,7 @@ pub(crate) mod run_config;
 pub(crate) mod settings;
 mod split_dnd;
 mod tree;
+pub(crate) mod tree_ops;
 
 use std::cell::RefCell;
 use std::collections::HashMap;

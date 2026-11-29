@@ -48,5 +48,3 @@
               (buffer/set-cursor nb off))
             (editor/echo (string sym " → " file ":" (+ 1 (or line 0)))))))
       (editor/run-command "lsp-go-to-definition"))))
-
-(print "symbols loaded")

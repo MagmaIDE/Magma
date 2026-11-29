@@ -1,8 +1,9 @@
 import { Theme } from "../theme.slint";
 import { MIcon, MIconRow } from "icon.slint";
 import { ListView } from "std-widgets.slint";
-import { ToolWindowHeader, Field } from "controls.slint";
+import { Field, StatusDot } from "controls.slint";
 import { EmptyState } from "tool-window.slint";
+import { OutlinePanel, OutlineRow } from "outline-panel.slint";
 
 export struct TreeItem {
     name: string,
@@ -14,6 +15,7 @@ export struct TreeItem {
     has-error: bool,
     git-status: string,
     expanded: bool,
+    selected: bool,
     icon: string,
     icon-color: color,
     icon-path: string,
@@ -59,13 +61,19 @@ component ProjectToolButton inherits Rectangle {
 component TreeRow inherits Rectangle {
     in property <TreeItem> item;
     in property <bool> selected: false;
-    callback activated();
+    in property <bool> renaming: false;
+    in-out property <string> rename-text: "";
+    callback activated(bool, bool);
     callback context-menu(length, length);
     callback drag-moved(length, length);
     callback drag-ended(length, length);
+    callback rename-commit();
+    callback rename-cancel();
 
     property <bool> dragging: false;
     property <bool> suppress-click: false;
+    property <bool> last-toggle: false;
+    property <bool> last-range: false;
 
     property <length> indent: item.depth * 14px;
     property <bool> has-git: item.git-status != "";
@@ -142,7 +150,7 @@ component TreeRow inherits Rectangle {
         opacity: item.ignored ? 0.4 : 1.0;
     }
 
-    Text {
+    if !root.renaming : Text {
         x: root.indent + 43px;
         width: Math.max(0px, parent.width - (root.indent + 43px) - root.trailing-w);
         height: parent.height;
@@ -161,7 +169,7 @@ component TreeRow inherits Rectangle {
     }
 
     // Right-aligned status indicators: error dot, unsaved dot, VCS badge/dot.
-    HorizontalLayout {
+    if !root.renaming : HorizontalLayout {
         x: parent.width - root.trailing-w;
         width: root.trailing-w;
         height: parent.height;
@@ -207,12 +215,13 @@ component TreeRow inherits Rectangle {
     }
 
     touch := TouchArea {
+        enabled: !root.renaming;
         mouse-cursor: root.dragging ? grabbing : pointer;
         clicked => {
             if (root.suppress-click) {
                 root.suppress-click = false;
             } else {
-                root.activated();
+                root.activated(root.last-toggle, root.last-range);
             }
         }
 
@@ -232,6 +241,8 @@ component TreeRow inherits Rectangle {
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
                 root.suppress-click = false;
+                root.last-toggle = event.modifiers.control || event.modifiers.meta;
+                root.last-range = event.modifiers.shift;
                 if (event.button == PointerEventButton.right) {
                     root.context-menu(self.absolute-position.x + self.mouse-x,
                                       self.absolute-position.y + self.mouse-y);
@@ -244,45 +255,239 @@ component TreeRow inherits Rectangle {
             }
         }
     }
+
+    // Finder-style inline rename editor directly over the row's label slot.
+    if root.renaming : Rectangle {
+        x: root.indent + 40px;
+        y: 2px;
+        width: Math.max(40px, parent.width - (root.indent + 40px) - 8px);
+        height: parent.height - 4px;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.accent;
+        background: Theme.surface;
+        clip: true;
+
+        init => {
+            rename-input.focus();
+            rename-input.select-all();
+        }
+
+        if root.rename-text == "" : Text {
+            x: 4px;
+            y: 0px;
+            width: parent.width - 8px;
+            height: parent.height;
+            text: item.name;
+            color: Theme.text-faint;
+            font-size: Theme.font-ui;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        rename-input := TextInput {
+            x: 4px;
+            y: 0px;
+            width: parent.width - 8px;
+            height: parent.height;
+            text <=> root.rename-text;
+            color: Theme.text-primary;
+            font-size: Theme.font-ui;
+            vertical-alignment: center;
+            single-line: true;
+            accepted => { root.rename-commit(); }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.rename-cancel();
+                    accept
+                } else {
+                    reject
+                }
+            }
+            changed has-focus => {
+                if !self.has-focus {
+                    root.rename-commit();
+                }
+            }
+        }
+    }
 }
 
 export component ProjectTree inherits Rectangle {
+    in property <int> view-mode: 0;
     in property <bool> has-project: false;
     in property <string> root-name: "";
     in property <string> root-hint: "";
     in property <string> status-text: "";
     in property <[TreeItem]> rows;
+    in property <[OutlineRow]> outline-rows;
+    in property <string> outline-file-name: "";
+    in-out property <string> outline-filter: "";
+    in property <bool> outline-filter-active: false;
+    in property <bool> outline-sort-alpha: false;
     in property <string> selected-path;
     in property <string> empty-message: "No project open";
     in-out property <string> filter-text: "";
     in property <bool> filter-active: false;
     in property <bool> compact-middle: true;
     in property <bool> auto-select: false;
+    in property <string> renaming-path: "";
+    in-out property <string> rename-text: "";
+    in property <int> focus-seq: 0;
 
-    callback activated(string);
+    callback view-mode-changed(int);
+    callback outline-activated(int, int);
+    callback outline-toggle-collapse(string);
+    callback outline-toolbar(string);
+    callback outline-filter-edited();
+    callback outline-refresh();
+    callback activated(string, bool, bool);
     callback context-menu(string, length, length);
     callback file-drag-moved(string, length, length);
     callback file-drag-ended(string, length, length);
     callback toolbar(string);
     callback filter-edited();
+    callback rename-commit();
+    callback rename-cancel();
+    callback tree-key(string, bool, bool, bool, bool);
 
+    changed focus-seq => {
+        tree-focus.focus();
+    }
+
+    property <bool> view-menu-open: false;
     property <string> toolbar-hint: "";
     property <length> toolbar-hint-x: 8px;
 
     background: Theme.surface-panel;
     border-width: 0;
 
+    tree-focus := FocusScope {
+        key-pressed(event) => {
+            root.tree-key(
+                event.text,
+                event.modifiers.control,
+                event.modifiers.shift,
+                event.modifiers.alt,
+                event.modifiers.meta,
+            );
+            accept
+        }
+    }
+
     VerticalLayout {
-        // ── Tool-window header ───────────────────────────────────────────
-        ToolWindowHeader {
-            title: "Project";
-            glyph: "ui/folder";
-            status-text: root.status-text;
-            status-tint: root.has-project ? Theme.accent : Theme.text-faint;
+        // ── Tool-window header with Project / Outline dropdown ───────────
+        Rectangle {
+            height: Theme.tool-header-height;
+
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                spacing: 6px;
+                alignment: start;
+
+                // Clickable view-mode dropdown pill.
+                Rectangle {
+                    y: (parent.height - 22px) / 2;
+                    height: 22px;
+                    width: mode-row.preferred-width + 12px;
+                    border-radius: Theme.radius;
+                    background: root.view-menu-open || mode-touch.has-hover
+                        ? Theme.fill : transparent;
+
+                    mode-row := HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        spacing: 5px;
+                        alignment: start;
+
+                        MIconRow {
+                            name: root.view-mode == 1 ? "ui/layout" : "ui/folder";
+                            size: 14px;
+                            tint: Theme.text-muted;
+                        }
+                        Text {
+                            text: root.view-mode == 1 ? "Outline" : "Project";
+                            color: Theme.text-primary;
+                            font-size: 12px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        MIconRow {
+                            name: "ui/chevron-down";
+                            size: 11px;
+                            tint: Theme.text-muted;
+                        }
+                    }
+
+                    mode-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.view-menu-open = !root.view-menu-open; }
+                    }
+                }
+
+                if root.view-mode == 0 && root.status-text != "" : HorizontalLayout {
+                    spacing: 5px;
+                    alignment: center;
+
+                    StatusDot {
+                        y: (parent.height - 8px) / 2;
+                        tint: root.has-project ? Theme.accent : Theme.text-faint;
+                    }
+                    Text {
+                        text: root.status-text;
+                        color: Theme.text-muted;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                if root.view-mode == 1 && root.outline-rows.length > 0 : HorizontalLayout {
+                    spacing: 5px;
+                    alignment: center;
+
+                    StatusDot {
+                        y: (parent.height - 8px) / 2;
+                        tint: Theme.accent;
+                    }
+                    Text {
+                        text: root.outline-rows.length + (root.outline-rows.length == 1 ? " symbol" : " symbols");
+                        color: Theme.text-muted;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+
+        // ── Outline mode body ────────────────────────────────────────────
+        if root.view-mode == 1 : OutlinePanel {
+            vertical-stretch: 1;
+            show-header: false;
+            rows: root.outline-rows;
+            file-name: root.outline-file-name;
+            filter-text <=> root.outline-filter;
+            filter-active: root.outline-filter-active;
+            sort-alpha: root.outline-sort-alpha;
+            activated(line, col) => { root.outline-activated(line, col); }
+            toggle-collapse(id) => { root.outline-toggle-collapse(id); }
+            toolbar(action) => { root.outline-toolbar(action); }
+            filter-edited => { root.outline-filter-edited(); }
+            refresh-requested => { root.outline-refresh(); }
         }
 
         // ── JetBrains action toolbar ─────────────────────────────────────
-        if root.has-project : Rectangle {
+        if root.view-mode == 0 && root.has-project : Rectangle {
             height: 28px;
             background: Theme.chrome;
 
@@ -410,7 +615,7 @@ export component ProjectTree inherits Rectangle {
         }
 
         // ── Inline Speed-Search / Filter bar ─────────────────────────────
-        if root.has-project && root.filter-active : Rectangle {
+        if root.view-mode == 0 && root.has-project && root.filter-active : Rectangle {
             height: 28px;
             background: Theme.chrome;
 
@@ -437,7 +642,7 @@ export component ProjectTree inherits Rectangle {
         }
 
         // ── Project root node ────────────────────────────────────────────
-        if root.has-project && root.root-name != "" : Rectangle {
+        if root.view-mode == 0 && root.has-project && root.root-name != "" : Rectangle {
             height: 26px;
             background: root-touch.has-hover ? Theme.fill-muted : transparent;
 
@@ -489,7 +694,7 @@ export component ProjectTree inherits Rectangle {
         }
 
         // ── Tree body / Empty states ─────────────────────────────────────
-        if !root.has-project : EmptyState {
+        if root.view-mode == 0 && !root.has-project : EmptyState {
             vertical-stretch: 1;
             glyph: "ui/folder";
             title: "No project open";
@@ -498,7 +703,7 @@ export component ProjectTree inherits Rectangle {
             action => { root.toolbar("open-folder"); }
         }
 
-        if root.has-project && root.rows.length == 0 : EmptyState {
+        if root.view-mode == 0 && root.has-project && root.rows.length == 0 : EmptyState {
             vertical-stretch: 1;
             glyph: root.filter-active ? "ui/filter" : "ui/folder";
             title: root.empty-message;
@@ -508,22 +713,32 @@ export component ProjectTree inherits Rectangle {
         // ListView, not ScrollView+for: a plain loop instantiates every file
         // row of the repo, and the scene re-walks them on every keystroke's
         // repaint (profiled at ~40% of main-thread time while typing).
-        if root.has-project && root.rows.length > 0 : ListView {
+        if root.view-mode == 0 && root.has-project && root.rows.length > 0 : ListView {
             vertical-stretch: 1;
 
             for row in root.rows : TreeRow {
                 item: row;
-                selected: row.path == root.selected-path;
-                activated => { root.activated(row.path); }
-                context-menu(x, y) => { root.context-menu(row.path, x, y); }
+                selected: row.selected || row.path == root.selected-path;
+                renaming: root.renaming-path != "" && row.path == root.renaming-path;
+                rename-text <=> root.rename-text;
+                activated(toggle, range) => {
+                    tree-focus.focus();
+                    root.activated(row.path, toggle, range);
+                }
+                context-menu(x, y) => {
+                    tree-focus.focus();
+                    root.context-menu(row.path, x, y);
+                }
                 drag-moved(x, y) => { root.file-drag-moved(row.path, x, y); }
                 drag-ended(x, y) => { root.file-drag-ended(row.path, x, y); }
+                rename-commit => { root.rename-commit(); }
+                rename-cancel => { root.rename-cancel(); }
             }
         }
     }
 
     // Floating tooltip for hovered toolbar icons, painted above the tree.
-    if root.has-project && root.toolbar-hint != "" : Rectangle {
+    if root.view-mode == 0 && root.has-project && root.toolbar-hint != "" : Rectangle {
         x: clamp(root.toolbar-hint-x, 6px, max(6px, root.width - self.width - 6px));
         y: Theme.tool-header-height + 30px;
         width: toolbar-tip.preferred-width + 14px;
@@ -542,6 +757,116 @@ export component ProjectTree inherits Rectangle {
             font-size: 10px;
             horizontal-alignment: center;
             vertical-alignment: center;
+        }
+    }
+
+    // View-mode dropdown menu (Project / Outline), painted above the body.
+    if root.view-menu-open : TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        clicked => { root.view-menu-open = false; }
+    }
+
+    if root.view-menu-open : Rectangle {
+        x: 6px;
+        y: Theme.tool-header-height - 2px;
+        width: 156px;
+        height: 58px;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.chrome;
+        drop-shadow-blur: 14px;
+        drop-shadow-color: #00000066;
+        drop-shadow-offset-y: 4px;
+
+        VerticalLayout {
+            padding: 4px;
+            spacing: 2px;
+
+            Rectangle {
+                height: 24px;
+                border-radius: Theme.radius;
+                background: opt-proj.has-hover ? Theme.fill
+                    : root.view-mode == 0 ? Theme.selection : transparent;
+
+                opt-proj := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.view-menu-open = false;
+                        root.view-mode-changed(0);
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 7px;
+                    alignment: start;
+
+                    MIconRow {
+                        name: "ui/folder";
+                        size: 13px;
+                        tint: root.view-mode == 0 ? Theme.accent : Theme.text-muted;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "Project";
+                        color: root.view-mode == 0 ? Theme.text-primary : Theme.text-secondary;
+                        font-size: Theme.font-ui;
+                        font-weight: root.view-mode == 0 ? 600 : 400;
+                        vertical-alignment: center;
+                    }
+                    if root.view-mode == 0 : MIconRow {
+                        name: "ui/check";
+                        size: 12px;
+                        tint: Theme.accent;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 24px;
+                border-radius: Theme.radius;
+                background: opt-out.has-hover ? Theme.fill
+                    : root.view-mode == 1 ? Theme.selection : transparent;
+
+                opt-out := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.view-menu-open = false;
+                        root.view-mode-changed(1);
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 7px;
+                    alignment: start;
+
+                    MIconRow {
+                        name: "ui/layout";
+                        size: 13px;
+                        tint: root.view-mode == 1 ? Theme.accent : Theme.text-muted;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "Outline";
+                        color: root.view-mode == 1 ? Theme.text-primary : Theme.text-secondary;
+                        font-size: Theme.font-ui;
+                        font-weight: root.view-mode == 1 ? 600 : 400;
+                        vertical-alignment: center;
+                    }
+                    if root.view-mode == 1 : MIconRow {
+                        name: "ui/check";
+                        size: 12px;
+                        tint: Theme.accent;
+                    }
+                }
+            }
         }
     }
 }

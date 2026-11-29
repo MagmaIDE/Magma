@@ -1,130 +1,446 @@
-import { ScrollView } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { ToolWindowHeader } from "controls.slint";
-import { RowPill, StripButton } from "panel-kit.slint";
+import { MIcon, MIconRow } from "icon.slint";
+import { ToolWindowHeader, Field } from "controls.slint";
 import { EmptyState } from "tool-window.slint";
 
 export struct OutlineRow {
+    id: string,
     name: string,
     kind: string,
     detail: string,
     line: int,
     col: int,
     depth: int,
+    has-children: bool,
+    expanded: bool,
+    active: bool,
+}
+
+component OutlineToolButton inherits Rectangle {
+    in property <string> glyph: "";
+    in property <string> label: "";
+    in property <bool> active: false;
+    out property <bool> hovered: touch.has-hover;
+    callback clicked();
+
+    width: root.label != "" ? 28px : 24px;
+    height: 22px;
+    border-radius: Theme.radius;
+    border-width: root.active ? 1px : 0px;
+    border-color: root.active ? Theme.accent.transparentize(0.55) : transparent;
+    background: root.active ? Theme.accent.transparentize(0.84)
+        : (touch.has-hover ? Theme.fill : transparent);
+
+    if root.glyph != "" : MIcon {
+        width: 100%;
+        height: 100%;
+        name: root.glyph;
+        size: 14px;
+        tint: root.active ? Theme.accent
+            : touch.has-hover ? Theme.text-primary
+            : Theme.text-muted;
+    }
+
+    if root.glyph == "" && root.label != "" : Text {
+        text: root.label;
+        color: root.active ? Theme.accent
+            : touch.has-hover ? Theme.text-primary
+            : Theme.text-muted;
+        font-size: 9.5px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SymbolBadge inherits Rectangle {
+    in property <string> kind;
+
+    property <string> letter: kind == "fn" || kind == "function" ? "f"
+        : kind == "method" ? "m"
+        : kind == "ctor" ? "c"
+        : kind == "struct" ? "S"
+        : kind == "class" ? "C"
+        : kind == "enum" ? "E"
+        : kind == "interface" || kind == "trait" || kind == "impl" ? "I"
+        : kind == "module" || kind == "namespace" || kind == "package" ? "M"
+        : kind == "type" ? "T"
+        : kind == "field" || kind == "property" ? "p"
+        : kind == "var" ? "v"
+        : kind == "const" ? "K"
+        : kind == "variant" ? "e"
+        : "s";
+    property <color> tint: kind == "fn" || kind == "function" || kind == "method" || kind == "ctor" ? Theme.accent
+        : kind == "struct" || kind == "class" || kind == "enum" || kind == "interface" || kind == "trait" || kind == "impl" || kind == "type" ? Theme.warning
+        : kind == "field" || kind == "property" || kind == "var" || kind == "variant" ? Theme.success
+        : kind == "const" ? Theme.danger
+        : kind == "module" || kind == "namespace" || kind == "package" ? Theme.accent
+        : Theme.text-muted;
+
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background: root.tint.transparentize(0.84);
+
+    Text {
+        text: root.letter;
+        color: root.tint;
+        font-family: Theme.font-mono;
+        font-size: 10px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component OutlineItemRow inherits Rectangle {
+    in property <OutlineRow> item;
+    callback activated();
+    callback toggle-collapse();
+
+    property <length> indent: item.depth * 16px;
+    property <bool> is-container: item.has-children
+        || item.kind == "struct" || item.kind == "class"
+        || item.kind == "enum" || item.kind == "interface"
+        || item.kind == "trait" || item.kind == "impl"
+        || item.kind == "module";
+
+    height: Theme.row-height;
+    background: transparent;
+    accessible-role: list-item;
+    accessible-label: item.name;
+
+    // Inset rounded selection / hover pill matching ProjectTree.
+    Rectangle {
+        x: 4px;
+        y: 1px;
+        width: parent.width - 8px;
+        height: parent.height - 2px;
+        border-radius: Theme.radius;
+        background: item.active ? Theme.selection
+            : (row-touch.has-hover ? Theme.fill-muted : transparent);
+    }
+
+    if item.active : Rectangle {
+        x: 4px;
+        y: 4px;
+        width: 2px;
+        height: parent.height - 8px;
+        border-radius: 1px;
+        background: Theme.accent;
+    }
+
+    // Subtle vertical indent guides for each ancestor depth level.
+    for lvl in item.depth : Rectangle {
+        x: 13px + lvl * 16px;
+        y: 0px;
+        width: 1px;
+        height: parent.height;
+        background: Theme.border;
+        opacity: 0.45;
+    }
+
+    row-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.activated(); }
+    }
+
+    if item.has-children : Rectangle {
+        x: root.indent + 6px;
+        y: 0px;
+        width: 16px;
+        height: parent.height;
+
+        MIcon {
+            x: 2px;
+            y: (parent.height - 12px) / 2;
+            width: 12px;
+            height: 12px;
+            name: item.expanded ? "ui/chevron-down" : "ui/chevron-right";
+            size: 12px;
+            tint: chev-touch.has-hover ? Theme.text-primary : Theme.text-faint;
+        }
+
+        chev-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.toggle-collapse(); }
+        }
+    }
+
+    SymbolBadge {
+        x: root.indent + 24px;
+        y: (parent.height - 16px) / 2;
+        kind: item.kind;
+    }
+
+    HorizontalLayout {
+        x: root.indent + 45px;
+        width: Math.max(0px, parent.width - (root.indent + 45px) - 10px);
+        height: parent.height;
+        spacing: 6px;
+        alignment: start;
+
+        Text {
+            text: item.name;
+            color: item.active || row-touch.has-hover ? Theme.text-primary
+                : root.is-container ? Theme.text-primary
+                : Theme.text-secondary;
+            font-size: Theme.font-ui;
+            font-weight: item.active || root.is-container ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: item.detail != "" ? self.preferred-width : 10000px;
+            horizontal-stretch: item.detail != "" ? 0 : 1;
+        }
+
+        if item.detail != "" : Text {
+            horizontal-stretch: 1;
+            text: item.detail;
+            color: Theme.text-faint;
+            font-family: Theme.font-mono;
+            font-size: 10px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            text: ":" + (item.line + 1);
+            color: item.active ? Theme.accent : Theme.text-faint;
+            font-family: Theme.font-mono;
+            font-size: 10px;
+            vertical-alignment: center;
+        }
+    }
 }
 
 export component OutlinePanel inherits Rectangle {
     in property <[OutlineRow]> rows;
+    in property <string> file-name: "";
+    in property <bool> show-header: true;
+    in-out property <string> filter-text: "";
+    in property <bool> filter-active: false;
+    in property <bool> sort-alpha: false;
+
     callback activated(int, int);
+    callback toggle-collapse(string);
+    callback toolbar(string);
+    callback filter-edited();
     callback refresh-requested();
+
+    property <string> toolbar-hint: "";
+    property <length> toolbar-hint-x: 8px;
 
     background: Theme.surface-panel;
     accessible-role: list;
     accessible-label: "Document Outline";
 
     VerticalLayout {
-        Rectangle {
-            height: Theme.tool-header-height;
+        if root.show-header : ToolWindowHeader {
+            title: "Outline";
+            glyph: "ui/layout";
+            status-text: root.rows.length == 0 ? ""
+                : root.rows.length + (root.rows.length == 1 ? " symbol" : " symbols");
+            status-tint: root.rows.length > 0 ? Theme.accent : Theme.text-faint;
+        }
 
-            ToolWindowHeader {
-                width: 100%;
-                title: "Outline";
-                glyph: "ui/layout";
-                status-text: root.rows.length == 0 ? ""
-                    : root.rows.length + (root.rows.length == 1 ? " symbol" : " symbols");
-                status-tint: root.rows.length > 0 ? Theme.accent : Theme.text-faint;
+        // ── Action toolbar matching ProjectTree ──────────────────────────
+        Rectangle {
+            height: 28px;
+            background: Theme.chrome;
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
             }
 
             HorizontalLayout {
+                padding-left: 6px;
                 padding-right: 6px;
-                alignment: end;
+                spacing: 2px;
+                alignment: start;
 
-                VerticalLayout {
-                    alignment: center;
-                    StripButton {
-                        glyph: "ui/refresh";
-                        label: "Refresh Outline";
-                        clicked => { root.refresh-requested(); }
+                OutlineToolButton {
+                    y: 3px;
+                    glyph: "ui/filter";
+                    active: root.filter-active;
+                    clicked => { root.toolbar("filter"); }
+                    changed hovered => {
+                        if self.hovered {
+                            root.toolbar-hint = root.filter-active ? "Hide Filter" : "Filter Symbols";
+                            root.toolbar-hint-x = self.x;
+                        } else if root.toolbar-hint == "Filter Symbols" || root.toolbar-hint == "Hide Filter" {
+                            root.toolbar-hint = "";
+                        }
                     }
                 }
+                OutlineToolButton {
+                    y: 3px;
+                    label: "A–Z";
+                    active: root.sort-alpha;
+                    clicked => { root.toolbar("sort"); }
+                    changed hovered => {
+                        if self.hovered {
+                            root.toolbar-hint = root.sort-alpha ? "Sort by Position" : "Sort Alphabetically";
+                            root.toolbar-hint-x = self.x;
+                        } else if root.toolbar-hint == "Sort by Position" || root.toolbar-hint == "Sort Alphabetically" {
+                            root.toolbar-hint = "";
+                        }
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                OutlineToolButton {
+                    y: 3px;
+                    glyph: "ui/expand";
+                    clicked => { root.toolbar("expand-all"); }
+                    changed hovered => {
+                        if self.hovered {
+                            root.toolbar-hint = "Expand All";
+                            root.toolbar-hint-x = self.x;
+                        } else if root.toolbar-hint == "Expand All" {
+                            root.toolbar-hint = "";
+                        }
+                    }
+                }
+                OutlineToolButton {
+                    y: 3px;
+                    glyph: "ui/collapse";
+                    clicked => { root.toolbar("collapse-all"); }
+                    changed hovered => {
+                        if self.hovered {
+                            root.toolbar-hint = "Collapse All";
+                            root.toolbar-hint-x = self.x;
+                        } else if root.toolbar-hint == "Collapse All" {
+                            root.toolbar-hint = "";
+                        }
+                    }
+                }
+                OutlineToolButton {
+                    y: 3px;
+                    glyph: "ui/refresh";
+                    clicked => { root.refresh-requested(); }
+                    changed hovered => {
+                        if self.hovered {
+                            root.toolbar-hint = "Refresh Outline";
+                            root.toolbar-hint-x = self.x;
+                        } else if root.toolbar-hint == "Refresh Outline" {
+                            root.toolbar-hint = "";
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Inline filter bar ────────────────────────────────────────────
+        if root.filter-active : Rectangle {
+            height: 28px;
+            background: Theme.chrome;
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                padding-top: 2px;
+                padding-bottom: 2px;
+
+                Field {
+                    placeholder: "Filter symbols…";
+                    font-size: Theme.font-small;
+                    auto-focus: true;
+                    text <=> root.filter-text;
+                    edited => { root.filter-edited(); }
+                }
+            }
+        }
+
+        // ── Active file header ───────────────────────────────────────────
+        if root.file-name != "" : Rectangle {
+            height: 26px;
+            background: transparent;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 6px;
+                alignment: start;
+
+                MIconRow {
+                    name: "ui/files";
+                    size: 14px;
+                    tint: Theme.accent;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.file-name;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-ui;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+                opacity: 0.6;
             }
         }
 
         if root.rows.length == 0 : EmptyState {
             vertical-stretch: 1;
-            glyph: "ui/layout";
-            title: "No symbols";
-            detail: "Open a source file to inspect its outline.";
+            glyph: root.filter-active ? "ui/filter" : "ui/layout";
+            title: root.filter-active ? "No matching symbols" : "No symbols";
+            detail: root.filter-active
+                ? "Try a different filter query."
+                : "Open a source file to inspect its outline.";
         }
 
-        if root.rows.length > 0 : ScrollView {
+        if root.rows.length > 0 : ListView {
             vertical-stretch: 1;
-            VerticalLayout {
-                alignment: start;
-                padding-top: 4px;
-                padding-bottom: 8px;
-                spacing: 0px;
 
-                for row in root.rows : Rectangle {
-                    height: Theme.row-height;
-                    accessible-role: list-item;
-                    accessible-label: row.name;
-
-                    RowPill {
-                        width: 100%;
-                        height: 100%;
-                        hovered: row-touch.has-hover;
-                    }
-
-                    row-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.activated(row.line, row.col); }
-                    }
-
-                    HorizontalLayout {
-                        padding-left: 10px + row.depth * 14px;
-                        padding-right: 10px;
-                        spacing: 6px;
-                        alignment: start;
-
-                        Rectangle {
-                            y: (parent.height - 16px) / 2;
-                            height: 16px;
-                            min-width: 26px;
-                            border-radius: 3px;
-                            background: Theme.accent.transparentize(0.86);
-                            HorizontalLayout {
-                                padding-left: 4px;
-                                padding-right: 4px;
-                                Text {
-                                    text: row.kind;
-                                    color: Theme.accent;
-                                    font-size: 9px;
-                                    font-weight: 600;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-
-                        Text {
-                            text: row.name;
-                            color: row-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
-                            font-size: Theme.font-ui;
-                            vertical-alignment: center;
-                            overflow: elide;
-                            horizontal-stretch: 1;
-                        }
-
-                        Text {
-                            text: ":" + (row.line + 1);
-                            color: Theme.text-faint;
-                            font-family: Theme.font-mono;
-                            font-size: 10px;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
+            for row in root.rows : OutlineItemRow {
+                item: row;
+                activated => { root.activated(row.line, row.col); }
+                toggle-collapse => { root.toggle-collapse(row.id); }
             }
+        }
+    }
+
+    // Floating tooltip for hovered toolbar icons.
+    if root.toolbar-hint != "" : Rectangle {
+        x: clamp(root.toolbar-hint-x, 6px, max(6px, root.width - self.width - 6px));
+        y: (root.show-header ? Theme.tool-header-height : 0px) + 30px;
+        width: tip.preferred-width + 14px;
+        height: 20px;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.chrome;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: #00000055;
+        drop-shadow-offset-y: 2px;
+
+        tip := Text {
+            text: root.toolbar-hint;
+            color: Theme.text-primary;
+            font-size: 10px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
         }
     }
 }

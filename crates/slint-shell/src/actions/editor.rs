@@ -66,6 +66,20 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 }
                 return;
             }
+            if s.delete_confirm.is_some() {
+                match key.as_str() {
+                    "return" => {
+                        super::tree_ops::resolve_delete(&weak, &mut s, "delete:confirm");
+                        refresh(&weak, &mut s);
+                    }
+                    "esc" => {
+                        super::tree_ops::resolve_delete(&weak, &mut s, "delete:cancel");
+                        refresh(&weak, &mut s);
+                    }
+                    _ => {}
+                }
+                return;
+            }
             // An install offer is modal too: Return accepts, Escape declines.
             if !s.editor.offers.is_empty() {
                 match key.as_str() {
@@ -129,7 +143,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 s.sidebar_open = true;
                 if index == 1 {
                     let _ = execute_command(&mut s.editor, "vc-refresh", &HashMap::new());
-                } else if index == 3 {
+                } else if index == 0 && s.project_view_mode == 1 {
                     let buf_key = kernel::input::focused_buffer_id(&s.editor);
                     kernel::outline::request(&mut s.editor, buf_key);
                 }
@@ -160,6 +174,57 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 view.set_cursor(new_off);
             }
             s.editor.frame_dirty = true;
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_outline_toggle_collapse(move |id| {
+            let mut s = state.borrow_mut();
+            let id = id.to_string();
+            if !s.outline_collapsed.remove(&id) {
+                s.outline_collapsed.insert(id);
+            }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_outline_toolbar(move |action| {
+            let mut s = state.borrow_mut();
+            match action.as_str() {
+                "filter" => {
+                    s.outline_filter_active = !s.outline_filter_active;
+                    if !s.outline_filter_active {
+                        s.outline_filter.clear();
+                    }
+                }
+                "sort" => {
+                    s.outline_sort_alpha = !s.outline_sort_alpha;
+                }
+                "expand-all" => {
+                    s.outline_collapsed.clear();
+                }
+                "collapse-all" => {
+                    let buf_key = kernel::input::focused_buffer_id(&s.editor);
+                    let syms = kernel::outline::effective_symbols(&s.editor, buf_key);
+                    s.outline_collapsed = projection::outline::collect_container_ids(&syms);
+                }
+                _ => {}
+            }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_outline_filter_edited(move || {
+            let mut s = state.borrow_mut();
+            if let Some(a) = weak.upgrade() {
+                s.outline_filter = a.get_outline_filter().to_string();
+            }
             refresh(&weak, &mut s);
         });
     }
@@ -266,6 +331,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 }
                 c if c.starts_with("quit:") => {
                     crate::lifecycle::confirm_command(&weak, &mut s, c);
+                }
+                c if c.starts_with("delete:") => {
+                    super::tree_ops::resolve_delete(&weak, &mut s, c);
                 }
                 c if c.starts_with("offer:") => {
                     crate::offers::resolve_command(&weak, &mut s, c);

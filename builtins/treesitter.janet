@@ -180,5 +180,3 @@
     (when-let [raw (get data :buffer-id)]
       (when-let [buf-id (scan-number raw)]
         (ts/highlight-buffer buf-id)))))
-
-(print "tree-sitter loaded")

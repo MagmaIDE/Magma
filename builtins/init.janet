@@ -2,8 +2,6 @@
 # editor_keybindings.janet is loaded before this file, so the standard
 # editor keybindings are already active.
 
-(print "Magma initializing...")
-
 # The following sub-modules are registered as builtins in Rust
 # (janet_bridge::init) and are loaded immediately after this file.  They
 # are listed here for visibility / load-order documentation:

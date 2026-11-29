@@ -89,13 +89,51 @@ pub(super) fn register(editor: &mut Editor) {
                     .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
             }
             std::fs::write(&path, "").map_err(|e| format!("Cannot create {path}: {e}"))?;
+            let p = std::path::PathBuf::from(&path);
+            let staged = editor.file_ops.next_stage_path(&p);
+            editor.file_ops.push(crate::project::file_ops::FileOp::CreateFile {
+                path: p.clone(),
+                staged,
+            });
+            crate::project::file_ops::sync_project_files_add(editor, &p);
             open_path(editor, &path)
         },
     );
 
     cmds.register_fn(
+        "create-dir",
+        "Create a directory (and any missing parent directories)",
+        vec![crate::command::args::ArgSpec::new(
+            "path",
+            crate::command::args::ArgType::Path,
+        )],
+        |editor, args| {
+            let raw = args
+                .get("path")
+                .and_then(|a| a.as_string())
+                .ok_or_else(|| "Path required".to_string())?;
+            let path = crate::project::resolve_path(
+                editor.project_manager.project.root.as_deref(),
+                raw,
+            );
+            let p = std::path::PathBuf::from(&path);
+            if p.exists() {
+                return Err(format!("Already exists: {path}"));
+            }
+            std::fs::create_dir_all(&p).map_err(|e| format!("Cannot create {path}: {e}"))?;
+            let staged = editor.file_ops.next_stage_path(&p);
+            editor.file_ops.push(crate::project::file_ops::FileOp::CreateDir {
+                path: p.clone(),
+                staged,
+            });
+            crate::project::file_ops::sync_project_files_add(editor, &p);
+            Ok(())
+        },
+    );
+
+    cmds.register_fn(
         "rename-path",
-        "Rename a file; open buffers follow",
+        "Rename a file or directory; open buffers follow",
         vec![
             crate::command::args::ArgSpec::new("from", crate::command::args::ArgType::Path),
             crate::command::args::ArgSpec::new("to", crate::command::args::ArgType::Path),
@@ -110,26 +148,25 @@ pub(super) fn register(editor: &mut Editor) {
                 .and_then(|a| a.as_string())
                 .ok_or_else(|| "to required".to_string())?;
             let root = editor.project_manager.project.root.as_deref();
-            let from = crate::project::resolve_path(root, raw_from);
-            let to = crate::project::resolve_path(root, raw_to);
-            if std::path::Path::new(&to).exists() {
-                return Err(format!("Already exists: {to}"));
+            let from = std::path::PathBuf::from(crate::project::resolve_path(root, raw_from));
+            let to = std::path::PathBuf::from(crate::project::resolve_path(root, raw_to));
+            if from == to {
+                return Ok(());
             }
-            std::fs::rename(&from, &to).map_err(|e| format!("Cannot rename {from}: {e}"))?;
-            // Open buffers follow the rename so they keep saving to disk.
-            for (_, arc) in editor.buffers.iter() {
-                let mut buf = arc.lock().unwrap_or_else(|e| e.into_inner());
-                if buf.path.as_deref() == Some(from.as_str()) {
-                    buf.path = Some(to.to_string());
-                }
+            if to.exists() {
+                return Err(format!("Already exists: {}", to.display()));
             }
+            crate::project::file_ops::move_entry(&from, &to)?;
+            crate::project::file_ops::retarget_buffers(editor, &from, &to);
+            crate::project::file_ops::sync_project_files_rename(editor, &from, &to);
+            editor.file_ops.push(crate::project::file_ops::FileOp::Rename { from, to });
             Ok(())
         },
     );
 
     cmds.register_fn(
         "delete-path",
-        "Delete a file (or empty directory) permanently",
+        "Delete a file or directory (staged so file-op-undo can restore it)",
         vec![crate::command::args::ArgSpec::new(
             "path",
             crate::command::args::ArgType::Path,
@@ -139,39 +176,53 @@ pub(super) fn register(editor: &mut Editor) {
                 .get("path")
                 .and_then(|a| a.as_string())
                 .ok_or_else(|| "Path required".to_string())?;
-            let path = crate::project::resolve_path(
+            let path = std::path::PathBuf::from(crate::project::resolve_path(
                 editor.project_manager.project.root.as_deref(),
                 raw,
-            );
-            let p = std::path::Path::new(&path);
-            if p.is_dir() {
-                std::fs::remove_dir(p)
-                    .map_err(|_| format!("Refusing to delete non-empty directory: {path}"))?;
-            } else {
-                std::fs::remove_file(p).map_err(|e| format!("Cannot delete {path}: {e}"))?;
+            ));
+            if !path.exists() {
+                return Err(format!("Does not exist: {}", path.display()));
             }
-            // Close any buffer that pointed at the deleted file.
-            let doomed: Vec<usize> = editor
-                .buffers
-                .iter()
-                .filter(|(_, arc)| {
-                    arc.lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .path
-                        .as_deref()
-                        == Some(path.as_str())
-                })
-                .map(|(k, _)| k)
-                .collect();
-            for key in doomed {
-                for pane in editor.view_tree.panes_mut() {
-                    if pane.buffer_id == Some(key) {
-                        pane.buffer_id = None;
-                    }
-                }
-                let _ = editor.buffers.try_remove(key);
-                editor.views.remove(&key);
-            }
+            let is_dir = path.is_dir();
+            let staged = editor.file_ops.next_stage_path(&path);
+            crate::project::file_ops::move_entry(&path, &staged)?;
+            crate::project::file_ops::close_buffers_under(editor, &path);
+            crate::project::file_ops::sync_project_files_remove(editor, &path);
+            editor.file_ops.push(crate::project::file_ops::FileOp::Delete {
+                original: path,
+                staged,
+                is_dir,
+            });
+            Ok(())
+        },
+    );
+
+    cmds.register_fn(
+        "file-op-undo",
+        "Undo the last file operation (rename, delete, create)",
+        vec![],
+        |editor, _args| {
+            let msg = crate::project::file_ops::undo(editor)?;
+            editor.status_message = Some(crate::state::StatusMessage {
+                kind: crate::state::MessageKind::Info,
+                text: msg,
+                at: std::time::Instant::now(),
+            });
+            Ok(())
+        },
+    );
+
+    cmds.register_fn(
+        "file-op-redo",
+        "Redo the last undone file operation",
+        vec![],
+        |editor, _args| {
+            let msg = crate::project::file_ops::redo(editor)?;
+            editor.status_message = Some(crate::state::StatusMessage {
+                kind: crate::state::MessageKind::Info,
+                text: msg,
+                at: std::time::Instant::now(),
+            });
             Ok(())
         },
     );

@@ -102,6 +102,9 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
                 state.db_open = false;
                 continue;
             }
+            if crate::actions::tree_ops::handle_request(weak, state, &request) {
+                continue;
+            }
             if !picker::handle_request(weak, state, &request) {
                 logging::warn!("unhandled ui_request: {request}");
             }

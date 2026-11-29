@@ -71,12 +71,6 @@ export component ToolRail inherits Rectangle {
             active: root.active == 2;
             clicked => { root.selected(2); }
         }
-        RailButton {
-            glyph: "ui/layout";
-            name: "Outline";
-            active: root.active == 3;
-            clicked => { root.selected(3); }
-        }
     }
 
     Rectangle {

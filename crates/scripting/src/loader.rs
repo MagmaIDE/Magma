@@ -200,6 +200,10 @@ pub fn init_vm() {
         include_str!("../../../builtins/editor_keybindings.janet"),
     );
     load_builtin(
+        "builtins/project_tree_keybindings.janet",
+        include_str!("../../../builtins/project_tree_keybindings.janet"),
+    );
+    load_builtin(
         "builtins/init.janet",
         include_str!("../../../builtins/init.janet"),
     );
