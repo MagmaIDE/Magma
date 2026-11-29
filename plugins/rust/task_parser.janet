@@ -81,8 +81,8 @@
   {:summary (or assertion panic-line (string/trim (get (string/split "\n" block) 0 "")))
    :loc loc})
 
-(defn- parse-result-count [line label]
-  (when-let [idx (string/find label line)]
+(defn- parse-result-count [line tag]
+  (when-let [idx (string/find tag line)]
     (def before (string/trim (string/slice line 0 idx)))
     (def parts (string/split " " before))
     (or (scan-number (get parts (- (length parts) 1) "")) 0)))
