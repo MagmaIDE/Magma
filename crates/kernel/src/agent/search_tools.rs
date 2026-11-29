@@ -55,6 +55,40 @@ fn walk_files(root: &Path, out: &mut Vec<PathBuf>, limit: usize) {
     }
 }
 
+/// Reuse the editor's indexed `project.files` when populated for `search_root`,
+/// falling back to a direct filesystem walk only when the index is empty or
+/// `search_root` lies outside the open project.
+fn collect_workspace_files(
+    ed: &Editor,
+    project_root: &Path,
+    search_root: &Path,
+    limit: usize,
+) -> Vec<PathBuf> {
+    if search_root.is_file() {
+        return vec![search_root.to_path_buf()];
+    }
+    let indexed = &ed.project_manager.project.files;
+    if !indexed.is_empty()
+        && let Ok(sub_rel) = search_root.strip_prefix(project_root)
+    {
+        let sub_prefix = sub_rel.to_string_lossy();
+        let mut out = Vec::new();
+        for rel in indexed {
+            if !sub_prefix.is_empty() && !rel.starts_with(sub_prefix.as_ref()) {
+                continue;
+            }
+            out.push(project_root.join(rel));
+            if out.len() >= limit {
+                break;
+            }
+        }
+        return out;
+    }
+    let mut files = Vec::new();
+    walk_files(search_root, &mut files, limit);
+    files
+}
+
 /// Search workspace files for `pattern` (regex or literal fallback).
 pub fn grep_search(
     ed: &Editor,
@@ -90,12 +124,7 @@ pub fn grep_search(
         return format!("error: invalid pattern '{pattern}'");
     };
 
-    let mut files = Vec::new();
-    if search_root.is_file() {
-        files.push(search_root);
-    } else {
-        walk_files(&search_root, &mut files, 4_000);
-    }
+    let files = collect_workspace_files(ed, project_root, &search_root, 4_000);
 
     let mut matches = Vec::new();
     for file in files {
@@ -153,8 +182,7 @@ pub fn find_files(ed: &Editor, pattern: &str, subpath: Option<&str>) -> String {
         _ => project_root.to_path_buf(),
     };
 
-    let mut files = Vec::new();
-    walk_files(&search_root, &mut files, 6_000);
+    let files = collect_workspace_files(ed, project_root, &search_root, 6_000);
 
     let has_glob = pattern.contains('*');
     let needle = pattern.to_ascii_lowercase();

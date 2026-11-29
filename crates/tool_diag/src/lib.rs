@@ -95,11 +95,38 @@ pub fn strip_ansi(line: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ToolFamily {
+    All,
+    Rust,
+    CMake,
+    Generic,
+}
+
+fn classify_command(command: &str) -> ToolFamily {
+    let bin = command
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match bin.as_str() {
+        "" | "make" | "gmake" | "ninja" | "just" | "sh" | "bash" | "zsh" => ToolFamily::All,
+        "cargo" | "rustc" | "clippy-driver" => ToolFamily::Rust,
+        "cmake" | "ctest" => ToolFamily::CMake,
+        _ => ToolFamily::Generic,
+    }
+}
+
 /// Parse combined tool output into findings, resolving relative paths
-/// against `cwd`.  `command` selects nothing today — every pattern runs —
-/// but documents where the output came from and leaves room for
-/// tool-specific modes.
-pub fn parse_tool_output(_command: &str, text: &str, cwd: &Path) -> Vec<ToolDiag> {
+/// against `cwd`.  `command` selects the matching toolchain parser family
+/// (falling back to all patterns for wrapper commands like `make`).
+pub fn parse_tool_output(command: &str, text: &str, cwd: &Path) -> Vec<ToolDiag> {
+    let family = classify_command(command);
+    let enable_cmake = matches!(family, ToolFamily::All | ToolFamily::CMake);
+    let enable_rust = matches!(family, ToolFamily::All | ToolFamily::Rust);
     let mut out = Vec::new();
     let lines: Vec<&str> = text.lines().collect();
 
@@ -108,75 +135,78 @@ pub fn parse_tool_output(_command: &str, text: &str, cwd: &Path) -> Vec<ToolDiag
     for line in &lines {
         let clean = strip_ansi(line);
         let trimmed = clean.trim();
-        if let Some((severity, path, line_no)) = pending_cmake.take() {
-            if !trimmed.is_empty() {
-                out.push(ToolDiag {
-                    path: resolve(&path, cwd),
-                    diag: Diagnostic {
-                        message: trimmed.to_string(),
-                        severity,
-                        line: line_no.saturating_sub(1),
-                        column: 0,
-                        end_line: line_no.saturating_sub(1),
-                        end_column: 0,
-                    },
-                });
+        if enable_cmake {
+            if let Some((severity, path, line_no)) = pending_cmake.take() {
+                if !trimmed.is_empty() {
+                    out.push(ToolDiag {
+                        path: resolve(&path, cwd),
+                        diag: Diagnostic {
+                            message: trimmed.to_string(),
+                            severity,
+                            line: line_no.saturating_sub(1),
+                            column: 0,
+                            end_line: line_no.saturating_sub(1),
+                            end_column: 0,
+                        },
+                    });
+                    continue;
+                }
+            }
+            if let Some(cmake) = parse_cmake_header(trimmed) {
+                pending_cmake = Some(cmake);
+                pending = None;
                 continue;
             }
         }
-        if let Some(cmake) = parse_cmake_header(trimmed) {
-            pending_cmake = Some(cmake);
+        if enable_rust {
+            // rustc/cargo message header — the span follows on the ` -->` line.
+            if let Some(msg) = trimmed.strip_prefix("error") {
+                let msg = msg
+                    .strip_prefix('[')
+                    .and_then(|r| r.find(']').map(|i| &r[i + 1..]))
+                    .unwrap_or(msg);
+                if let Some(msg) = msg.strip_prefix(": ") {
+                    pending = Some((DiagnosticSeverity::Error, msg.trim().to_string()));
+                    continue;
+                }
+            }
+            if let Some(msg) = trimmed.strip_prefix("warning") {
+                let msg = msg
+                    .strip_prefix('[')
+                    .and_then(|r| r.find(']').map(|i| &r[i + 1..]))
+                    .unwrap_or(msg);
+                if let Some(msg) = msg.strip_prefix(": ") {
+                    pending = Some((DiagnosticSeverity::Warning, msg.trim().to_string()));
+                    continue;
+                }
+            }
+            if let Some(span) = trimmed.strip_prefix("--> ") {
+                if let Some((severity, message)) = pending.take()
+                    && let Some(finding) = span_finding(span, severity, message, cwd)
+                {
+                    out.push(finding);
+                }
+                continue;
+            }
             pending = None;
-            continue;
-        }
-        // rustc/cargo message header — the span follows on the ` -->` line.
-        if let Some(msg) = trimmed.strip_prefix("error") {
-            let msg = msg
-                .strip_prefix('[')
-                .and_then(|r| r.find(']').map(|i| &r[i + 1..]))
-                .unwrap_or(msg);
-            if let Some(msg) = msg.strip_prefix(": ") {
-                pending = Some((DiagnosticSeverity::Error, msg.trim().to_string()));
-                continue;
-            }
-        }
-        if let Some(msg) = trimmed.strip_prefix("warning") {
-            let msg = msg
-                .strip_prefix('[')
-                .and_then(|r| r.find(']').map(|i| &r[i + 1..]))
-                .unwrap_or(msg);
-            if let Some(msg) = msg.strip_prefix(": ") {
-                pending = Some((DiagnosticSeverity::Warning, msg.trim().to_string()));
-                continue;
-            }
-        }
-        if let Some(span) = trimmed.strip_prefix("--> ") {
-            if let Some((severity, message)) = pending.take()
-                && let Some(finding) = span_finding(span, severity, message, cwd)
-            {
-                out.push(finding);
-            }
-            continue;
-        }
-        pending = None;
 
-        // Panics: `thread 'x' panicked at src/lib.rs:8:5:` (cargo test)
-        // or `panicked at 'msg', src/lib.rs:8:5`.  The location trails the
-        // marker; anything after the last comma is the older message form.
-        if let Some(at) = trimmed.find("panicked at") {
-            let rest = trimmed[at + "panicked at".len()..].trim();
-            let loc = rest.rsplit(", ").next().unwrap_or(rest);
-            let loc = loc.trim().trim_end_matches(':');
-            if let Some(finding) = colon_finding(
-                loc,
-                DiagnosticSeverity::Error,
-                "test panicked".to_string(),
-                cwd,
-                3,
-            ) {
-                out.push(finding);
+            // Panics: `thread 'x' panicked at src/lib.rs:8:5:` (cargo test)
+            // or `panicked at 'msg', src/lib.rs:8:5`.
+            if let Some(at) = trimmed.find("panicked at") {
+                let rest = trimmed[at + "panicked at".len()..].trim();
+                let loc = rest.rsplit(", ").next().unwrap_or(rest);
+                let loc = loc.trim().trim_end_matches(':');
+                if let Some(finding) = colon_finding(
+                    loc,
+                    DiagnosticSeverity::Error,
+                    "test panicked".to_string(),
+                    cwd,
+                    3,
+                ) {
+                    out.push(finding);
+                }
+                continue;
             }
-            continue;
         }
 
         // Generic `path:line[:col]: message`.
