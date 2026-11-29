@@ -114,6 +114,15 @@ pub trait DbEngine: Send {
     /// Apply pending grid edits in one transaction against `table`.
     fn apply_edits(&mut self, table: &TableMeta, edits: &PendingEdits)
         -> Result<crate::EditResult, String>;
+    /// Run pre-generated edit statements as one transaction.  `zero_ok[i]`
+    /// marks a statement (an insert) allowed to affect no rows; a zero-row
+    /// statement anywhere else rolls the batch back — the row was changed
+    /// underneath the editor.
+    fn run_edit_batch(
+        &mut self,
+        statements: &[String],
+        zero_ok: &[bool],
+    ) -> Result<crate::EditResult, String>;
     /// Server version string for the connection status line.
     fn server_version(&self) -> String;
     fn dialect(&self) -> Dialect;
@@ -182,5 +191,11 @@ impl Connection {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .dialect()
+    }
+
+    /// Locked engine access for the provider adapters in this crate.
+    pub(crate) fn with_engine<R>(&self, f: impl FnOnce(&mut dyn DbEngine) -> R) -> R {
+        let mut guard = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+        f(&mut **guard)
     }
 }

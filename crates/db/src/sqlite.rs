@@ -167,6 +167,19 @@ impl DbEngine for SqliteEngine {
 
     fn apply_edits(&mut self, table: &TableMeta, edits: &PendingEdits) -> Result<EditResult, String> {
         let statements = edits.statements(table, Dialect::Sqlite)?;
+        let zero_ok: Vec<bool> = edits
+            .ops
+            .iter()
+            .map(|op| matches!(op, crate::EditOp::InsertRow { .. }))
+            .collect();
+        self.run_edit_batch(&statements, &zero_ok)
+    }
+
+    fn run_edit_batch(
+        &mut self,
+        statements: &[String],
+        zero_ok: &[bool],
+    ) -> Result<EditResult, String> {
         let tx = self
             .conn
             .unchecked_transaction()
@@ -174,7 +187,7 @@ impl DbEngine for SqliteEngine {
         let mut result = EditResult::default();
         for (i, sql) in statements.iter().enumerate() {
             let changed = tx.execute(sql, []).map_err(|e| e.to_string())?;
-            if changed == 0 && !matches!(edits.ops[i], crate::EditOp::InsertRow { .. }) {
+            if changed == 0 && !zero_ok.get(i).copied().unwrap_or(false) {
                 return Err(MAX_ROWS_EDIT_GUARD.to_string());
             }
             result.rows_affected += changed as i64;

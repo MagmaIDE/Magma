@@ -1,0 +1,26 @@
+//! Capability-oriented provider surface: request/result types, the
+//! capability traits, and adapters that implement them over concrete
+//! engines.
+
+pub mod capabilities;
+pub mod language;
+pub mod registry;
+pub mod request;
+pub mod sql;
+mod sql_nodes;
+pub mod sql_provider;
+mod sql_values;
+
+pub use capabilities::{CatalogCapability, QueryExecutor, RecordMutator, RecordReader};
+pub use language::{CompletionKind, LanguageDescriptor, SQL_LANGUAGE, StatementSplitter};
+pub use registry::{
+    ConnectionConfig, ConnectionParams, Credentials, FormField, FormKind, ProviderCategory,
+    ProviderDescriptor, ProviderFactory, ProviderId, ProviderRegistry,
+};
+pub use request::{
+    Filter, MutationBatch, MutationOp, MutationResult, OutputColumn, Predicate, PredicateOp,
+    QueryRequest, ReadRequest, SQL, SortKey, StatementResult,
+};
+pub use sql::{SqlSession, sql_session};
+pub use sql_nodes::meta;
+pub use sql_provider::{builtin_sql_factory, register_sql_providers, sql_data_source};

@@ -224,12 +224,25 @@ impl DbEngine for PostgresEngine {
 
     fn apply_edits(&mut self, table: &TableMeta, edits: &PendingEdits) -> Result<EditResult, String> {
         let statements = edits.statements(table, Dialect::Postgres)?;
+        let zero_ok: Vec<bool> = edits
+            .ops
+            .iter()
+            .map(|op| matches!(op, crate::EditOp::InsertRow { .. }))
+            .collect();
+        self.run_edit_batch(&statements, &zero_ok)
+    }
+
+    fn run_edit_batch(
+        &mut self,
+        statements: &[String],
+        zero_ok: &[bool],
+    ) -> Result<EditResult, String> {
         block_on(async {
             let tx = self.client.transaction().await.map_err(err)?;
             let mut result = EditResult::default();
             for (i, sql) in statements.iter().enumerate() {
                 let changed = tx.execute(sql, &[]).await.map_err(err)?;
-                if changed == 0 && !matches!(edits.ops[i], crate::EditOp::InsertRow { .. }) {
+                if changed == 0 && !zero_ok.get(i).copied().unwrap_or(false) {
                     logging::LogErr::log_err(tx.rollback().await);
                     return Err(CONFLICT.to_string());
                 }

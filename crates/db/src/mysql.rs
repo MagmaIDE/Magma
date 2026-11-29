@@ -164,6 +164,19 @@ impl DbEngine for MySqlEngine {
 
     fn apply_edits(&mut self, table: &TableMeta, edits: &PendingEdits) -> Result<EditResult, String> {
         let statements = edits.statements(table, Dialect::MySql)?;
+        let zero_ok: Vec<bool> = edits
+            .ops
+            .iter()
+            .map(|op| matches!(op, crate::EditOp::InsertRow { .. }))
+            .collect();
+        self.run_edit_batch(&statements, &zero_ok)
+    }
+
+    fn run_edit_batch(
+        &mut self,
+        statements: &[String],
+        zero_ok: &[bool],
+    ) -> Result<EditResult, String> {
         block_on(async {
             let mut tx = self
                 .conn
@@ -174,7 +187,7 @@ impl DbEngine for MySqlEngine {
             for (i, sql) in statements.iter().enumerate() {
                 tx.exec_drop(sql, ()).await.map_err(err)?;
                 let changed = tx.affected_rows();
-                if changed == 0 && !matches!(edits.ops[i], crate::EditOp::InsertRow { .. }) {
+                if changed == 0 && !zero_ok.get(i).copied().unwrap_or(false) {
                     tx.rollback().await.map_err(err)?;
                     return Err(CONFLICT.to_string());
                 }

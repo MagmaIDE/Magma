@@ -123,6 +123,19 @@ impl DbEngine for SqlServerEngine {
 
     fn apply_edits(&mut self, table: &TableMeta, edits: &PendingEdits) -> Result<EditResult, String> {
         let statements = edits.statements(table, Dialect::SqlServer)?;
+        let zero_ok: Vec<bool> = edits
+            .ops
+            .iter()
+            .map(|op| matches!(op, crate::EditOp::InsertRow { .. }))
+            .collect();
+        self.run_edit_batch(&statements, &zero_ok)
+    }
+
+    fn run_edit_batch(
+        &mut self,
+        statements: &[String],
+        zero_ok: &[bool],
+    ) -> Result<EditResult, String> {
         block_on(async {
             let mut result = EditResult::default();
             for (i, sql) in statements.iter().enumerate() {
@@ -135,7 +148,7 @@ impl DbEngine for SqlServerEngine {
                     .await
                     .map_err(|e| e.to_string())?
                     .total();
-                if changed == 0 && !matches!(edits.ops[i], crate::EditOp::InsertRow { .. }) {
+                if changed == 0 && !zero_ok.get(i).copied().unwrap_or(false) {
                     return Err(CONFLICT.to_string());
                 }
                 result.rows_affected += changed as i64;

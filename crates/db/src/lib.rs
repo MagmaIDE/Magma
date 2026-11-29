@@ -15,6 +15,7 @@ mod sqlite;
 mod sqlscript;
 
 pub mod model;
+pub mod provider;
 
 pub use catalog::{Catalog, CatalogColumn, CatalogTable};
 pub use edit::{
