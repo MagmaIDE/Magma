@@ -11,6 +11,9 @@ use kernel::text_engine::diagnostic::DiagnosticSeverity;
 use crate::{OutputLine, ProblemRow};
 
 pub fn output_title(ed: &Editor) -> String {
+    if let Some(run) = ed.task_history.active_run() {
+        return run.task_name.clone();
+    }
     match &ed.last_task {
         Some((name, _)) => name.clone(),
         None => String::new(),
@@ -70,6 +73,9 @@ pub fn problem_rows(ed: &Editor) -> Vec<ProblemRow> {
 }
 
 pub fn output_lines(ed: &Editor) -> Vec<OutputLine> {
+    if let Some(run) = ed.task_history.active_run() {
+        return format_output_text(&run.raw_output, ed.project_manager.project.root.as_deref());
+    }
     let Some((_, text)) = &ed.last_task else {
         return Vec::new();
     };

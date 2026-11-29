@@ -200,7 +200,9 @@ pub fn find_rows(ed: &Editor) -> Vec<FindRow> {
 }
 
 pub mod dock;
+pub mod task_output;
 pub use dock::{output_lines, output_title, problem_rows};
+pub use task_output::output_summary;
 
 pub fn running_session(ed: &Editor) -> Option<u64> {
     ed.agent

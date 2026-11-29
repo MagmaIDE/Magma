@@ -22,7 +22,7 @@ export struct GitHistoryRow {
     message: string,
 }
 
-// One formatted row of task output; `path`/`line` are set when the row
+// One formatted row of raw task output; `path`/`line` are set when the row
 // carries a source location, making it a clickable jump into the editor.
 export struct OutputLine {
     kind: string,       // command | section | error | warning | note | success | test-pass | test-fail | code | plain
@@ -31,6 +31,26 @@ export struct OutputLine {
     detail: string,     // short location chip ("src/main.rs:12")
     path: string,
     line: int,
+}
+
+// Structured task result item produced by a plugin parser (build error,
+// warning, or test case).  Full stack trace / snippet stays in `details`
+// until the user clicks "See details".
+export struct TaskResultRow {
+    kind: string,       // error | warning | test-pass | test-fail | test-skip | info
+    badge: string,      // ERR | WARN | PASS | FAIL | SKIP | INFO
+    title: string,
+    subtitle: string,
+    location: string,
+    path: string,
+    line: int,
+    details: string,
+}
+
+export struct TaskRunTab {
+    name: string,
+    outcome: string,    // running | success | warning | failed
+    active: bool,
 }
 
 export struct TestRow {

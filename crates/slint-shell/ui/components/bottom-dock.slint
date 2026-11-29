@@ -2,13 +2,13 @@ import { Theme } from "../theme.slint";
 import { MIcon } from "icon.slint";
 import { ToolWindowHeader } from "controls.slint";
 import { StripButton, StripDivider, StripTip, CountChip } from "panel-kit.slint";
-import { FindRow, ProblemRow, GitHistoryRow, OutputLine, TestRow } from "dock-models.slint";
+import { FindRow, ProblemRow, GitHistoryRow, OutputLine, TaskResultRow, TaskRunTab, TestRow } from "dock-models.slint";
 import { TerminalView } from "terminal-view.slint";
 import { OutputView } from "output-view.slint";
 import { FindView, ProblemsView, HistoryView } from "dock-lists.slint";
 import { TestsView } from "tests-view.slint";
 
-export { FindRow, ProblemRow, GitHistoryRow, OutputLine, TestRow }
+export { FindRow, ProblemRow, GitHistoryRow, OutputLine, TaskResultRow, TaskRunTab, TestRow }
 
 // The bottom tool bar: one button per dock tool.  The active tool reads like
 // an active strip button (accent fill + outline), as in the Project window.
@@ -96,7 +96,7 @@ export component BottomBar inherits Rectangle {
         }
         DockButton {
             glyph: "ui/output";
-            label: "Output";
+            label: "Task";
             active: root.active == 2;
             clicked => { root.toggle(2); }
         }
@@ -147,6 +147,12 @@ export component BottomDock inherits Rectangle {
     in-out property <string> find-query;
     in property <string> find-status: "";
     in property <string> output-title;
+    in property <string> output-outcome;
+    in property <string> output-headline;
+    in property <string> output-summary;
+    in property <string> output-kind;
+    in property <[TaskRunTab]> output-runs;
+    in property <[TaskResultRow]> output-items;
     in property <[OutputLine]> output-lines;
     in property <bool> output-follow: true;
     in property <[ProblemRow]> problems;
@@ -169,6 +175,8 @@ export component BottomDock inherits Rectangle {
     callback find-open(string, int);
     callback output-clear();
     callback output-toggle-follow();
+    callback output-select-run(int);
+    callback output-close-run(int);
 
     height: root.dock-height;
     background: Theme.surface-panel;
@@ -178,7 +186,7 @@ export component BottomDock inherits Rectangle {
     property <[string]> tool-titles: [
         "Terminal",
         "Search",
-        "Output",
+        "Task",
         "Git History",
         "Problems",
         "Tests",
@@ -300,10 +308,18 @@ export component BottomDock inherits Rectangle {
         }
         if tool == 2 : OutputView {
             title: root.output-title;
+            outcome: root.output-outcome;
+            headline: root.output-headline;
+            summary: root.output-summary;
+            kind: root.output-kind;
+            runs: root.output-runs;
+            items: root.output-items;
             lines: root.output-lines;
             follow: root.output-follow;
             clear => { root.output-clear(); }
             toggle-follow => { root.output-toggle-follow(); }
+            select-run(idx) => { root.output-select-run(idx); }
+            close-run(idx) => { root.output-close-run(idx); }
             open(path, line) => { root.find-open(path, line); }
         }
         if tool == 3 : HistoryView {

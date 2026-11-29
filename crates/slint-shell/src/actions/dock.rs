@@ -78,8 +78,37 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         app.on_output_clear(move || {
             let mut s = state.borrow_mut();
             s.editor.last_task = None;
+            s.editor.last_task_result = None;
+            s.editor.task_history.clear();
             s.editor.last_task_generation += 1;
             refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_output_select_run(move |idx| {
+            let mut s = state.borrow_mut();
+            if idx >= 0 && s.editor.task_history.select(idx as usize) {
+                s.editor.last_task_result = s.editor.task_history.active_run().cloned();
+                s.editor.last_task_generation += 1;
+                refresh(&weak, &mut s);
+            }
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_output_close_run(move |idx| {
+            let mut s = state.borrow_mut();
+            if idx >= 0 && s.editor.task_history.remove(idx as usize) {
+                s.editor.last_task_result = s.editor.task_history.active_run().cloned();
+                if s.editor.task_history.runs.is_empty() {
+                    s.editor.last_task = None;
+                }
+                s.editor.last_task_generation += 1;
+                refresh(&weak, &mut s);
+            }
         });
     }
     {
