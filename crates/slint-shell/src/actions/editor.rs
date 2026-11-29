@@ -280,9 +280,14 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 return;
             };
             if let Some(pending) = s.editor.pending_refactor.take() {
-                let count = pending.files.len();
-                kernel::semantic::edit_apply::apply_workspace_edit(&mut s.editor, &pending.edit_json);
-                s.message = format!("{} applied across {count} file(s)", pending.title);
+                match kernel::semantic::edit_apply::apply_pending_refactor(&mut s.editor, &pending) {
+                    Ok(count) => {
+                        s.message = format!("{} applied across {count} file(s)", pending.title);
+                    }
+                    Err(err) => {
+                        s.message = err;
+                    }
+                }
                 s.editor.frame_dirty = true;
             }
             refresh(&weak, &mut s);
