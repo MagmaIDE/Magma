@@ -12,21 +12,39 @@ use super::super::BackgroundEvent;
 /// diagnostics parse the full output before this cap is applied.
 const LAST_TASK_MAX_BYTES: usize = 512 * 1024;
 
-fn set_last_task(ed: &mut Editor, name: String, mut output: String) {
+fn set_last_task(
+    ed: &mut Editor,
+    task_id: u64,
+    name: String,
+    mut output: String,
+    mut result: crate::task::TaskResult,
+) {
     clamp_output_tail(&mut output);
+    clamp_output_tail(&mut result.raw_output);
     ed.last_task = Some((name, output));
+    ed.task_history.record_completed(task_id, result);
+    ed.last_task_result = ed.task_history.active_run().cloned();
     ed.last_task_generation += 1;
 }
 
-fn push_last_task_stream(ed: &mut Editor, task_name: &str, line: &str) {
+fn push_last_task_stream(
+    ed: &mut Editor,
+    task_id: u64,
+    task_name: &str,
+    task_cmd: &str,
+    line: &str,
+) {
     let line = format!("{line}\n");
     match &mut ed.last_task {
         Some((name, output)) if name == task_name => output.push_str(&line),
-        _ => ed.last_task = Some((task_name.to_string(), line)),
+        _ => ed.last_task = Some((task_name.to_string(), line.clone())),
     }
     if let Some((_, output)) = &mut ed.last_task {
         clamp_output_tail(output);
     }
+    ed.task_history
+        .push_stream_line(task_id, task_name, task_cmd, &line, LAST_TASK_MAX_BYTES);
+    ed.last_task_result = ed.task_history.active_run().cloned();
     ed.last_task_generation += 1;
 }
 
@@ -127,13 +145,18 @@ fn handle_task_event(ed: &mut Editor, event: crate::task::Event) {
             } else {
                 // Run-config launches stream into the output pane, so a long
                 // run shows progress as it runs instead of only at completion.
-                let task_name = ed
+                let (task_name, task_cmd) = ed
                     .task_scheduler
                     .tasks
                     .get(&id)
-                    .map(|t| t.name.clone())
+                    .map(|t| {
+                        (
+                            t.name.clone(),
+                            crate::task::full_command(&t.command, &t.args),
+                        )
+                    })
                     .unwrap_or_default();
-                push_last_task_stream(ed, &task_name, &line);
+                push_last_task_stream(ed, id, &task_name, &task_cmd, &line);
             }
             let mut data = std::collections::HashMap::new();
             data.insert("task-id".to_string(), id.to_string());
@@ -172,20 +195,27 @@ fn handle_task_run_completed(
     };
     let handled =
         crate::task::finish_output_task(ed, id, exit_code, &output.stdout, &output.stderr);
-    let (task_cmd, task_cwd) = ed
+    let (task_name, task_cmd, task_args, task_cwd) = ed
         .task_scheduler
         .tasks
         .get(&id)
-        .map(|t| (t.command.clone(), t.cwd.clone()))
+        .map(|t| {
+            (
+                t.name.clone(),
+                t.command.clone(),
+                t.args.clone(),
+                t.cwd.clone(),
+            )
+        })
+        .unwrap_or_default();
+    let cwd = task_cwd
+        .or_else(|| ed.project_manager.project.root.clone())
         .unwrap_or_default();
     // Run-config launches stream to the output pane, not a sink
     // buffer: parse their tool output here so build/test results —
     // errors, warnings, or a clean run clearing the list — always
     // reach the editor.
     if !handled {
-        let cwd = task_cwd
-            .or_else(|| ed.project_manager.project.root.clone())
-            .unwrap_or_default();
         crate::task::apply_tool_diagnostics(
             ed,
             &task_cmd,
@@ -193,23 +223,58 @@ fn handle_task_run_completed(
             &cwd,
         );
     }
-    let task_name = ed
-        .task_scheduler
-        .tasks
-        .get(&id)
-        .map(|t| t.name.clone())
-        .unwrap_or_default();
-    let combined = format!(
-        "$ {}\n{}{}",
-        ed.task_scheduler
-            .tasks
-            .get(&id)
-            .map(|t| t.command.clone())
-            .unwrap_or_default(),
-        output.stdout,
-        output.stderr,
-    );
-    set_last_task(ed, task_name.clone(), combined);
+    let full_cmd = crate::task::full_command(&task_cmd, &task_args);
+    let combined = format!("$ {}\n{}{}", full_cmd, output.stdout, output.stderr);
+    let parse_input = crate::task::TaskParseInput {
+        name: task_name.clone(),
+        command: task_cmd,
+        args: task_args,
+        exit_code,
+        stdout: crate::task::diag_parse::strip_ansi(&output.stdout).into_owned(),
+        stderr: crate::task::diag_parse::strip_ansi(&output.stderr).into_owned(),
+        duration_ms,
+        cwd: if cwd.as_os_str().is_empty() {
+            None
+        } else {
+            Some(cwd.to_string_lossy().into_owned())
+        },
+    };
+    let mut rt = ed.runtime.take();
+    let parsed = rt
+        .as_mut()
+        .and_then(|r| r.parse_task_output(ed, &parse_input));
+    ed.runtime = rt;
+    let mut task_result = match parsed {
+        Some(mut res) => {
+            if res.task_name.is_empty() {
+                res.task_name = task_name.clone();
+            }
+            if res.command.is_empty() {
+                res.command = full_cmd;
+            }
+            if res.raw_output.is_empty() {
+                res.raw_output = combined.clone();
+            }
+            if res.exit_code.is_none() {
+                res.exit_code = Some(exit_code);
+            }
+            if res.duration_ms == 0 {
+                res.duration_ms = duration_ms;
+            }
+            let root = if cwd.as_os_str().is_empty() {
+                None
+            } else {
+                Some(cwd.as_path())
+            };
+            crate::task::resolve_item_paths(&mut res, root);
+            res
+        }
+        None => crate::task::fallback_parse(&parse_input, &cwd),
+    };
+    if task_result.raw_output.is_empty() {
+        task_result.raw_output = combined.clone();
+    }
+    set_last_task(ed, id, task_name.clone(), combined, task_result);
     ed.task_scheduler.running.remove(&id);
     if exit_code == 0 {
         ed.task_scheduler.mark_completed(id, output);

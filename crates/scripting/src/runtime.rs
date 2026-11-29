@@ -60,6 +60,16 @@ impl ScriptRuntime for JanetRuntime {
         });
     }
 
+    fn parse_task_output(
+        &mut self,
+        editor: &mut kernel::state::Editor,
+        input: &kernel::task::TaskParseInput,
+    ) -> Option<kernel::task::TaskResult> {
+        super::scoped_editor(editor, || {
+            super::task_parser_api::parse_task_output_scoped(input)
+        })
+    }
+
     fn dispatch_events(&mut self, ed: &mut kernel::state::Editor) {
         super::scoped_editor(ed, || {
             super::with_editor(|e| {

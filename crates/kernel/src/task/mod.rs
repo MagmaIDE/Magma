@@ -1,7 +1,12 @@
 pub mod diag_parse;
 mod event;
+pub mod result;
 pub mod scheduler;
 pub use event::Event;
+pub use result::{
+    TaskHistory, TaskItemKind, TaskOutcome, TaskParseInput, TaskResult, TaskResultItem,
+    fallback_parse, format_duration, full_command, resolve_item_paths,
+};
 pub use scheduler::{OutputSink, Task, TaskId, TaskOutput, TaskScheduler, TaskStatus};
 
 use crate::state::Editor;

@@ -23,6 +23,16 @@ pub trait ScriptRuntime: Send + Sync {
     fn execute_stored_task(&mut self, _editor: &mut Editor, _task_id: u64) {}
     fn execute_task_complete_callback(&mut self, _editor: &mut Editor, _task_id: u64) {}
 
+    /// Parse finished task output through plugin-registered parsers.
+    /// Returns `None` when no parser claims the task, falling back to generic parsing.
+    fn parse_task_output(
+        &mut self,
+        _editor: &mut Editor,
+        _input: &crate::task::TaskParseInput,
+    ) -> Option<crate::task::TaskResult> {
+        None
+    }
+
     /// Run the event-bus dispatch inside the scripting scope (Janet VM).
     /// Default: drain directly (no scripting).
     fn dispatch_events(&mut self, ed: &mut Editor) {

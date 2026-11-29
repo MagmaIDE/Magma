@@ -58,6 +58,14 @@ mod tests {
             ))
             .unwrap();
             assert_eq!(matched, "\"adds_numbers\"");
+            assert!(
+                ed.gutter.cached_cell(":run-gutter", key, 0).is_none(),
+                "#[test] attribute line must not have a duplicate play button"
+            );
+            assert!(
+                ed.gutter.cached_cell(":run-gutter", key, 1).is_some(),
+                "test function line should have a play button"
+            );
         });
     }
 
