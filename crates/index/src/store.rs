@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::extract::IndexedSymbol;
 
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 const HEADER: &str = "MAGMA-INDEX";
 
 /// One indexed file: staleness stamps plus its symbols.
@@ -22,12 +22,48 @@ pub struct FileRecord {
     pub symbols: Vec<IndexedSymbol>,
 }
 
+/// Read the repository's current VCS HEAD fingerprint (branch ref + commit)
+/// without spawning any subprocesses.  Returns an empty string outside a git
+/// repository.
+pub fn vcs_head_fingerprint(root: &str) -> String {
+    let git_dir = Path::new(root).join(".git");
+    let head_path = git_dir.join("HEAD");
+    let Ok(head_raw) = std::fs::read_to_string(&head_path) else {
+        return String::new();
+    };
+    let head = head_raw.trim();
+    if let Some(ref_rel) = head.strip_prefix("ref:") {
+        let ref_rel = ref_rel.trim();
+        let ref_path = git_dir.join(ref_rel);
+        if let Ok(commit) = std::fs::read_to_string(&ref_path) {
+            return format!("{ref_rel}|{}", commit.trim());
+        }
+        return ref_rel.to_string();
+    }
+    head.to_string()
+}
+
 /// Where the index for a project root lives, under the given state dir.
+/// Incorporates the VCS HEAD fingerprint so branch switches get isolated,
+/// non-stale indices.
 pub fn index_path_for_root(root: &str, state_dir: &Path) -> PathBuf {
+    let head = vcs_head_fingerprint(root);
+    index_path_for_root_and_head(root, &head, state_dir)
+}
+
+pub fn index_path_for_root_and_head(root: &str, head: &str, state_dir: &Path) -> PathBuf {
     let mut hash: u64 = 0xcbf29ce484222325;
     for b in root.as_bytes() {
         hash ^= *b as u64;
         hash = hash.wrapping_mul(0x100000001b3);
+    }
+    if !head.is_empty() {
+        hash ^= b'@' as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+        for b in head.as_bytes() {
+            hash ^= *b as u64;
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
     }
     state_dir
         .join("index")

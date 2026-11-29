@@ -57,7 +57,7 @@ pub fn reconcile_project_index(ed: &mut Editor, files: &[String], generation: u6
                         .modified()
                         .ok()
                         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                        .map(|d| d.as_secs())
+                        .map(|d| d.as_nanos() as u64)
                         .unwrap_or(0);
                     Some((rel.clone(), meta.len(), mtime))
                 })
@@ -125,7 +125,7 @@ pub fn apply_stamp_scan(ed: &mut Editor, generation: u64, stamps: Vec<(String, u
                     .modified()
                     .ok()
                     .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_secs())
+                    .map(|d| d.as_nanos() as u64)
                     .unwrap_or(0);
                 let rec = crate::index::record_from_text(&rel, mtime, &text);
                 logging::LogErr::log_warn(sender.send(BackgroundEvent::Index(crate::index::Event::RecordArrived {
@@ -179,7 +179,7 @@ pub fn reindex_saved_file(ed: &mut Editor, path: &str) {
                 .modified()
                 .ok()
                 .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_secs())
+                .map(|d| d.as_nanos() as u64)
                 .unwrap_or(0);
             let record = crate::index::record_from_text(&rel, mtime, &text);
             logging::LogErr::log_warn(sender.send(BackgroundEvent::Index(crate::index::Event::RecordArrived {
@@ -197,20 +197,26 @@ pub struct IndexStore {
     pending: usize,
     dirty: bool,
     loaded_root: Option<String>,
+    loaded_head: Option<String>,
 }
 
 impl IndexStore {
-    /// Load the persisted index for a project root (no-op when the same
-    /// root is already loaded).
+    /// Load the persisted index for a project root and its current VCS HEAD
+    /// (no-op only when both root and VCS HEAD match what is already loaded).
     pub fn open_project(&mut self, root: &str) {
-        if self.loaded_root.as_deref() == Some(root) {
+        let head = store::vcs_head_fingerprint(root);
+        if self.loaded_root.as_deref() == Some(root)
+            && self.loaded_head.as_deref() == Some(head.as_str())
+        {
             return;
         }
-        self.records = store::load(&store::index_path_for_root(
+        self.records = store::load(&store::index_path_for_root_and_head(
             root,
+            &head,
             &crate::state::persist::state_dir(),
         ));
         self.loaded_root = Some(root.to_string());
+        self.loaded_head = Some(head);
         self.dirty = false;
         self.pending = 0;
     }
@@ -308,7 +314,12 @@ impl IndexStore {
             return None;
         }
         let root = self.loaded_root.as_ref()?;
-        let path = store::index_path_for_root(root, &crate::state::persist::state_dir());
+        let head = self.loaded_head.as_deref().unwrap_or("");
+        let path = store::index_path_for_root_and_head(
+            root,
+            head,
+            &crate::state::persist::state_dir(),
+        );
         self.dirty = false;
         Some((path, self.records.clone()))
     }

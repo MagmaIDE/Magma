@@ -130,7 +130,11 @@ fn a_corrupted_line_skips_itself_and_good_lines_survive() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("index.jsonl");
     let good = serde_json::to_string(&record("a.rs")).unwrap();
-    std::fs::write(&path, format!("MAGMA-INDEX v1\n{{corrupt\n{good}\n")).unwrap();
+    std::fs::write(
+        &path,
+        format!("MAGMA-INDEX v{}\n{{corrupt\n{good}\n", store::SCHEMA_VERSION),
+    )
+    .unwrap();
 
     let loaded = store::load(&path);
     assert_eq!(loaded.len(), 1);

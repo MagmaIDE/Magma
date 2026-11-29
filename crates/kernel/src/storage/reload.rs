@@ -85,15 +85,39 @@ pub fn resolve_conflict_keep(ed: &mut Editor, buf_key: usize) {
 }
 
 /// Slab key of the open buffer whose path canonicalizes to `disk_path`.
-/// A deleted file cannot be canonicalized — fall back to the literal path.
+/// Checks literal equality first (zero syscalls) and caches canonicalized
+/// buffer paths so watcher bursts don't repeat `canonicalize` syscalls for
+/// every open buffer on every event.
 pub fn buffer_at_path(ed: &Editor, disk_path: &str) -> Option<usize> {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    static CANON_CACHE: LazyLock<Mutex<HashMap<String, String>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+
     ed.buffers.iter().find_map(|(key, arc)| {
         let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
         let p = buf.path.as_ref()?;
-        let canon = std::fs::canonicalize(p)
-            .ok()
-            .map(|c| c.to_string_lossy().into_owned())
-            .unwrap_or_else(|| p.clone());
+        if p == disk_path {
+            return Some(key);
+        }
+        if let Ok(cache) = CANON_CACHE.lock()
+            && let Some(cached) = cache.get(p)
+        {
+            return (cached == disk_path).then_some(key);
+        }
+        let canon = match std::fs::canonicalize(p) {
+            Ok(c) => {
+                let s = c.to_string_lossy().into_owned();
+                if let Ok(mut cache) = CANON_CACHE.lock() {
+                    if cache.len() > 2048 {
+                        cache.clear();
+                    }
+                    cache.insert(p.clone(), s.clone());
+                }
+                s
+            }
+            Err(_) => p.clone(),
+        };
         (canon == disk_path).then_some(key)
     })
 }

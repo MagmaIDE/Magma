@@ -4,12 +4,18 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc;
 
 use crate::runtime::BackgroundEvent;
+
+/// Coalesce window for duplicate `(path, kind)` notifications.
+const DEDUP_WINDOW: Duration = Duration::from_millis(50);
+/// Burst window and cap for non-open-file watcher events (e.g. large git checkout).
+const BURST_WINDOW: Duration = Duration::from_millis(250);
+const BURST_CAP: usize = 512;
 
 /// Manages file-system watches for open files.
 /// Detects external changes and notifies the main thread via background events.
@@ -20,11 +26,10 @@ pub struct FileWatcher {
     watched: Arc<Mutex<HashSet<String>>>,
     /// Project roots watched recursively (canonicalized, no trailing slash).
     project_roots: Arc<Mutex<HashSet<String>>>,
-    /// Input path → canonical path.  `maintain` re-checks every open buffer
-    /// at the frame-timer cadence; canonicalize is several syscalls per
-    /// call, so stable paths must not re-hit the filesystem (profiled at
-    /// ~10% of main-thread time while idle).
-    canon_cache: Mutex<HashMap<String, PathBuf>>,
+    /// Input path → canonical path.  Shared with the notify callback and
+    /// `buffer_at_path` so steady-state events avoid repeated `canonicalize`
+    /// syscalls.
+    canon_cache: Arc<Mutex<HashMap<String, PathBuf>>>,
 }
 
 impl FileWatcher {
@@ -34,57 +39,91 @@ impl FileWatcher {
         let watched_clone = watched.clone();
         let project_roots: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
         let roots_clone = project_roots.clone();
+        let canon_cache: Arc<Mutex<HashMap<String, PathBuf>>> =
+            Arc::new(Mutex::new(HashMap::new()));
+        let cache_clone = canon_cache.clone();
+        let mut recent: HashMap<(String, &'static str), Instant> = HashMap::new();
+        let mut burst_start = Instant::now();
+        let mut burst_count: usize = 0;
 
         let watcher = RecommendedWatcher::new(
             move |res: Result<Event, notify::Error>| {
                 if let Ok(event) = res {
+                    let kind_str = match event.kind {
+                        EventKind::Modify(_) | EventKind::Create(_) => "modified",
+                        EventKind::Remove(_) => "removed",
+                        _ => return,
+                    };
                     let paths: Vec<String> = event
                         .paths
                         .iter()
                         .map(|p| {
-                            // A removed path cannot be canonicalized — the
-                            // event must survive as the raw path, or external
-                            // deletions never reach reload or the index.
-                            std::fs::canonicalize(p)
-                                .unwrap_or_else(|_| p.clone())
-                                .to_string_lossy()
-                                .to_string()
+                            let raw = p.to_string_lossy().into_owned();
+                            if kind_str == "removed" {
+                                if let Ok(mut cache) = cache_clone.lock() {
+                                    cache.remove(&raw);
+                                }
+                                return raw;
+                            }
+                            if let Ok(cache) = cache_clone.lock()
+                                && let Some(cached) = cache.get(&raw)
+                            {
+                                return cached.to_string_lossy().into_owned();
+                            }
+                            match std::fs::canonicalize(p) {
+                                Ok(canon) => {
+                                    let s = canon.to_string_lossy().into_owned();
+                                    if let Ok(mut cache) = cache_clone.lock() {
+                                        if cache.len() > 8192 {
+                                            cache.clear();
+                                        }
+                                        cache.insert(raw, canon);
+                                    }
+                                    s
+                                }
+                                Err(_) => raw,
+                            }
                         })
                         .collect();
 
-                    // Only emit if at least one path is being watched
-                    let should_emit = {
-                        let w = watched_clone.lock().unwrap_or_else(|e| e.into_inner());
-                        if paths.iter().any(|p| w.contains(p)) {
-                            true
-                        } else {
-                            let roots = roots_clone.lock().unwrap_or_else(|e| e.into_inner());
-                            paths
-                                .iter()
-                                .any(|p| roots.iter().any(|r| p.starts_with(r.as_str())))
-                        }
-                    };
+                    let now = Instant::now();
+                    if now.duration_since(burst_start) >= BURST_WINDOW {
+                        burst_start = now;
+                        burst_count = 0;
+                    }
+                    if recent.len() > 4096 {
+                        recent.retain(|_, t| now.duration_since(*t) < DEDUP_WINDOW);
+                    }
 
-                    if should_emit {
-                        match event.kind {
-                            EventKind::Modify(_) | EventKind::Create(_) => {
-                                for path_str in paths {
-                                    logging::LogErr::log_warn(sender.send(BackgroundEvent::FileChanged {
-                                        path: path_str.clone(),
-                                        kind: "modified".to_string(),
-                                    }));
-                                }
-                            }
-                            EventKind::Remove(_) => {
-                                for path_str in paths {
-                                    logging::LogErr::log_warn(sender.send(BackgroundEvent::FileChanged {
-                                        path: path_str.clone(),
-                                        kind: "removed".to_string(),
-                                    }));
-                                }
-                            }
-                            _ => {}
+                    let w = watched_clone.lock().unwrap_or_else(|e| e.into_inner());
+                    let roots = roots_clone.lock().unwrap_or_else(|e| e.into_inner());
+                    for path_str in paths {
+                        let is_open = w.contains(&path_str);
+                        let is_git_head = path_str.ends_with("/.git/HEAD")
+                            || path_str.ends_with("\\.git\\HEAD");
+                        let in_root =
+                            !is_open && roots.iter().any(|r| path_str.starts_with(r.as_str()));
+                        if !is_open && !in_root {
+                            continue;
                         }
+                        if !is_open && !is_git_head {
+                            burst_count += 1;
+                            if burst_count > BURST_CAP {
+                                continue;
+                            }
+                        }
+                        let key = (path_str.clone(), kind_str);
+                        if recent
+                            .get(&key)
+                            .is_some_and(|t| now.duration_since(*t) < DEDUP_WINDOW)
+                        {
+                            continue;
+                        }
+                        recent.insert(key, now);
+                        logging::LogErr::log_warn(sender.send(BackgroundEvent::FileChanged {
+                            path: path_str,
+                            kind: kind_str.to_string(),
+                        }));
                     }
                 }
             },
@@ -96,12 +135,16 @@ impl FileWatcher {
             _watcher: watcher,
             watched,
             project_roots,
-            canon_cache: Mutex::new(HashMap::new()),
+            canon_cache,
         })
     }
 
     /// Canonicalize `path` through the cache; `None` results (missing files)
     /// are never cached so a recreated path canonicalizes normally.
+    pub fn canonical_cached(&self, path: &str) -> Option<PathBuf> {
+        self.canonical(path)
+    }
+
     fn canonical(&self, path: &str) -> Option<PathBuf> {
         if let Ok(cache) = self.canon_cache.lock()
             && let Some(cached) = cache.get(path)

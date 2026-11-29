@@ -69,14 +69,20 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
                 });
             if let Some(canonical) = canonical
                 && path.starts_with(canonical.to_string_lossy().as_ref())
-                && crate::project::index_change_marks_dirty(
+            {
+                if path.ends_with("/.git/HEAD") || path.ends_with("\\.git\\HEAD") {
+                    if let Some(root) = ed.project_manager.project.root.clone() {
+                        ed.index.open_project(&root.to_string_lossy());
+                    }
+                    ed.project_manager.project.file_index_dirty = true;
+                } else if crate::project::index_change_marks_dirty(
                     &canonical,
                     &path,
                     &kind,
                     &ed.project_manager.project.files_hash,
-                )
-            {
-                ed.project_manager.project.file_index_dirty = true;
+                ) {
+                    ed.project_manager.project.file_index_dirty = true;
+                }
             }
             crate::storage::reload::handle_file_changed(ed, &path, &kind);
             // The scripting surface gets a throttled sample of bursts: the
