@@ -257,6 +257,8 @@ pub struct Editor {
     /// Bounded by the task handler's tail cap; `last_task_generation` bumps
     /// on every write so frontends can cache the projection of it.
     pub last_task: Option<(String, String)>,
+    pub last_task_result: Option<crate::task::TaskResult>,
+    pub task_history: crate::task::TaskHistory,
     pub last_task_generation: u64,
     /// Buffers still queued for the async session restore of the active
     /// project; the GUI's progress strip drains it as buffers land.
@@ -335,6 +337,7 @@ pub struct Editor {
     /// Per-provider connection state for the agent (auth, model catalogs).
     pub agent_connections: crate::agent::connections::AgentConnections,
     pub db: crate::db::DbState,
+    pub containers: crate::containers::ContainersState,
     pub runtime: Option<Box<dyn ScriptRuntime>>,
 }
 
@@ -419,6 +422,8 @@ impl Editor {
             input_consumed: false,
             status_message: None,
             last_task: None,
+            last_task_result: None,
+            task_history: crate::task::TaskHistory::default(),
             last_task_generation: 0,
             quickfix_epoch: 0,
             session_restore_pending: 0,
@@ -472,6 +477,7 @@ impl Editor {
             agent: AgentManager::new(),
             agent_connections: crate::agent::connections::AgentConnections::default(),
             db: Default::default(),
+            containers: Default::default(),
         }
     }
 

@@ -12,6 +12,7 @@ pub mod icons;
 pub use event;
 pub use extension;
 pub mod db;
+pub mod containers;
 pub mod debug;
 pub mod project;
 pub mod run_config;

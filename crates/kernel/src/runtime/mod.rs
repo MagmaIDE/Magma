@@ -249,6 +249,8 @@ pub enum BackgroundEvent {
     },
     /// Database tool work finished (connect, metadata, query).
     Db(crate::db::DbEvent),
+    /// Docker / Kubernetes async query or lifecycle action finished.
+    Containers(crate::containers::ContainersEvent),
     // ── Phase 9 Concurrency Model ─────────────────────────────────────────────
     /// A directly-submitted work item reported progress.
     WorkProgress {

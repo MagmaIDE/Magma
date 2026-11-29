@@ -5,6 +5,7 @@
 //! `Custom` stays here because it has no subsystem.
 
 mod agent;
+mod containers;
 mod dap;
 mod db;
 mod fs;
@@ -102,6 +103,7 @@ pub(super) fn dispatch(ed: &mut Editor, event: BackgroundEvent) {
         | BackgroundEvent::AgentAuthResult { .. }
         | BackgroundEvent::AgentModels { .. } => agent::handle(ed, event),
         BackgroundEvent::Db(_) => db::handle(ed, event),
+        BackgroundEvent::Containers(_) => containers::handle(ed, event),
 
         // ── Free-form ────────────────────────────────────────────────────
         BackgroundEvent::Custom(name, payload) => {
