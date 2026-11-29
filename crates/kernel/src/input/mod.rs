@@ -209,7 +209,6 @@ pub fn dispatch_key(ed: &mut crate::state::Editor, key: &str) {
         };
         ed.frame_dirty = true;
         if handled {
-            ed.publish_buffer_changes();
             ed.dispatch_events_scoped();
             return;
         }
@@ -235,7 +234,6 @@ pub fn dispatch_key(ed: &mut crate::state::Editor, key: &str) {
             }
         }
         if consumed {
-            ed.publish_buffer_changes();
             ed.dispatch_events_scoped();
             return;
         }
@@ -251,7 +249,6 @@ pub fn dispatch_key(ed: &mut crate::state::Editor, key: &str) {
         }
         ed.runtime = rt;
         if ed.input_consumed {
-            ed.publish_buffer_changes();
             ed.dispatch_events_scoped();
             return;
         }
@@ -268,7 +265,6 @@ pub fn dispatch_key(ed: &mut crate::state::Editor, key: &str) {
         handle_text_input(ed, key);
     }
     ed.frame_dirty = true;
-    ed.publish_buffer_changes();
     ed.dispatch_events_scoped();
 }
 

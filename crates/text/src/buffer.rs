@@ -3,7 +3,12 @@
 //! Split from `mod.rs` (file-size gate): queries, the mutation gateway,
 //! transaction undo, persistence state, change publication, and marks.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use super::anchor::Anchor;
+
+static PENDING_CHANGES_BUFFERS: AtomicUsize = AtomicUsize::new(0);
+static OPEN_UNDO_SESSIONS: AtomicUsize = AtomicUsize::new(0);
 use super::document::Document;
 use super::marks::MarkSet;
 use super::transaction::{EditTransaction, TransactionBuilder, TransactionOrigin};
@@ -39,6 +44,7 @@ pub struct Buffer {
     /// Transactions committed since the last change publication.  The event
     /// pump drains these into canonical `buffer-changed` events (§6).
     pending_changes: Vec<EditTransaction>,
+    undo_group_counted: bool,
     /// Monotonic count of committed transactions, and the tail of them —
     /// split-view forks replay what they missed from here instead of going
     /// stale (their annotations/cursor/decorations are per-fork state the
@@ -84,6 +90,7 @@ impl Buffer {
             marks: MarkSet::new(),
             undo: UndoHistory::new(),
             pending_changes: Vec::new(),
+            undo_group_counted: false,
             txn_seq: 0,
             recent_txns: std::collections::VecDeque::new(),
             major_mode: MajorMode::Fundamental,
@@ -229,6 +236,9 @@ impl Buffer {
         }
         self.transform_diagnostic_anchors(&txn);
         self.undo.record(txn.clone(), cursor_before, cursor_after);
+        if self.pending_changes.is_empty() {
+            PENDING_CHANGES_BUFFERS.fetch_add(1, Ordering::Release);
+        }
         self.pending_changes.push(txn.clone());
         self.txn_seq += 1;
         self.recent_txns.push_back((self.txn_seq, txn.clone()));
@@ -445,8 +455,28 @@ impl Buffer {
 
     // ── Undo sessions (explicit grouping, §4.3) ──
 
+    fn sync_undo_group_counter(&mut self) {
+        let open = self.undo.in_open_group();
+        if open && !self.undo_group_counted {
+            OPEN_UNDO_SESSIONS.fetch_add(1, Ordering::Release);
+            self.undo_group_counted = true;
+        } else if !open && self.undo_group_counted {
+            OPEN_UNDO_SESSIONS.fetch_sub(1, Ordering::Release);
+            self.undo_group_counted = false;
+        }
+    }
+
+    pub fn any_open_undo_session() -> bool {
+        OPEN_UNDO_SESSIONS.load(Ordering::Acquire) > 0
+    }
+
+    pub fn any_pending_changes() -> bool {
+        PENDING_CHANGES_BUFFERS.load(Ordering::Acquire) > 0
+    }
+
     pub fn open_undo_session_at(&mut self, _cursor_offset: usize) {
         self.undo.open_group();
+        self.sync_undo_group_counter();
     }
 
     /// Whether a typing session is open — everything committed until it
@@ -457,6 +487,7 @@ impl Buffer {
 
     pub fn close_undo_session(&mut self) {
         self.undo.close_group();
+        self.sync_undo_group_counter();
     }
 
     // ── Persistence state (§5) ──
@@ -482,6 +513,9 @@ impl Buffer {
     // ── Change publication (§6) ──
 
     pub fn take_pending_changes(&mut self) -> Vec<EditTransaction> {
+        if !self.pending_changes.is_empty() {
+            PENDING_CHANGES_BUFFERS.fetch_sub(1, Ordering::Release);
+        }
         std::mem::take(&mut self.pending_changes)
     }
 
@@ -635,5 +669,16 @@ impl Buffer {
 
     pub fn mark_count(&self) -> usize {
         self.marks.len()
+    }
+}
+
+impl Drop for Buffer {
+    fn drop(&mut self) {
+        if !self.pending_changes.is_empty() {
+            PENDING_CHANGES_BUFFERS.fetch_sub(1, Ordering::Release);
+        }
+        if self.undo_group_counted {
+            OPEN_UNDO_SESSIONS.fetch_sub(1, Ordering::Release);
+        }
     }
 }

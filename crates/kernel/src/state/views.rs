@@ -151,6 +151,9 @@ impl Editor {
     /// carrying its revision transition and edit spans (docs/core-redesign.md
     /// §6).  Call before draining the event bus.
     pub fn publish_buffer_changes(&mut self) {
+        if !crate::text_engine::Buffer::any_pending_changes() {
+            return;
+        }
         let mut notes: Vec<(usize, crate::text_engine::transaction::EditTransaction)> = Vec::new();
         for (key, arc) in self.buffers.iter() {
             let mut buf = arc.lock().unwrap_or_else(|e| e.into_inner());

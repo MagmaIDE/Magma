@@ -177,10 +177,12 @@ fn dispatch_command(
 
     // Any named command ends the typing session: a typed run is one undo
     // step until an explicit action interrupts it.
-    for (_, arc) in editor.buffers.iter() {
-        let mut buf = arc.lock().unwrap_or_else(|e| e.into_inner());
-        if buf.has_open_undo_session() {
-            buf.close_undo_session();
+    if crate::text_engine::Buffer::any_open_undo_session() {
+        for (_, arc) in editor.buffers.iter() {
+            let mut buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+            if buf.has_open_undo_session() {
+                buf.close_undo_session();
+            }
         }
     }
 
