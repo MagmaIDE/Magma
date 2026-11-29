@@ -20,6 +20,7 @@ members = [
     "crates/tool_diag",
     "crates/debug_model",
     "crates/db",
+    "crates/containers",
     "crates/font",
     "crates/view_tree",
     "crates/row_layout",
@@ -82,6 +83,7 @@ cli = { path = "crates/cli" }
 scripting = { path = "crates/scripting" }
 ui = { path = "crates/slint-shell", default-features = false }
 agent = { path = "crates/agent" }
+containers = { path = "crates/containers" }
 anyhow = "1.0"
 thiserror = "1.0"
 regex = "1"
