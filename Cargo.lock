@@ -1388,11 +1388,14 @@ dependencies = [
  "rust_decimal",
  "rustls 0.23.46",
  "rustls-native-certs 0.8.5",
+ "serde",
+ "serde_json",
  "tiberius",
  "tokio",
  "tokio-postgres",
  "tokio-postgres-rustls",
  "tokio-util",
+ "uuid",
 ]
 
 [[package]]

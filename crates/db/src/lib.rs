@@ -14,6 +14,8 @@ mod query;
 mod sqlite;
 mod sqlscript;
 
+pub mod model;
+
 pub use catalog::{Catalog, CatalogColumn, CatalogTable};
 pub use edit::{
     EditOp, EditResult, PendingEdits, TableRef, generate_ops, insert_template, quote_table,
