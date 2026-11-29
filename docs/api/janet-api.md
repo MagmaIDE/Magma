@@ -769,6 +769,22 @@ When true, reserve the top row for a tab bar and emit `render-tab-bar`.
 
 Return whether the tab bar row is currently enabled.
 
+### `(ui/register-tool-window id title side &opt icon)` → `:ok`
+
+Register a declarative plugin tool window on `side` (`"left"`, `"right"`, or `"bottom"`).
+
+### `(ui/unregister-tool-window id)` → bool
+
+Remove the registered tool window `id`, returning true if it existed.
+
+### `(ui/tool-window-set-items id items)` → integer
+
+Replace the `[label &opt detail path line command]` items displayed in tool window `id`, returning the count set.
+
+### `(ui/tool-window-list)` → array
+
+Return metadata tables `{:id :title :side :icon :item-count :visible}` for all registered plugin tool windows.
+
 ---
 
 ## event/ — Event System

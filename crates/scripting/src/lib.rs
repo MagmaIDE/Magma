@@ -438,6 +438,7 @@ mod toolchain_api;
 mod treesitter_api;
 #[cfg(feature = "janet")]
 mod ui_api;
+mod tool_window_api;
 #[cfg(feature = "janet")]
 mod vc_api;
 #[cfg(feature = "janet")]

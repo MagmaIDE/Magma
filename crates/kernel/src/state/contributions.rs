@@ -14,6 +14,7 @@ pub enum Contribution {
     Event { name: String, subscription: u64 },
     Keymap { layer: Option<String>, key: String },
     PickerSource(String),
+    ToolWindow(String),
 }
 
 #[derive(Default)]

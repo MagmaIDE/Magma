@@ -30,6 +30,7 @@ pub mod search;
 pub mod signature;
 pub mod snippet;
 pub mod themes;
+pub mod tool_windows;
 pub mod visual;
 
 use std::sync::{Arc, Mutex};
@@ -334,6 +335,8 @@ pub struct Editor {
     /// Plugin-registered color themes (plugins/<family>/); the shell
     /// resolves the `gui-theme` option here.
     pub themes: themes::ThemeRegistry,
+    /// Plugin-contributed declarative tool windows and sidebar panels.
+    pub tool_windows: tool_windows::ToolWindowRegistry,
     pub agent: AgentManager,
     /// Per-provider connection state for the agent (auth, model catalogs).
     pub agent_connections: crate::agent::connections::AgentConnections,
@@ -476,6 +479,7 @@ impl Editor {
             previews: preview::PreviewRegistry::default(),
             tests: devtools::TestExplorerState::default(),
             themes: themes::ThemeRegistry::default(),
+            tool_windows: tool_windows::ToolWindowRegistry::default(),
             agent: AgentManager::new(),
             agent_connections: crate::agent::connections::AgentConnections::default(),
             db: Default::default(),

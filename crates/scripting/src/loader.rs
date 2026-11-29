@@ -148,6 +148,7 @@ pub fn init_vm() {
         regs.extend(super::font_api::register());
         regs.extend(super::icons_api::register());
         regs.extend(super::ui_api::register());
+        regs.extend(super::tool_window_api::register());
         regs.extend(super::overlay_api::register());
         regs.extend(super::gutter_api::register());
         regs.extend(super::hover_api::register());

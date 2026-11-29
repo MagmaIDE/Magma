@@ -295,6 +295,9 @@ unsafe extern "C-unwind" fn c_plugin_unload(argc: i32, argv: *mut Janet) -> Jane
                         sources += 1;
                     }
                 }
+                kernel::state::contributions::Contribution::ToolWindow(id) => {
+                    ed.tool_windows.unregister(&id);
+                }
             }
         }
         // Per-language events let Janet-side registries (mode maps,
