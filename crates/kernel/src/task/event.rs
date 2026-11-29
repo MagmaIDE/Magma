@@ -19,6 +19,7 @@ pub enum Event {
     /// A task finished; carries the captured output and timing.
     RunCompleted {
         id: TaskId,
+        run_id: u64,
         exit_code: i32,
         stdout: String,
         stderr: String,

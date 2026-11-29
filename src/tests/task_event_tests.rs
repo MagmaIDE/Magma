@@ -30,6 +30,7 @@ fn task_events_round_trip_through_the_shared_channel_in_send_order() {
     }));
     bg.send_event(BackgroundEvent::Task(TaskEvent::RunCompleted {
         id: 7,
+        run_id: 0,
         exit_code: 0,
         stdout: "first\n".into(),
         stderr: "second\n".into(),
@@ -61,7 +62,7 @@ fn task_events_round_trip_through_the_shared_channel_in_send_order() {
     assert!(matches!(
         &seen[3],
         BackgroundEvent::Task(TaskEvent::RunCompleted {
-            id: 7, exit_code: 0, stdout, stderr, duration_ms: 42
+            id: 7, run_id: 0, exit_code: 0, stdout, stderr, duration_ms: 42
         }) if stdout.as_str() == "first\n" && stderr.as_str() == "second\n"
     ));
     assert!(matches!(
@@ -113,6 +114,7 @@ fn successful_task_completion_dispatch_updates_scheduler_state() {
         &mut ed,
         BackgroundEvent::Task(TaskEvent::RunCompleted {
             id,
+            run_id: 0,
             exit_code: 0,
             stdout: "ok\n".into(),
             stderr: String::new(),
@@ -143,6 +145,7 @@ fn failed_task_completion_dispatch_carries_the_exit_code() {
         &mut ed,
         BackgroundEvent::Task(TaskEvent::RunCompleted {
             id,
+            run_id: 0,
             exit_code: 2,
             stdout: String::new(),
             stderr: "boom\n".into(),

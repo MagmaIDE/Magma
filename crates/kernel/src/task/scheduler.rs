@@ -6,6 +6,8 @@
 //! via the event bus.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::Instant;
 
 pub type TaskId = u64;
@@ -54,6 +56,15 @@ pub struct OutputSink {
     pub command: String,
 }
 
+/// Lock-free cancellation handle for a spawned task child.
+/// Storing the PID atomically lets `cancel()` kill the process group from the
+/// foreground thread without ever contending on a mutex held across `wait()`.
+#[derive(Default)]
+pub struct RunningProcess {
+    pub pid: AtomicI32,
+    pub cancelled: AtomicBool,
+}
+
 /// Orchestrates task definitions, dependency resolution, and concurrent execution.
 #[derive(Default)]
 pub struct TaskScheduler {
@@ -62,10 +73,14 @@ pub struct TaskScheduler {
     pub named: HashMap<String, TaskId>,
     /// Kill handles for running children — `cancel` must actually stop
     /// the process, not only flip a status flag (rework.md §6).
-    pub running: HashMap<TaskId, std::sync::Arc<std::sync::Mutex<Option<std::process::Child>>>>,
+    pub running: HashMap<TaskId, Arc<RunningProcess>>,
+    /// Generation guard: maps a running task to its current `run_id` so late
+    /// completions from cancelled or superseded runs are dropped.
+    pub active_runs: HashMap<TaskId, u64>,
     /// Tasks whose output streams into a dedicated output buffer.
     pub output_sinks: HashMap<TaskId, OutputSink>,
     pub next_id: u64,
+    pub next_run_id: u64,
 }
 
 impl TaskScheduler {
@@ -74,8 +89,10 @@ impl TaskScheduler {
             tasks: HashMap::new(),
             named: HashMap::new(),
             running: HashMap::new(),
+            active_runs: HashMap::new(),
             output_sinks: HashMap::new(),
             next_id: 1,
+            next_run_id: 1,
         }
     }
 
@@ -168,9 +185,14 @@ impl TaskScheduler {
         let cwd = task.cwd.clone();
         let environment = task.environment.clone();
         let sender = bg.sender.clone();
-        let child_slot: std::sync::Arc<std::sync::Mutex<Option<std::process::Child>>> =
-            std::sync::Arc::new(std::sync::Mutex::new(None));
-        self.running.insert(id, child_slot.clone());
+        if self.next_run_id == 0 {
+            self.next_run_id = 1;
+        }
+        let run_id = self.next_run_id;
+        self.next_run_id += 1;
+        self.active_runs.insert(id, run_id);
+        let proc_handle = Arc::new(RunningProcess::default());
+        self.running.insert(id, proc_handle.clone());
 
         bg.spawn_blocking(move || {
             let start = Instant::now();
@@ -205,8 +227,13 @@ impl TaskScheduler {
             crate::util::proctree::own_process_group(&mut cmd);
 
             let (exit_code, stdout, stderr) = match cmd.spawn() {
-                Ok(child) => {
-                    *child_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(child);
+                Ok(mut child) => {
+                    let pid = child.id() as i32;
+                    proc_handle.pid.store(pid, Ordering::SeqCst);
+                    if proc_handle.cancelled.load(Ordering::SeqCst) {
+                        crate::util::proctree::kill_tree_hard(pid);
+                        logging::LogErr::log_warn(child.kill());
+                    }
                     // Stream output line by line — long builds show
                     // progress as they run instead of at completion.
                     fn stream_lines<R: std::io::Read + Send + 'static>(
@@ -239,22 +266,15 @@ impl TaskScheduler {
                     // first deadlocks against a child that fills its stderr
                     // pipe (the OS buffer is ~64 KiB) while producing no
                     // stdout.
-                    let mut slot = child_slot.lock().unwrap_or_else(|e| e.into_inner());
-                    let (out, err) = if let Some(child) = slot.as_mut() {
-                        (child.stdout.take(), child.stderr.take())
-                    } else {
-                        (None, None)
-                    };
-                    drop(slot);
+                    let out = child.stdout.take();
+                    let err = child.stderr.take();
                     let out_handle = stream_lines(out, "stdout", id, sender.clone());
                     let err_handle = stream_lines(err, "stderr", id, sender.clone());
                     let out = out_handle.join().unwrap_or_default();
                     let err = err_handle.join().unwrap_or_default();
-                    let code = child_slot
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .as_mut()
-                        .and_then(|c| c.wait().ok())
+                    let code = child
+                        .wait()
+                        .ok()
                         .and_then(|s| s.code())
                         .unwrap_or(-1);
                     (code, out, err)
@@ -265,6 +285,7 @@ impl TaskScheduler {
             logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::Task(
                 super::Event::RunCompleted {
                     id,
+                    run_id,
                     exit_code,
                     stdout,
                     stderr,
@@ -305,23 +326,37 @@ impl TaskScheduler {
         self.launch(id, bg)
     }
 
-    /// Cancel a task: kill its process and mark it Cancelled.  The
-    /// background thread's completion event lands on a non-Running task
-    /// and is ignored by the completion handler.
+    /// Cancel a task: kill its process group lock-free and invalidate its active
+    /// `run_id` so any late completion event is dropped before touching diagnostics.
     pub fn cancel(&mut self, id: TaskId) {
-        if let Some(slot) = self.running.get(&id)
-            && let Ok(mut guard) = slot.lock()
-            && let Some(child) = guard.as_mut()
-        {
-            crate::util::proctree::kill_tree_hard(child.id() as i32);
-            logging::LogErr::log_warn(child.kill());
+        self.active_runs.remove(&id);
+        if let Some(handle) = self.running.remove(&id) {
+            handle.cancelled.store(true, Ordering::SeqCst);
+            let pid = handle.pid.load(Ordering::SeqCst);
+            if pid > 0 {
+                crate::util::proctree::kill_tree_hard(pid);
+            }
         }
-        self.running.remove(&id);
         if let Some(task) = self.tasks.get_mut(&id)
             && matches!(task.status, TaskStatus::Running | TaskStatus::Pending)
         {
             task.status = TaskStatus::Cancelled;
         }
+    }
+
+    /// True if `run_id` is still the current active run for `id`.
+    /// Synthetic test events pass `run_id == 0`, which is accepted unless the
+    /// task was explicitly cancelled.
+    pub fn is_current_run(&self, id: TaskId, run_id: u64) -> bool {
+        if let Some(task) = self.tasks.get(&id)
+            && task.status == TaskStatus::Cancelled
+        {
+            return false;
+        }
+        if run_id == 0 {
+            return true;
+        }
+        self.active_runs.get(&id) == Some(&run_id)
     }
 
     /// Called from `process_background_event` when a task exits with code 0.

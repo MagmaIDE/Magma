@@ -166,12 +166,13 @@ fn handle_task_event(ed: &mut Editor, event: crate::task::Event) {
         }
         Event::RunCompleted {
             id,
+            run_id,
             exit_code,
             stdout,
             stderr,
             duration_ms,
         } => {
-            handle_task_run_completed(ed, id, exit_code, stdout, stderr, duration_ms);
+            handle_task_run_completed(ed, id, run_id, exit_code, stdout, stderr, duration_ms);
         }
     }
 }
@@ -181,11 +182,16 @@ fn handle_task_event(ed: &mut Editor, event: crate::task::Event) {
 fn handle_task_run_completed(
     ed: &mut Editor,
     id: u64,
+    run_id: u64,
     exit_code: i32,
     stdout: String,
     stderr: String,
     duration_ms: u64,
 ) {
+    if !ed.task_scheduler.is_current_run(id, run_id) {
+        return;
+    }
+    ed.task_scheduler.active_runs.remove(&id);
     use crate::task::TaskOutput;
     let output = TaskOutput {
         stdout,

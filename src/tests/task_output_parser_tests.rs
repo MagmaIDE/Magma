@@ -114,6 +114,7 @@ fn run_completed_populates_last_task_result() {
         &mut ed,
         BackgroundEvent::Task(TaskEvent::RunCompleted {
             id,
+            run_id: 0,
             exit_code: 0,
             stdout: "ok\n".into(),
             stderr: String::new(),
@@ -153,6 +154,7 @@ fn task_history_tracks_all_runs_and_supports_select_and_close() {
         &mut ed,
         BackgroundEvent::Task(TaskEvent::RunCompleted {
             id: id1,
+            run_id: 0,
             exit_code: 0,
             stdout: "done\n".into(),
             stderr: String::new(),
@@ -169,6 +171,7 @@ fn task_history_tracks_all_runs_and_supports_select_and_close() {
         &mut ed,
         BackgroundEvent::Task(TaskEvent::RunCompleted {
             id: id2,
+            run_id: 0,
             exit_code: 1,
             stdout: String::new(),
             stderr: "boom\n".into(),

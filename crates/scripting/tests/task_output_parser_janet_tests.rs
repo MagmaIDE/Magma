@@ -78,6 +78,7 @@ fn rust_plugin_parses_cargo_build_success_and_failure() {
         &mut ed,
         BackgroundEvent::Task(TaskEvent::RunCompleted {
             id: build_id,
+            run_id: 0,
             exit_code: 0,
             stdout: String::new(),
             stderr: "   Compiling app v0.1.0 (/repo)\n    Finished `dev` profile in 0.42s\n".into(),
@@ -108,6 +109,7 @@ error: aborting due to 1 previous error
         &mut ed,
         BackgroundEvent::Task(TaskEvent::RunCompleted {
             id: build_id,
+            run_id: 0,
             exit_code: 101,
             stdout: String::new(),
             stderr: stderr.into(),
@@ -177,6 +179,7 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         &mut ed,
         BackgroundEvent::Task(TaskEvent::RunCompleted {
             id: test_id,
+            run_id: 0,
             exit_code: 101,
             stdout: stdout.into(),
             stderr: String::new(),
