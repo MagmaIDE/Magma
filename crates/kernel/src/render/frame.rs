@@ -254,13 +254,26 @@ pub fn horizontal_extent(ed: &dyn RenderHost, buf_id: usize) -> usize {
         .unwrap_or(0)
         .min(total_lines.saturating_sub(1));
     let tab_w = int_option(ed, "tab-width", 4);
+    let rev = buf.revision();
     let mut max_cells = 0usize;
     for line in top..(top + visible).min(total_lines) {
         if let Some(text) = buf.line(line) {
-            max_cells = max_cells.max(
+            let cells = if let Some(cache) = ed.row_layouts() {
+                let line_start = buf.line_start_offset(line).unwrap_or(0);
+                cache
+                    .get_or_build(
+                        (buf_id, line_start, tab_w),
+                        &text,
+                        rev,
+                        tab_w,
+                        ed.glyph_widths(),
+                    )
+                    .cells()
+            } else {
                 crate::render::row_layout::RowLayout::build(&text, 0, tab_w, ed.glyph_widths())
-                    .cells(),
-            );
+                    .cells()
+            };
+            max_cells = max_cells.max(cells);
         }
     }
     max_cells

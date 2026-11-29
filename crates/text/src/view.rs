@@ -183,24 +183,45 @@ impl BufferView {
     /// start can land mid-line after an edit on its line; the next
     /// tree-sitter recompute re-snaps it, so no extra handling here.
     fn transform_annotations(&mut self, txn: &EditTransaction) {
-        let map = |v: &Vec<(usize, usize, String)>| -> Vec<(usize, usize, String)> {
-            v.iter()
-                .filter_map(|(a, b, f)| {
-                    Self::transform_range(txn, (*a, *b)).map(|(a, b)| (a, b, f.clone()))
-                })
-                .collect()
+        let Some(min_edit_start) = txn.edits.iter().map(|e| e.edit.start()).min() else {
+            return;
         };
-        let map_range = |v: &Vec<(usize, usize)>| -> Vec<(usize, usize)> {
-            v.iter()
-                .filter_map(|&(a, b)| Self::transform_range(txn, (a, b)))
-                .collect()
+        let transform_spans = |v: &mut Vec<(usize, usize, String)>| {
+            v.retain_mut(|(a, b, _)| {
+                if *b <= min_edit_start {
+                    return true;
+                }
+                match Self::transform_range(txn, (*a, *b)) {
+                    Some((na, nb)) => {
+                        *a = na;
+                        *b = nb;
+                        true
+                    }
+                    None => false,
+                }
+            });
         };
-        self.highlights = map(&self.highlights);
+        let transform_ranges = |v: &mut Vec<(usize, usize)>| {
+            v.retain_mut(|(a, b)| {
+                if *b <= min_edit_start {
+                    return true;
+                }
+                match Self::transform_range(txn, (*a, *b)) {
+                    Some((na, nb)) => {
+                        *a = na;
+                        *b = nb;
+                        true
+                    }
+                    None => false,
+                }
+            });
+        };
+        transform_spans(&mut self.highlights);
         for layer in self.highlight_layers.values_mut() {
-            *layer = map(layer);
+            transform_spans(layer);
         }
-        self.folds = map_range(&self.folds);
-        self.fold_ranges = map_range(&self.fold_ranges);
+        transform_ranges(&mut self.folds);
+        transform_ranges(&mut self.fold_ranges);
     }
 
     // ── Content mutations (delegate to Buffer, cursor transforms) ──

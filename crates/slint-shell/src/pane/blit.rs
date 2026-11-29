@@ -291,85 +291,92 @@ pub fn blit_minimap(
     };
     let row_h = (h as f32 / total as f32).clamp(1.5, 3.0);
 
-    // collect highlights
-    let mut hl: Vec<(usize, usize, String)> = Vec::new();
+    let base_fg = ed.theme_color("fg");
+
+    // Pre-resolve highlight face colors once (zero per-highlight String clones)
+    // and sort by start offset so sampled lines scan highlights monotonically.
+    let mut hl: Vec<(usize, usize, (u8, u8, u8))> = Vec::new();
     if let Some(v) = ed.view_of_buffer(buf_id) {
-        for (s, e, f) in &v.highlights {
-            hl.push((*s, *e, f.clone()));
-        }
-        for layer in v.highlight_layers.values() {
-            for (s, e, f) in layer {
-                hl.push((*s, *e, f.clone()));
+        let mut push_spans = |spans: &[(usize, usize, String)]| {
+            for (s, e, f) in spans {
+                let color = ed.faces.get(f.as_str()).map(|st| st.fg).unwrap_or(base_fg);
+                hl.push((*s, *e, color));
             }
+        };
+        push_spans(&v.highlights);
+        for layer in v.highlight_layers.values() {
+            push_spans(layer);
         }
     }
-
-    let base_fg = ed.theme_color("fg");
+    hl.sort_by_key(|(s, e, _)| (*s, *e));
 
     let mut line_idx = 0usize;
     let mut row = 0usize;
+    let mut hl_cursor = 0usize;
     while line_idx < total {
-        if line_idx.is_multiple_of(step) {
-            let span = buf.line_span(line_idx).unwrap_or(0..0);
-            let text = buf.slice(span.start, span.end);
-            let trimmed = text.trim_end();
-            let chars = trimmed.chars().count();
-            if chars > 0 {
-                let indent = text.len() - text.trim_start_matches([' ', '\t']).len();
-                let indent_px = (indent.min(32) as f32 / 2.0 * 1.8).min(32.0) as i32;
-                let bar_px =
-                    (((chars.min(64) as f32 / 64.0) * (MINIMAP_W as f32 - 8.0)).max(1.0)) as u32;
-                let y = (row as f32 * row_h) as u32;
-                let bar_h = (row_h * 0.66).max(1.0) as u32;
+        let span = buf.line_span(line_idx).unwrap_or(0..0);
+        while hl_cursor < hl.len() && hl[hl_cursor].1 <= span.start {
+            hl_cursor += 1;
+        }
+        let text = buf.slice(span.start, span.end);
+        let trimmed = text.trim_end();
+        let chars = trimmed.chars().count();
+        if chars > 0 {
+            let indent = text.len() - text.trim_start_matches([' ', '\t']).len();
+            let indent_px = (indent.min(32) as f32 / 2.0 * 1.8).min(32.0) as i32;
+            let bar_px =
+                (((chars.min(64) as f32 / 64.0) * (MINIMAP_W as f32 - 8.0)).max(1.0)) as u32;
+            let y = (row as f32 * row_h) as u32;
+            let bar_h = (row_h * 0.66).max(1.0) as u32;
 
-                // runs
-                let mut runs: Vec<(usize, (u8, u8, u8))> = Vec::new();
-                for (i, _) in trimmed.char_indices() {
-                    let byte = span.start + i;
-                    let face = hl
-                        .iter()
-                        .rev()
-                        .find(|(s, e, _)| *s <= byte && byte < *e)
-                        .map(|(_, _, f)| f.as_str());
-                    let color = face
-                        .and_then(|f| ed.faces.get(f))
-                        .map(|st| st.fg)
-                        .unwrap_or(base_fg);
-                    let col = trimmed[..i].chars().count();
-                    match runs.last_mut() {
-                        Some((_, c)) if *c == color => {}
-                        _ => runs.push((col, color)),
-                    }
+            let mut runs: Vec<(usize, (u8, u8, u8))> = Vec::new();
+            let mut local_hl = hl_cursor;
+            for (col, (i, _)) in trimmed.char_indices().enumerate() {
+                let byte = span.start + i;
+                while local_hl < hl.len() && hl[local_hl].1 <= byte {
+                    local_hl += 1;
                 }
-                let mut prev_col = 0usize;
-                for (i, (col, color)) in runs.iter().enumerate() {
-                    let next_col = runs.get(i + 1).map(|(c, _)| *c).unwrap_or(chars);
-                    let run_w = (((next_col - prev_col) as f32 / chars as f32) * bar_px as f32)
-                        .max(1.0) as u32;
-                    if run_w >= 1 {
-                        let x0 = 4
-                            + indent_px as u32
-                            + ((prev_col as f32 / chars as f32) * bar_px as f32) as u32;
-                        for py in 0..bar_h {
-                            for px in 0..run_w {
-                                let xi = x0 + px;
-                                let yi = y + py;
-                                if xi < w && yi < h {
-                                    let o = ((yi * w + xi) * 4) as usize;
-                                    dst[o] = color.0;
-                                    dst[o + 1] = color.1;
-                                    dst[o + 2] = color.2;
-                                    dst[o + 3] = 255;
-                                }
+                let mut color = base_fg;
+                let mut k = local_hl;
+                while k < hl.len() && hl[k].0 <= byte {
+                    if byte < hl[k].1 {
+                        color = hl[k].2;
+                    }
+                    k += 1;
+                }
+                match runs.last_mut() {
+                    Some((_, c)) if *c == color => {}
+                    _ => runs.push((col, color)),
+                }
+            }
+            let mut prev_col = 0usize;
+            for (i, (col, color)) in runs.iter().enumerate() {
+                let next_col = runs.get(i + 1).map(|(c, _)| *c).unwrap_or(chars);
+                let run_w = (((next_col - prev_col) as f32 / chars as f32) * bar_px as f32)
+                    .max(1.0) as u32;
+                if run_w >= 1 {
+                    let x0 = 4
+                        + indent_px as u32
+                        + ((prev_col as f32 / chars as f32) * bar_px as f32) as u32;
+                    for py in 0..bar_h {
+                        for px in 0..run_w {
+                            let xi = x0 + px;
+                            let yi = y + py;
+                            if xi < w && yi < h {
+                                let o = ((yi * w + xi) * 4) as usize;
+                                dst[o] = color.0;
+                                dst[o + 1] = color.1;
+                                dst[o + 2] = color.2;
+                                dst[o + 3] = 255;
                             }
                         }
                     }
-                    prev_col = *col;
                 }
+                prev_col = *col;
             }
-            row += 1;
         }
-        line_idx += 1;
+        row += 1;
+        line_idx += step;
     }
 
     // viewport rect

@@ -24,6 +24,9 @@ pub trait RenderHost {
     fn glyph_widths(&self) -> &HashMap<char, u8>;
     fn gutter_width(&self, total_lines: usize) -> usize;
     fn panes(&self) -> &[Pane];
+    fn row_layouts(&self) -> Option<&crate::render::row_layout::RowLayoutCache> {
+        None
+    }
 }
 
 impl RenderHost for Editor {
@@ -49,6 +52,10 @@ impl RenderHost for Editor {
 
     fn panes(&self) -> &[Pane] {
         self.view_tree.panes()
+    }
+
+    fn row_layouts(&self) -> Option<&crate::render::row_layout::RowLayoutCache> {
+        Some(&self.row_layouts)
     }
 }
 
