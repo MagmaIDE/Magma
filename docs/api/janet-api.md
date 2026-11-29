@@ -1559,7 +1559,23 @@ Register a language provider for `lang`.  `type` is `"lsp"` (default) or `"trees
 
 ### `(semantic/diagnostics buf-id)` → `[[line col severity message] …]`
 
-Return typed diagnostics for the buffer's file path.  `severity` is one of `"error"`, `"warning"`, `"info"`, `"hint"`.  Diagnostics are populated from LSP `textDocument/publishDiagnostics` notifications.
+Return typed diagnostics for the buffer's file path.  `severity` is one of `"error"`, `"warning"`, `"info"`, `"hint"`.  Diagnostics are populated from LSP `textDocument/publishDiagnostics` notifications or plugin analyzers.
+
+### `(semantic/publish-symbols path lang symbols)` → integer
+
+Replace the indexed symbols for `path` with `[name kind line col &opt doc]` entries and update the project graph, returning the count published.
+
+### `(semantic/publish-references path refs)` → integer
+
+Add `[name line col]` symbol reference entries for `path` to the semantic index, returning the count published.
+
+### `(semantic/publish-dependencies path deps)` → integer
+
+Add dependency file edges from `path` to each path in `deps` in the project graph, returning the count published.
+
+### `(semantic/publish-diagnostics server path diagnostics)` → integer
+
+Publish `[line col severity message &opt end-line end-col]` diagnostics tagged with `server` provenance for `path`, merging with other servers and returning the merged count.
 
 ---
 

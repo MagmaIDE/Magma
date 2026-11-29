@@ -68,13 +68,17 @@ impl LanguageProvider for TreesitterLanguageProvider {
     }
 
     fn symbols(&self, text: &str) -> Vec<Symbol> {
+        let Some(tree) = ts_registry::parse_tree(&self.language_name, text) else {
+            return vec![];
+        };
         let text_bytes = text.as_bytes();
         let mut out: Vec<Symbol> = Vec::new();
         let mut seen_spans: std::collections::HashSet<(usize, usize)> =
             std::collections::HashSet::new();
 
         for (query_src, default_kind) in Self::symbol_queries() {
-            let Some(captures) = ts_registry::run_query(&self.language_name, text, query_src)
+            let Some(captures) =
+                ts_registry::query_parsed(&self.language_name, &tree, text, query_src)
             else {
                 continue;
             };

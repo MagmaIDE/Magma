@@ -415,6 +415,7 @@ mod search_api;
 mod selection_api;
 #[cfg(feature = "janet")]
 mod semantic_api;
+mod semantic_publish_api;
 #[cfg(feature = "janet")]
 mod snippet_api;
 #[cfg(feature = "janet")]
