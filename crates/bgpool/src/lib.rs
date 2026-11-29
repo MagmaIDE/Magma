@@ -110,22 +110,30 @@ impl<E> Pool<E> {
         }
         let semaphore = lane.semaphore(&self.lanes);
         let lanes = self.lanes.clone();
-        self.spawn_blocking(move || {
-            // Coalescing: a newer ticket for this key means the input is
-            // already outdated — skip without occupying a lane slot.
-            if let Some(key) = &coalesce_key {
-                let guard = lanes.superseded.lock().unwrap_or_else(|e| e.into_inner());
-                if guard.get(key).is_some_and(|&current| current != ticket) {
-                    return;
-                }
+        let runtime = self.runtime.clone();
+        self.runtime.spawn(async move {
+            let is_superseded = || {
+                coalesce_key.as_ref().is_some_and(|key| {
+                    let guard = lanes.superseded.lock().unwrap_or_else(|e| e.into_inner());
+                    guard.get(key).is_some_and(|&current| current != ticket)
+                })
+            };
+            // Coalescing: skip without occupying a lane slot or blocking thread.
+            if is_superseded() {
+                return;
             }
-            // spawn_blocking threads carry a runtime Handle; block on the
-            // lane's semaphore there.
-            let Ok(permit) = tokio::runtime::Handle::current().block_on(semaphore.acquire()) else {
+            let Ok(permit) = semaphore.acquire_owned().await else {
                 return;
             };
-            f();
-            drop(permit);
+            if is_superseded() {
+                return;
+            }
+            let _ = runtime
+                .spawn_blocking(move || {
+                    let _permit = permit;
+                    f();
+                })
+                .await;
         });
     }
 
