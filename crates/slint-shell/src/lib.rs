@@ -139,6 +139,7 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         gutter_sig: 0,
         image_pane_key: 0,
         rendered_revision: u64::MAX,
+        refresh_scheduled: false,
         message: String::new(),
         workspace,
         tree_nodes: Vec::new(),
@@ -439,7 +440,7 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         let weak = app.as_weak();
         timer.start(
             slint::TimerMode::Repeated,
-            Duration::from_millis(20),
+            Duration::from_millis(16),
             move || {
                 let Ok(mut s) = state.try_borrow_mut() else {
                     return;
@@ -519,6 +520,7 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
                     || s.rendered_revision != sync::revision_of(&s.editor)
                 {
                     s.editor.frame_dirty = false;
+                    s.refresh_scheduled = false;
                     sync::refresh(&weak, s);
                 }
             },

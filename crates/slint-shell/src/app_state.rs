@@ -76,6 +76,8 @@ pub(crate) struct AppState {
     pub(crate) gutter_sig: u64,
     pub(crate) image_pane_key: u64,
     pub(crate) rendered_revision: u64,
+    /// True while a coalesced next-turn `refresh()` is already queued.
+    pub(crate) refresh_scheduled: bool,
     pub(crate) message: String,
     pub(crate) workspace: WorkspaceRuntime,
     pub(crate) tree_nodes: Vec<FileNode>,

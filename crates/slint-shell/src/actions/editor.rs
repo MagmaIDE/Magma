@@ -20,7 +20,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             let Some(key) = input::translate_key(&text, ctrl, shift, alt, meta) else {
                 return;
             };
-            let mut s = state.borrow_mut();
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
             // An open context menu dismisses on the first key: Escape
             // consumes it, everything else closes it and flows on.
             if s.context_menu.is_some() {
@@ -90,16 +92,34 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 return;
             }
             kernel::input::dispatch_key(&mut s.editor, &key);
-            s.editor.dispatch_events_scoped();
             s.editor.frame_dirty = true;
-            refresh(&weak, &mut s);
+            let already_scheduled = s.refresh_scheduled;
+            if !already_scheduled {
+                s.refresh_scheduled = true;
+            }
+            drop(s);
+            if !already_scheduled {
+                let state_cb = Rc::clone(&state);
+                let weak_cb = weak.clone();
+                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                    if let Ok(mut s) = state_cb.try_borrow_mut() {
+                        s.refresh_scheduled = false;
+                        if s.editor.frame_dirty {
+                            s.editor.frame_dirty = false;
+                            refresh(&weak_cb, &mut s);
+                        }
+                    }
+                });
+            }
         });
     }
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_tab_clicked(move |index| {
-            let mut s = state.borrow_mut();
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
             let idx = index.max(0) as usize;
             let tabs = tabs::collect_tabs(&s.editor);
             if let Some(tab) = tabs.get(idx) {
@@ -117,7 +137,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_tab_closed(move |index| {
-            let mut s = state.borrow_mut();
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
             let idx = index.max(0) as usize;
             let tabs = tabs::collect_tabs(&s.editor);
             if let Some(tab) = tabs.get(idx) {
@@ -135,7 +157,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_rail_selected(move |index| {
-            let mut s = state.borrow_mut();
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
             if s.rail == index {
                 s.sidebar_open = !s.sidebar_open;
             } else {
@@ -155,7 +179,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_outline_clicked(move |line, col| {
-            let mut s = state.borrow_mut();
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
             let mut args = HashMap::new();
             args.insert(
                 "line".to_string(),
@@ -181,7 +207,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_outline_toggle_collapse(move |id| {
-            let mut s = state.borrow_mut();
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
             let id = id.to_string();
             if !s.outline_collapsed.remove(&id) {
                 s.outline_collapsed.insert(id);
@@ -193,7 +221,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_outline_toolbar(move |action| {
-            let mut s = state.borrow_mut();
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
             match action.as_str() {
                 "filter" => {
                     s.outline_filter_active = !s.outline_filter_active;
@@ -221,7 +251,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_outline_filter_edited(move || {
-            let mut s = state.borrow_mut();
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
             if let Some(a) = weak.upgrade() {
                 s.outline_filter = a.get_outline_filter().to_string();
             }
@@ -232,7 +264,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_outline_refresh(move || {
-            let mut s = state.borrow_mut();
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
             let buf_key = kernel::input::focused_buffer_id(&s.editor);
             kernel::outline::request(&mut s.editor, buf_key);
             refresh(&weak, &mut s);
@@ -242,7 +276,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_refactor_preview_apply(move || {
-            let mut s = state.borrow_mut();
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
             if let Some(pending) = s.editor.pending_refactor.take() {
                 let count = pending.files.len();
                 kernel::semantic::edit_apply::apply_workspace_edit(&mut s.editor, &pending.edit_json);
@@ -256,7 +292,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_refactor_preview_cancel(move || {
-            let mut s = state.borrow_mut();
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
             s.editor.pending_refactor = None;
             s.message = "Refactor cancelled".into();
             s.editor.frame_dirty = true;
@@ -267,7 +305,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_menu_opened(move |title, x| {
-            let mut s = state.borrow_mut();
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
             let width = weak
                 .upgrade()
                 .map(|a| {
@@ -285,7 +325,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_command(move |command| {
-            let mut s = state.borrow_mut();
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
             let command = command.to_string();
             match command.as_str() {
                 "open-project-dialog" => {
