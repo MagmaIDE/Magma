@@ -28,8 +28,8 @@ pub struct TerminalSession {
     pub cwd: PathBuf,
     pub screen: TerminalScreen,
     pub(crate) writer: Arc<Mutex<Box<dyn std::io::Write + Send>>>,
-    /// Mutex, not bare: `dyn MasterPty` is Send but not Sync, and `Editor`
-    /// must stay Sync (it is shared across threads via `Arc<RwLock<Editor>>`).
+    /// Mutex, not bare: `dyn MasterPty` is Send but not Sync, keeping
+    /// `TerminalSession` Sync when held inside shared containers.
     pub(crate) master: Mutex<Box<dyn MasterPty + Send>>,
     /// PTY child pid, for whole-group kills.  The PTY shell is a session
     /// leader, so signaling -pid covers its entire subtree.

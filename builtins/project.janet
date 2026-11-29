@@ -130,19 +130,26 @@
       (var in-members false)
       (each line lines
         (def trimmed (string/trim line))
-        (when (= trimmed "[workspace]")
-          (set in-workspace true))
-        (when in-workspace
-          (when (= trimmed "members = [")
-            (set in-members true))
-          (when in-members
-            (def m (string/find "=" trimmed))
-            (when m (set in-members false)))
-          (when (and in-members (string/find "\"" trimmed))
-            (def member-name (string/trim (string/replace-all "\"" "" (string/replace-all "," "" trimmed))))
-            (def member-root (string root "/" member-name))
-            (when (project/path-exists? member-root)
-              (array/push members {:name member-name :root member-root})))))))
+        (cond
+          (= trimmed "[workspace]")
+          (set in-workspace true)
+          (and in-workspace (string/has-prefix? "[" trimmed))
+          (do (set in-workspace false) (set in-members false))
+          in-workspace
+          (do
+            (when (and (string/has-prefix? "members" trimmed) (string/find "[" trimmed))
+              (set in-members true))
+            (when in-members
+              (each part (string/split "," trimmed)
+                (when-let [q1 (string/find "\"" part)]
+                  (def rest (string/slice part (+ q1 1)))
+                  (when-let [q2 (string/find "\"" rest)]
+                    (def member-name (string/trim (string/slice rest 0 q2)))
+                    (def member-root (string root "/" member-name))
+                    (when (and (> (length member-name) 0) (project/path-exists? member-root))
+                      (array/push members {:name member-name :root member-root})))))
+              (when (string/find "]" trimmed)
+                (set in-members false))))))))
 
   (when (project/path-exists? package-json)
     (def content (project/fs-read package-json))

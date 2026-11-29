@@ -167,7 +167,7 @@ pub struct StatusMessage {
 }
 
 /// The single source of truth for all editor state.
-/// All access is guarded by `Arc<RwLock<Editor>>`.
+/// Single-owner: accessed exclusively on the foreground thread.
 pub struct Editor {
     pub buffers: slab::Slab<Arc<Mutex<Buffer>>>,
     /// Per-window view state (indexed by buffer slab key).
@@ -180,6 +180,7 @@ pub struct Editor {
     pub events: EventBus,
     pub commands: CommandRegistry,
     pub keymaps: KeymapManager,
+    pub user_keybinds: Vec<crate::state::settings::PersistedKeybind>,
     pub fs: Box<dyn FileSystem>,
     pub running: bool,
     /// A quit was attempted while buffers had unsaved changes.  Frontends
@@ -372,6 +373,7 @@ impl Editor {
             events: EventBus::new(),
             commands: CommandRegistry::new(),
             keymaps: KeymapManager::new(),
+            user_keybinds: Vec::new(),
             fs,
             running: true,
             quit_refused: false,

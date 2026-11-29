@@ -73,6 +73,7 @@ pub fn bootstrap(
         rt.init(&mut editor);
         editor.runtime = Some(rt);
     }
+    crate::state::settings::apply_user_keybinds(&mut editor);
 
     {
         use crate::event::keys;

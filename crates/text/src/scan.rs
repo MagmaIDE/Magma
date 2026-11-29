@@ -128,6 +128,79 @@ impl Buffer {
         last
     }
 
+    /// Byte offset of the first ASCII case-insensitive occurrence of `needle`
+    /// at/after `from`, across chunk boundaries.  `needle` must be ASCII.
+    pub fn find_sub_ascii_ci_from(&self, from: usize, needle: &str) -> Option<usize> {
+        if needle.is_empty() || !needle.is_ascii() {
+            return None;
+        }
+        let needle_bytes = needle.as_bytes();
+        let n = needle_bytes.len();
+        let start = from.min(self.len());
+        let mut prev_end = start;
+        let mut carry = Vec::new();
+        let (chunks, chunk0) = self.rope_handle().chunks_from(start);
+        let mut carry_base = chunk0;
+        for chunk in chunks {
+            let mut window = std::mem::take(&mut carry);
+            window.extend_from_slice(chunk.as_bytes());
+            let win_end = carry_base + window.len();
+            if window.len() >= n {
+                for r in 0..=window.len() - n {
+                    if window[r..r + n].eq_ignore_ascii_case(needle_bytes) {
+                        let abs = carry_base + r;
+                        if abs >= start && abs + n > prev_end {
+                            return Some(abs);
+                        }
+                    }
+                }
+            }
+            prev_end = win_end;
+            let keep = window.len().saturating_sub(n - 1);
+            carry = window[keep..].to_vec();
+            carry_base += keep;
+        }
+        None
+    }
+
+    /// Byte offset of the last ASCII case-insensitive occurrence of `needle`
+    /// ending at or before `before`.  `needle` must be ASCII.
+    pub fn rfind_sub_ascii_ci_before(&self, before: usize, needle: &str) -> Option<usize> {
+        if needle.is_empty() || !needle.is_ascii() {
+            return None;
+        }
+        let needle_bytes = needle.as_bytes();
+        let n = needle_bytes.len();
+        let end = before.min(self.len());
+        let mut last: Option<usize> = None;
+        let mut carry = Vec::new();
+        let (chunks, chunk0) = self.rope_handle().chunks_from(0);
+        let mut carry_base = chunk0;
+        for chunk in chunks {
+            let mut window = std::mem::take(&mut carry);
+            window.extend_from_slice(chunk.as_bytes());
+            let win_end = carry_base + window.len();
+            if window.len() >= n {
+                for r in 0..=window.len() - n {
+                    let abs = carry_base + r;
+                    if abs + n > end {
+                        break;
+                    }
+                    if window[r..r + n].eq_ignore_ascii_case(needle_bytes) {
+                        last = Some(abs);
+                    }
+                }
+            }
+            if win_end > end {
+                break;
+            }
+            let keep = window.len().saturating_sub(n - 1);
+            carry = window[keep..].to_vec();
+            carry_base += keep;
+        }
+        last
+    }
+
     /// Chunk-fed `(byte offset, char)` pairs over `[from, to)` — the
     /// substrate for depth-matching braces and word walks.
     pub fn char_span(&self, from: usize, to: usize) -> impl Iterator<Item = (usize, char)> + '_ {

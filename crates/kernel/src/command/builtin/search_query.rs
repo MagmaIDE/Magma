@@ -8,8 +8,9 @@ use regex::Regex;
 pub enum SearchQuery {
     /// Case-sensitive literal — the chunk-scan fast path.
     Literal(String),
-    /// Regex (also carries case-insensitive literals, compiled as an
-    /// escaped pattern so both share one matcher).
+    /// Case-insensitive ASCII literal — chunk-scanned without materializing the buffer.
+    LiteralAsciiCi(String),
+    /// Regex (and non-ASCII case-insensitive literals).
     Regex(Regex),
 }
 
@@ -23,8 +24,13 @@ impl SearchQuery {
             return Err("empty search pattern".to_string());
         }
         let ci = smart_case_insensitive(pattern);
-        if !regex_mode && !ci {
-            return Ok(SearchQuery::Literal(pattern.to_string()));
+        if !regex_mode {
+            if !ci {
+                return Ok(SearchQuery::Literal(pattern.to_string()));
+            }
+            if pattern.is_ascii() {
+                return Ok(SearchQuery::LiteralAsciiCi(pattern.to_string()));
+            }
         }
         let body = if regex_mode {
             pattern.to_string()
@@ -49,6 +55,9 @@ impl SearchQuery {
             SearchQuery::Literal(needle) => buf
                 .find_sub_from(from, needle)
                 .map(|at| (at, at + needle.len())),
+            SearchQuery::LiteralAsciiCi(needle) => buf
+                .find_sub_ascii_ci_from(from, needle)
+                .map(|at| (at, at + needle.len())),
             SearchQuery::Regex(re) => {
                 let from = from.min(buf.len());
                 let text = buf.slice(from, buf.len());
@@ -69,6 +78,9 @@ impl SearchQuery {
             SearchQuery::Literal(needle) => buf
                 .rfind_sub_before(before, needle)
                 .map(|at| (at, at + needle.len())),
+            SearchQuery::LiteralAsciiCi(needle) => buf
+                .rfind_sub_ascii_ci_before(before, needle)
+                .map(|at| (at, at + needle.len())),
             SearchQuery::Regex(re) => {
                 let before = before.min(buf.len());
                 let text = buf.slice(0, before);
@@ -85,7 +97,7 @@ impl SearchQuery {
     /// (`$1`, `${name}`) in regex mode, verbatim otherwise.
     pub fn expand(&self, matched: &str, replacement: &str) -> String {
         match self {
-            SearchQuery::Literal(_) => replacement.to_string(),
+            SearchQuery::Literal(_) | SearchQuery::LiteralAsciiCi(_) => replacement.to_string(),
             SearchQuery::Regex(re) => {
                 let Some(caps) = re.captures(matched) else {
                     return replacement.to_string();
@@ -113,6 +125,18 @@ impl SearchQuery {
                 let mut at = from;
                 while out.len() < limit {
                     match buf.find_sub_from(at, needle) {
+                        Some(s) => {
+                            out.push((s, s + needle.len()));
+                            at = s + needle.len();
+                        }
+                        None => break,
+                    }
+                }
+            }
+            SearchQuery::LiteralAsciiCi(needle) => {
+                let mut at = from;
+                while out.len() < limit {
+                    match buf.find_sub_ascii_ci_from(at, needle) {
                         Some(s) => {
                             out.push((s, s + needle.len()));
                             at = s + needle.len();

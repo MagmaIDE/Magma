@@ -10,12 +10,23 @@ const SETTINGS_FILE: &str = "settings.json";
 const SECRET_PREFIX: &str = "agent.api-key.";
 const OAUTH_PREFIX: &str = "agent.oauth.";
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PersistedKeybind {
+    pub layer: String,
+    #[serde(default)]
+    pub old_key: String,
+    pub new_key: String,
+    pub command: String,
+}
+
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 struct PersistedSettings {
     #[serde(default)]
     options: std::collections::HashMap<String, String>,
     #[serde(default)]
     data_sources: Vec<crate::storage::workspace::PersistedDataSource>,
+    #[serde(default)]
+    keybinds: Vec<PersistedKeybind>,
 }
 
 fn is_secret_option(name: &str) -> bool {
@@ -94,31 +105,38 @@ pub fn load_settings_from(dir: &Path, ed: &mut super::Editor) {
             .collect();
         ed.db.next_id_after_restore();
     }
-}
-
-/// Write current options to the settings file and sync secrets to the
-/// secrets file.
-pub fn save_settings(ed: &super::Editor) {
-    save_settings_to(&config_dir(), ed);
-}
-
-pub fn save_settings_to(dir: &Path, ed: &super::Editor) {
-    logging::LogErr::log_err(std::fs::create_dir_all(dir));
-    let mut file_options = std::collections::HashMap::new();
-    // Rewriting the whole file: data-source passwords and anything else
-    // already stored survive untouched, dropped agent secrets fall away.
-    let mut stored_secrets = super::secrets::load_all(dir);
-    stored_secrets.retain(|account, _| !is_secret_option(account));
-    for (name, value) in &ed.options {
-        if is_secret_option(name) {
-            if !value.is_empty() {
-                stored_secrets.insert(name.clone(), value.clone());
-            }
-            continue;
-        }
-        file_options.insert(name.clone(), value.clone());
+    if !settings.keybinds.is_empty() {
+        ed.user_keybinds = settings.keybinds;
+        apply_user_keybinds(ed);
     }
-    super::secrets::save_all(dir, &stored_secrets);
+}
+
+/// Apply persisted user keybinding overrides to the live keymap manager.
+pub fn apply_user_keybinds(ed: &mut super::Editor) {
+    for kb in &ed.user_keybinds {
+        if kb.layer.is_empty() || kb.layer == "global" {
+            if !kb.old_key.is_empty() {
+                ed.keymaps.unset(&kb.old_key);
+            }
+            ed.keymaps.set(&kb.new_key, &kb.command);
+        } else {
+            if !kb.old_key.is_empty() {
+                ed.keymaps.unset_layer(&kb.layer, &kb.old_key);
+            }
+            ed.keymaps.set_layer(&kb.layer, &kb.new_key, &kb.command);
+        }
+    }
+}
+
+/// Snapshot of settings ready to be serialized off the foreground thread.
+struct SettingsSnapshot {
+    dir: PathBuf,
+    options: std::collections::HashMap<String, String>,
+    data_sources: Vec<crate::storage::workspace::PersistedDataSource>,
+    keybinds: Vec<PersistedKeybind>,
+}
+
+fn snapshot_settings(dir: PathBuf, ed: &super::Editor) -> SettingsSnapshot {
     let data_sources = ed
         .db
         .sources
@@ -138,13 +156,57 @@ pub fn save_settings_to(dir: &Path, ed: &super::Editor) {
             path: None,
         })
         .collect();
+    SettingsSnapshot {
+        dir,
+        options: ed.options.clone(),
+        data_sources,
+        keybinds: ed.user_keybinds.clone(),
+    }
+}
+
+fn write_snapshot(snap: SettingsSnapshot) {
+    logging::LogErr::log_err(std::fs::create_dir_all(&snap.dir));
+    let mut file_options = std::collections::HashMap::new();
+    // Rewriting the whole file: data-source passwords and anything else
+    // already stored survive untouched, dropped agent secrets fall away.
+    let mut stored_secrets = super::secrets::load_all(&snap.dir);
+    stored_secrets.retain(|account, _| !is_secret_option(account));
+    for (name, value) in &snap.options {
+        if is_secret_option(name) {
+            if !value.is_empty() {
+                stored_secrets.insert(name.clone(), value.clone());
+            }
+            continue;
+        }
+        file_options.insert(name.clone(), value.clone());
+    }
+    super::secrets::save_all(&snap.dir, &stored_secrets);
     let settings = PersistedSettings {
         options: file_options,
-        data_sources,
+        data_sources: snap.data_sources,
+        keybinds: snap.keybinds,
     };
     if let Ok(content) = serde_json::to_string_pretty(&settings) {
-        write_private(&dir.join(SETTINGS_FILE), &content);
+        write_private(&snap.dir.join(SETTINGS_FILE), &content);
     }
+}
+
+/// Write current options and keybinds to the settings file and sync secrets
+/// to the secrets file.  Offloads disk I/O to the maintenance lane when a
+/// background runtime is active so the UI thread never blocks.
+pub fn save_settings(ed: &super::Editor) {
+    let snap = snapshot_settings(config_dir(), ed);
+    if let Some(bg) = &ed.background {
+        bg.spawn_on(bgpool::Lane::Maintenance, Some("save-settings"), move || {
+            write_snapshot(snap);
+        });
+    } else {
+        write_snapshot(snap);
+    }
+}
+
+pub fn save_settings_to(dir: &Path, ed: &super::Editor) {
+    write_snapshot(snapshot_settings(dir.to_path_buf(), ed));
 }
 
 /// Secrets sit in the same directory; keep both files owner-only where the

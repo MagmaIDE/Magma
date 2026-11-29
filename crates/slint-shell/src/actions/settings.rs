@@ -155,14 +155,29 @@ pub(crate) fn install_window(
                 return;
             }
             let mut s = state.borrow_mut();
-            if layer.is_empty() || layer == "global" {
-                s.editor.keymaps.unset(&old_key);
-                s.editor.keymaps.set(&new_key, &command);
+            let layer_str = layer.to_string();
+            let old_str = old_key.to_string();
+            let cmd_str = command.to_string();
+            if layer_str.is_empty() || layer_str == "global" {
+                s.editor.keymaps.unset(&old_str);
+                s.editor.keymaps.set(&new_key, &cmd_str);
             } else {
-                s.editor.keymaps.unset_layer(&layer, &old_key);
-                s.editor.keymaps.set_layer(&layer, &new_key, &command);
+                s.editor.keymaps.unset_layer(&layer_str, &old_str);
+                s.editor.keymaps.set_layer(&layer_str, &new_key, &cmd_str);
             }
-            s.message = format!("Rebound `{command}` to `{new_key}`");
+            s.editor
+                .user_keybinds
+                .retain(|kb| !(kb.layer == layer_str && kb.command == cmd_str));
+            s.editor
+                .user_keybinds
+                .push(kernel::state::settings::PersistedKeybind {
+                    layer: layer_str,
+                    old_key: old_str,
+                    new_key: new_key.clone(),
+                    command: cmd_str.clone(),
+                });
+            kernel::state::persist::save_settings(&s.editor);
+            s.message = format!("Rebound `{cmd_str}` to `{new_key}`");
             s.settings_rows_dirty = true;
             refresh(&weak, &mut s);
         });
