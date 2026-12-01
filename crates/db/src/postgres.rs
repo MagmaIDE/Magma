@@ -9,9 +9,9 @@ use tokio_postgres::types::Type;
 use tokio_postgres::{Client, NoTls, Row};
 
 use crate::{
-    Child, ColumnMeta, Connection as DbConnection, Dialect, DbEngine, DbValue, DataSource,
-    EditResult, FolderKind, ForeignKeyMeta, FunctionMeta, IndexMeta, NodeRef,
-    QueryOutcome, TableKind, TableMeta, block_on, split_statements,
+    Child, ColumnMeta, Connection as DbConnection, DataSource, DbEngine, DbValue, Dialect,
+    EditResult, FolderKind, ForeignKeyMeta, FunctionMeta, IndexMeta, NodeRef, QueryOutcome,
+    TableKind, TableMeta, block_on, split_statements,
 };
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -273,14 +273,26 @@ impl PostgresEngine {
                     .await
                     .map_err(err)?;
                 rows.into_iter()
-                    .map(|r| Ok(Child::Schema { name: r.try_get(0).map_err(err)? }))
+                    .map(|r| {
+                        Ok(Child::Schema {
+                            name: r.try_get(0).map_err(err)?,
+                        })
+                    })
                     .collect::<Result<_, String>>()?
             }
             NodeRef::Schema { .. } => vec![
-                Child::Folder { kind: FolderKind::Tables },
-                Child::Folder { kind: FolderKind::Views },
-                Child::Folder { kind: FolderKind::Sequences },
-                Child::Folder { kind: FolderKind::Functions },
+                Child::Folder {
+                    kind: FolderKind::Tables,
+                },
+                Child::Folder {
+                    kind: FolderKind::Views,
+                },
+                Child::Folder {
+                    kind: FolderKind::Sequences,
+                },
+                Child::Folder {
+                    kind: FolderKind::Functions,
+                },
             ],
             NodeRef::Folder { schema, kind, .. } => {
                 let relkinds: &str = match kind {
@@ -362,7 +374,12 @@ impl PostgresEngine {
                     .into_iter()
                     .map(|meta| Child::Column { meta })
                     .collect();
-                children.extend(detail.foreign_keys.into_iter().map(|meta| Child::ForeignKey { meta }));
+                children.extend(
+                    detail
+                        .foreign_keys
+                        .into_iter()
+                        .map(|meta| Child::ForeignKey { meta }),
+                );
                 children.extend(detail.indexes.into_iter().map(|meta| Child::Index { meta }));
                 children
             }
@@ -370,7 +387,13 @@ impl PostgresEngine {
     }
 
     async fn table_detail_async(&mut self, node: &NodeRef) -> Result<TableMeta, String> {
-        let NodeRef::Table { database, schema, name, is_view } = node else {
+        let NodeRef::Table {
+            database,
+            schema,
+            name,
+            is_view,
+        } = node
+        else {
             return Err("not a table node".to_string());
         };
         let qualified = format!("{}.{}", quote(schema), quote(name));
@@ -477,7 +500,11 @@ impl PostgresEngine {
             database: database.clone(),
             schema: schema.clone(),
             name: name.clone(),
-            kind: if *is_view { TableKind::View } else { TableKind::Table },
+            kind: if *is_view {
+                TableKind::View
+            } else {
+                TableKind::Table
+            },
             columns,
             primary_key,
             foreign_keys,
@@ -504,7 +531,10 @@ impl PostgresEngine {
                         type_name: c.type_().name().to_string(),
                     })
                     .collect();
-                let all_supported = prepared.columns().iter().all(|c| supports(c.type_().clone()));
+                let all_supported = prepared
+                    .columns()
+                    .iter()
+                    .all(|c| supports(c.type_().clone()));
                 let (rows_out, truncated) = if all_supported {
                     let rows = self.client.query(&prepared, &[]).await.map_err(err)?;
                     collect_rows(&rows, max_rows)
@@ -513,7 +543,11 @@ impl PostgresEngine {
                     // arrays…) render through a text-cast wrapper query so
                     // the grid still shows something honest.
                     let wrapper = cast_wrapper(prepared.columns(), &text);
-                    let rows = self.client.query(wrapper.as_str(), &[]).await.map_err(err)?;
+                    let rows = self
+                        .client
+                        .query(wrapper.as_str(), &[])
+                        .await
+                        .map_err(err)?;
                     let mut out = Vec::new();
                     let mut truncated = false;
                     for row in &rows {
@@ -633,36 +667,22 @@ fn typed_value(row: &Row, i: usize) -> Result<DbValue, String> {
     let ty = row.columns()[i].type_().clone();
     Ok(match ty {
         Type::BOOL => nullable::<bool>(row, i)?.map_or(DbValue::Null, DbValue::Bool),
-        Type::INT2 => nullable::<i16>(row, i)?.map_or(DbValue::Null, |v| DbValue::Integer(v as i64)),
-        Type::INT4 => nullable::<i32>(row, i)?.map_or(DbValue::Null, |v| DbValue::Integer(v as i64)),
+        Type::INT2 => {
+            nullable::<i16>(row, i)?.map_or(DbValue::Null, |v| DbValue::Integer(v as i64))
+        }
+        Type::INT4 => {
+            nullable::<i32>(row, i)?.map_or(DbValue::Null, |v| DbValue::Integer(v as i64))
+        }
         Type::INT8 | Type::OID => nullable::<i64>(row, i)?.map_or(DbValue::Null, DbValue::Integer),
         Type::FLOAT4 => nullable::<f32>(row, i)?.map_or(DbValue::Null, |v| DbValue::Real(v as f64)),
         Type::FLOAT8 => nullable::<f64>(row, i)?.map_or(DbValue::Null, DbValue::Real),
         Type::BYTEA => nullable::<Vec<u8>>(row, i)?.map_or(DbValue::Null, DbValue::Blob),
         Type::TIMESTAMPTZ | Type::TIMESTAMP => nullable::<std::time::SystemTime>(row, i)?
-            .map_or(DbValue::Null, |t| DbValue::Text(civil_timestamp(t))),
+            .map_or(DbValue::Null, |t| {
+                DbValue::Timestamp(chrono::DateTime::<chrono::Utc>::from(t).naive_utc())
+            }),
         _ => nullable::<String>(row, i)?.map_or(DbValue::Null, DbValue::Text),
     })
-}
-
-fn civil_timestamp(t: std::time::SystemTime) -> String {
-    let d = t
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    let secs = d.as_secs();
-    let days = secs / 86_400;
-    let z = days as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let da = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let mo = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    let yy = if mo <= 2 { y + 1 } else { y };
-    let rem = secs % 86_400;
-    format!("{yy:04}-{mo:02}-{da:02} {:02}:{:02}:{:02}", rem / 3600, rem / 60 % 60, rem % 60)
 }
 
 fn cast_wrapper(cols: &[tokio_postgres::Column], sql: &str) -> String {
@@ -686,7 +706,10 @@ fn is_select_shaped(sql: &str) -> bool {
             break;
         }
     }
-    let word: String = rest.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+    let word: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect();
     matches!(
         word.to_ascii_lowercase().as_str(),
         "select" | "values" | "table" | "show" | "explain" | "with"

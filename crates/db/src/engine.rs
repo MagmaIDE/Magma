@@ -204,10 +204,6 @@ impl Connection {
         self.with_engine(|e| e.table_detail(node))
     }
 
-    #[cfg(test)]
-    pub(crate) fn catalog(&self) -> Result<crate::Catalog, String> {
-        self.with_engine(|e| e.catalog())
-    }
 
     #[cfg(test)]
     pub(crate) fn execute_script(

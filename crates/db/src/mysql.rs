@@ -9,9 +9,9 @@ use mysql_async::prelude::*;
 use mysql_async::{Conn, Opts, OptsBuilder, SslOpts, Value};
 
 use crate::{
-    Child, ColumnMeta, Connection as DbConnection, Dialect, DbEngine, DbValue, DataSource,
-    EditResult, FolderKind, ForeignKeyMeta, FunctionMeta, IndexMeta, NodeRef,
-    QueryOutcome, TableKind, TableMeta, block_on, split_statements,
+    Child, ColumnMeta, Connection as DbConnection, DataSource, DbEngine, DbValue, Dialect,
+    EditResult, FolderKind, ForeignKeyMeta, FunctionMeta, IndexMeta, NodeRef, QueryOutcome,
+    TableKind, TableMeta, block_on, split_statements,
 };
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -35,9 +35,17 @@ impl MySqlConnection {
             .ip_or_hostname(source.host.clone())
             .tcp_port(if source.port == 0 { 3306 } else { source.port })
             .prefer_socket(false)
-            .user(if source.user.is_empty() { None } else { Some(source.user.clone()) })
+            .user(if source.user.is_empty() {
+                None
+            } else {
+                Some(source.user.clone())
+            })
             .pass(password)
-            .db_name(if database.is_empty() { None } else { Some(database.clone()) })
+            .db_name(if database.is_empty() {
+                None
+            } else {
+                Some(database.clone())
+            })
             .ssl_opts(ssl.clone());
         let opts: Opts = builder.into();
         let mut conn = block_on(async {
@@ -53,9 +61,17 @@ impl MySqlConnection {
                     .ip_or_hostname(source.host.clone())
                     .tcp_port(if source.port == 0 { 3306 } else { source.port })
                     .prefer_socket(false)
-                    .user(if source.user.is_empty() { None } else { Some(source.user.clone()) })
+                    .user(if source.user.is_empty() {
+                        None
+                    } else {
+                        Some(source.user.clone())
+                    })
                     .pass(password)
-                    .db_name(if database.is_empty() { None } else { Some(database.clone()) })
+                    .db_name(if database.is_empty() {
+                        None
+                    } else {
+                        Some(database.clone())
+                    })
                     .into();
                 block_on(async {
                     tokio::time::timeout(CONNECT_TIMEOUT, Conn::new(plain))
@@ -83,8 +99,10 @@ impl MySqlConnection {
             Box::new(move || {
                 let _ = block_on(async {
                     let mut killer = Conn::new(opts.clone()).await.ok()?;
-                    let _: Vec<mysql_async::Row> =
-                        killer.exec(format!("KILL QUERY {server_id}"), ()).await.ok()?;
+                    let _: Vec<mysql_async::Row> = killer
+                        .exec(format!("KILL QUERY {server_id}"), ())
+                        .await
+                        .ok()?;
                     Some(())
                 });
             }),
@@ -124,9 +142,20 @@ fn value_of(v: Value) -> DbValue {
         Value::UInt(u) => DbValue::Integer(u as i64),
         Value::Float(f) => DbValue::Real(f as f64),
         Value::Double(f) => DbValue::Real(f),
-        Value::Date(y, m, d, hh, mm, ss, _) => {
-            DbValue::Text(format!("{y:04}-{m:02}-{d:02} {hh:02}:{mm:02}:{ss:02}"))
-        }
+        Value::Date(y, m, d, 0, 0, 0, _) => DbValue::Date(
+            chrono::NaiveDate::from_ymd_opt(y as i32, m as u32, d as u32).unwrap_or_default(),
+        ),
+        Value::Date(y, m, d, hh, mm, ss, _) => DbValue::Timestamp(
+            chrono::NaiveDate::from_ymd_opt(y as i32, m as u32, d as u32)
+                .unwrap_or_default()
+                .and_hms_opt(hh as u32, mm as u32, ss as u32)
+                .unwrap_or_default(),
+        ),
+        // MySQL TIME is a signed interval that may exceed 24h — not a
+        // wall-clock time, so it stays text.
+        Value::Time(neg, d, h, m, s, _) if !neg && d == 0 => DbValue::Time(
+            chrono::NaiveTime::from_hms_opt(h as u32, m as u32, s as u32).unwrap_or_default(),
+        ),
         Value::Time(neg, d, h, m, s, _) => {
             let sign = if neg { "-" } else { "" };
             DbValue::Text(format!("{sign}{d:02}d {h:02}:{m:02}:{s:02}"))
@@ -197,11 +226,8 @@ impl MySqlEngine {
     async fn introspect_async(&mut self, node: &NodeRef) -> Result<Vec<Child>, String> {
         Ok(match node {
             NodeRef::Root => {
-                let dbs: Vec<mysql_async::Row> = self
-                    .conn
-                    .exec("SHOW DATABASES", ())
-                    .await
-                    .map_err(err)?;
+                let dbs: Vec<mysql_async::Row> =
+                    self.conn.exec("SHOW DATABASES", ()).await.map_err(err)?;
                 dbs.into_iter()
                     .filter_map(|r| r.get::<String, _>(0))
                     .filter(|d| !SYSTEM_SCHEMAS.contains(&d.as_str()))
@@ -216,9 +242,15 @@ impl MySqlEngine {
                 // A MySQL "schema" is its database; show the folder set.
                 let _ = database;
                 vec![
-                    Child::Folder { kind: FolderKind::Tables },
-                    Child::Folder { kind: FolderKind::Views },
-                    Child::Folder { kind: FolderKind::Functions },
+                    Child::Folder {
+                        kind: FolderKind::Tables,
+                    },
+                    Child::Folder {
+                        kind: FolderKind::Views,
+                    },
+                    Child::Folder {
+                        kind: FolderKind::Functions,
+                    },
                 ]
             }
             NodeRef::Folder { database, kind, .. } => {
@@ -282,7 +314,12 @@ impl MySqlEngine {
                     .into_iter()
                     .map(|meta| Child::Column { meta })
                     .collect();
-                children.extend(detail.foreign_keys.into_iter().map(|meta| Child::ForeignKey { meta }));
+                children.extend(
+                    detail
+                        .foreign_keys
+                        .into_iter()
+                        .map(|meta| Child::ForeignKey { meta }),
+                );
                 children.extend(detail.indexes.into_iter().map(|meta| Child::Index { meta }));
                 children
             }
@@ -290,7 +327,13 @@ impl MySqlEngine {
     }
 
     async fn table_detail_async(&mut self, node: &NodeRef) -> Result<TableMeta, String> {
-        let NodeRef::Table { database, schema, name, is_view } = node else {
+        let NodeRef::Table {
+            database,
+            schema,
+            name,
+            is_view,
+        } = node
+        else {
             return Err("not a table node".to_string());
         };
         let db = database.as_str();
@@ -402,7 +445,11 @@ impl MySqlEngine {
             database: db.to_string(),
             schema: schema.clone(),
             name: table.to_string(),
-            kind: if *is_view { TableKind::View } else { TableKind::Table },
+            kind: if *is_view {
+                TableKind::View
+            } else {
+                TableKind::Table
+            },
             columns,
             primary_key,
             foreign_keys,
@@ -483,7 +530,10 @@ fn is_select_shaped(sql: &str) -> bool {
             break;
         }
     }
-    let word: String = rest.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+    let word: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect();
     matches!(
         word.to_ascii_lowercase().as_str(),
         "select" | "values" | "table" | "show" | "describe" | "desc" | "explain" | "with"
@@ -510,7 +560,25 @@ mod tests {
         ));
         assert_eq!(
             value_of(Value::Date(2024, 3, 14, 9, 30, 5, 0)),
-            DbValue::Text("2024-03-14 09:30:05".into())
+            DbValue::Timestamp(
+                chrono::NaiveDate::from_ymd_opt(2024, 3, 14)
+                    .unwrap()
+                    .and_hms_opt(9, 30, 5)
+                    .unwrap()
+            )
+        );
+        assert_eq!(
+            value_of(Value::Date(2024, 3, 14, 0, 0, 0, 0)),
+            DbValue::Date(chrono::NaiveDate::from_ymd_opt(2024, 3, 14).unwrap())
+        );
+        assert_eq!(
+            value_of(Value::Time(false, 0, 9, 30, 5, 0)),
+            DbValue::Time(chrono::NaiveTime::from_hms_opt(9, 30, 5).unwrap())
+        );
+        // Signed day-spanning TIME is an interval, not a clock time.
+        assert_eq!(
+            value_of(Value::Time(true, 1, 2, 3, 4, 0)),
+            DbValue::Text("-01d 02:03:04".into())
         );
     }
 

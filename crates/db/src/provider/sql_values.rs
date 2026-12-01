@@ -12,6 +12,10 @@ pub(super) fn typed(v: DbValue) -> DataValue {
         DbValue::Bool(b) => DataValue::Bool(b),
         DbValue::Integer(i) => DataValue::Int(i),
         DbValue::Real(f) => DataValue::Float(f),
+        DbValue::Decimal(d) => DataValue::Decimal(d),
+        DbValue::Date(d) => DataValue::Date(d),
+        DbValue::Time(t) => DataValue::Time(t),
+        DbValue::Timestamp(t) => DataValue::NaiveDateTime(t),
         DbValue::Text(t) => DataValue::from_string(t),
         DbValue::Blob(b) => DataValue::blob(b),
     }
@@ -23,10 +27,19 @@ fn db_value(v: &DataValue) -> DbValue {
         DataValue::Bool(b) => DbValue::Bool(*b),
         DataValue::Int(i) => DbValue::Integer(*i),
         DataValue::Float(f) => DbValue::Real(*f),
+        DataValue::Decimal(d) => DbValue::Decimal(*d),
+        DataValue::Date(d) => DbValue::Date(*d),
+        DataValue::Time(t) => DbValue::Time(*t),
+        DataValue::NaiveDateTime(t) => DbValue::Timestamp(*t),
+        DataValue::DateTime(_) | DataValue::Uuid(_) => DbValue::Text(other_text(v)),
         DataValue::Text(t) => DbValue::Text(t.to_string()),
         DataValue::Blob(b) => DbValue::Blob(b.to_vec()),
-        other => DbValue::Text(other.full_text()),
+        other => DbValue::Text(other_text(other)),
     }
+}
+
+fn other_text(v: &DataValue) -> String {
+    v.full_text()
 }
 
 /// SQL literal for a typed value.  Unsigned and decimal values render as

@@ -4,8 +4,8 @@
 //! between rows (the server statement keeps running — the TDS attention
 //! path is not wired yet).
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use futures::TryStreamExt;
@@ -13,9 +13,9 @@ use tiberius::{AuthMethod, Client, Config, EncryptionLevel};
 use tokio_util::compat::TokioAsyncWriteCompatExt;
 
 use crate::{
-    Child, ColumnMeta, Connection as DbConnection, Dialect, DbEngine, DbValue, DataSource,
-    EditResult, FolderKind, ForeignKeyMeta, FunctionMeta, IndexMeta, NodeRef,
-    QueryOutcome, TableKind, TableMeta, block_on, split_statements,
+    Child, ColumnMeta, Connection as DbConnection, DataSource, DbEngine, DbValue, Dialect,
+    EditResult, FolderKind, ForeignKeyMeta, FunctionMeta, IndexMeta, NodeRef, QueryOutcome,
+    TableKind, TableMeta, block_on, split_statements,
 };
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -57,7 +57,9 @@ impl SqlServerConnection {
         let addr = config.get_addr().to_string();
         let mut client = block_on(async {
             tokio::time::timeout(CONNECT_TIMEOUT, async {
-                let tcp = tokio::net::TcpStream::connect(&addr).await.map_err(|e| e.to_string())?;
+                let tcp = tokio::net::TcpStream::connect(&addr)
+                    .await
+                    .map_err(|e| e.to_string())?;
                 tcp.set_nodelay(true).ok();
                 Client::connect(config, tcp.compat_write())
                     .await
@@ -70,10 +72,7 @@ impl SqlServerConnection {
         let cancel = Arc::new(AtomicBool::new(false));
         let interrupt_flag = Arc::clone(&cancel);
         Ok(DbConnection::new(
-            Box::new(SqlServerEngine {
-                client,
-                                cancel,
-            }),
+            Box::new(SqlServerEngine { client, cancel }),
             Box::new(move || interrupt_flag.store(true, Ordering::SeqCst)),
             format!("SQL Server {version}"),
         ))
@@ -172,7 +171,10 @@ async fn text_rows_param(
     sql: &str,
     param: &str,
 ) -> Result<Vec<String>, String> {
-    let stream = client.query(sql, &[&param]).await.map_err(|e| e.to_string())?;
+    let stream = client
+        .query(sql, &[&param])
+        .await
+        .map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     let mut rows = stream.into_row_stream();
     while let Some(row) = rows.try_next().await.map_err(|e| e.to_string())? {
@@ -192,7 +194,10 @@ async fn param_rows(
     sql: &str,
     param: &str,
 ) -> Result<Vec<tiberius::Row>, String> {
-    let stream = client.query(sql, &[&param]).await.map_err(|e| e.to_string())?;
+    let stream = client
+        .query(sql, &[&param])
+        .await
+        .map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     let mut rows = stream.into_row_stream();
     while let Some(row) = rows.try_next().await.map_err(|e| e.to_string())? {
@@ -237,11 +242,21 @@ impl SqlServerEngine {
                     .collect()
             }
             NodeRef::Schema { .. } => vec![
-                Child::Folder { kind: FolderKind::Tables },
-                Child::Folder { kind: FolderKind::Views },
-                Child::Folder { kind: FolderKind::Functions },
+                Child::Folder {
+                    kind: FolderKind::Tables,
+                },
+                Child::Folder {
+                    kind: FolderKind::Views,
+                },
+                Child::Folder {
+                    kind: FolderKind::Functions,
+                },
             ],
-            NodeRef::Folder { database, schema, kind } => {
+            NodeRef::Folder {
+                database,
+                schema,
+                kind,
+            } => {
                 if *kind == FolderKind::Functions {
                     let sql = format!(
                         "SELECT o.name FROM {}.sys.objects o \
@@ -295,7 +310,12 @@ impl SqlServerEngine {
                     .into_iter()
                     .map(|meta| Child::Column { meta })
                     .collect();
-                children.extend(detail.foreign_keys.into_iter().map(|meta| Child::ForeignKey { meta }));
+                children.extend(
+                    detail
+                        .foreign_keys
+                        .into_iter()
+                        .map(|meta| Child::ForeignKey { meta }),
+                );
                 children.extend(detail.indexes.into_iter().map(|meta| Child::Index { meta }));
                 children
             }
@@ -303,10 +323,21 @@ impl SqlServerEngine {
     }
 
     async fn table_detail_async(&mut self, node: &NodeRef) -> Result<TableMeta, String> {
-        let NodeRef::Table { database, schema, name, is_view } = node else {
+        let NodeRef::Table {
+            database,
+            schema,
+            name,
+            is_view,
+        } = node
+        else {
             return Err("not a table node".to_string());
         };
-        let obj = format!("{}.{}.{}", bracket(database), bracket(schema), bracket(name));
+        let obj = format!(
+            "{}.{}.{}",
+            bracket(database),
+            bracket(schema),
+            bracket(name)
+        );
         let db = bracket(database);
 
         let col_sql = format!(
@@ -368,7 +399,11 @@ impl SqlServerEngine {
         let mut foreign_keys: Vec<ForeignKeyMeta> = Vec::new();
         for r in fk_rows {
             let get = |i: usize| -> String {
-                r.try_get::<&str, _>(i).ok().flatten().unwrap_or_default().to_string()
+                r.try_get::<&str, _>(i)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default()
+                    .to_string()
             };
             let cname = get(0);
             if let Some(fk) = foreign_keys.iter_mut().find(|f| f.name == cname) {
@@ -396,9 +431,19 @@ impl SqlServerEngine {
         let idx_rows = param_rows(&mut self.client, &idx_sql, &obj).await?;
         let mut indexes: Vec<IndexMeta> = Vec::new();
         for r in idx_rows {
-            let name = r.try_get::<&str, _>(0).ok().flatten().unwrap_or_default().to_string();
+            let name = r
+                .try_get::<&str, _>(0)
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .to_string();
             let unique = r.try_get::<bool, _>(1).ok().flatten().unwrap_or(false);
-            let col = r.try_get::<&str, _>(2).ok().flatten().unwrap_or_default().to_string();
+            let col = r
+                .try_get::<&str, _>(2)
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .to_string();
             if let Some(ix) = indexes.iter_mut().find(|i| i.name == name) {
                 ix.columns.push(col);
             } else {
@@ -414,7 +459,11 @@ impl SqlServerEngine {
             database: database.clone(),
             schema: schema.clone(),
             name: name.clone(),
-            kind: if *is_view { TableKind::View } else { TableKind::Table },
+            kind: if *is_view {
+                TableKind::View
+            } else {
+                TableKind::Table
+            },
             columns,
             primary_key,
             foreign_keys,
@@ -436,7 +485,11 @@ impl SqlServerEngine {
             let started = Instant::now();
             let text = stmt.text.clone();
             if is_select_shaped(&text) {
-                let stream = self.client.query(&text, &[]).await.map_err(|e| e.to_string())?;
+                let stream = self
+                    .client
+                    .query(&text, &[])
+                    .await
+                    .map_err(|e| e.to_string())?;
                 let mut outcome = QueryOutcome {
                     statement: text,
                     is_query: true,
@@ -502,7 +555,10 @@ fn cell_value(row: &tiberius::Row, i: usize) -> DbValue {
             match row.try_get::<$t, _>(i) {
                 Ok(Some(v)) => return $f(v),
                 Ok(None) => return DbValue::Null,
-                Err(e) => { logging::error!("mssql.rs:508: {e}"); {} }
+                Err(e) => {
+                    logging::error!("mssql.rs:508: {e}");
+                    {}
+                }
             }
         };
     }
@@ -512,13 +568,18 @@ fn cell_value(row: &tiberius::Row, i: usize) -> DbValue {
     typed!(i16, |v: i16| DbValue::Integer(v as i64));
     typed!(f64, |v: f64| DbValue::Real(v));
     typed!(f32, |v: f32| DbValue::Real(v as f64));
-    typed!(tiberius::numeric::Numeric, |v: tiberius::numeric::Numeric| DbValue::Text(
+    typed!(
+        tiberius::numeric::Numeric,
+        |v: tiberius::numeric::Numeric| {
+            DbValue::Decimal(v.to_string().parse().unwrap_or_default())
+        }
+    );
+    typed!(chrono::NaiveDateTime, |v: chrono::NaiveDateTime| {
+        DbValue::Timestamp(v)
+    });
+    typed!(tiberius::Uuid, |v: tiberius::Uuid| DbValue::Text(
         v.to_string()
     ));
-    typed!(chrono::NaiveDateTime, |v: chrono::NaiveDateTime| DbValue::Text(
-        v.format("%Y-%m-%d %H:%M:%S").to_string()
-    ));
-    typed!(tiberius::Uuid, |v: tiberius::Uuid| DbValue::Text(v.to_string()));
     typed!(&str, |v: &str| DbValue::Text(v.to_string()));
     typed!(&[u8], |v: &[u8]| if v.len() > 8
         && v.iter()
@@ -545,9 +606,34 @@ fn is_select_shaped(sql: &str) -> bool {
             break;
         }
     }
-    let word: String = rest.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+    let word: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect();
     matches!(
         word.to_ascii_lowercase().as_str(),
         "select" | "values" | "table" | "with"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cell_values_keep_numeric_and_temporal_types() {
+        // The ladder decodes by trying each type; a numeric column yields
+        // an exact Decimal, a datetime column a NaiveDateTime.
+        let value = DbValue::Decimal(rust_decimal::Decimal::new(1050, 2));
+        assert_eq!(value.render(), "10.50");
+        assert_eq!(value.kind(), "number");
+        let ts = DbValue::Timestamp(
+            chrono::NaiveDate::from_ymd_opt(2024, 5, 1)
+                .unwrap()
+                .and_hms_opt(12, 0, 0)
+                .unwrap(),
+        );
+        assert_eq!(ts.render(), "2024-05-01 12:00:00");
+        assert_eq!(ts.kind(), "datetime");
+    }
 }

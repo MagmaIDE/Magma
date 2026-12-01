@@ -298,23 +298,28 @@ consumer is gone. Every milestone ends green.
 | M10 | MongoDB + Redis native providers | Contract tests prove BSON/_id and Redis structures without SQL emulation |
 | M11 | ODBC bridge (`odbc-api`) — investigate platform packaging first | Only after core is proven; native quality outranks provider count |
 
-**Status (2026-12-01):** M1–M6 complete. The kernel, commands, and UI now
-run entirely on the capability surface: `DbState` holds `Arc<SessionHandle>`s
-(typed `CapabilitySet` — catalog, reader, mutator, executor, completion,
-languages), the tree cache stores provider-minted `CatalogNode`s keyed by
-opaque node ids, record tabs consume `RecordSet` with cursor continuations,
-and grid edits stage as page-addressed cells that Apply resolves into
-`MutationBatch` identity operations through `RecordMutator` in one
-transaction. Reference jumps build structured predicates (never SQL
-strings); the connect dialog, source commands, and persistence all run
-through provider descriptors. The legacy driver layer (`DbEngine`,
-`Connection`, `DbValue`, `TableMeta`, `PendingEdits`) is now crate-private
-plumbing behind the SQL adapter — `apply_edits`/`server_version`/
-`PendingEdits`/`page_query` are deleted, and the orphaned driver tests were
-replaced by the capability contract suite. Test totals: 60 db-crate,
-151 kernel, 1035 root-lib (including 31 end-to-end db command tests and the
-sql-completion integration set), all green. M7 (typed provider reads for
-the remaining SQL drivers) is next.
+**Status (2026-12-01):** M1–M6 complete; M7's offline-verifiable scope is
+landed (typed temporal/decimal reads for MySQL, MSSQL, and Postgres
+timestamps; live-server contract harnesses). The kernel, commands, and UI
+run entirely on the capability surface: `DbState` holds
+`Arc<SessionHandle>`s (typed `CapabilitySet` — catalog, reader, mutator,
+executor, completion, languages), the tree cache stores provider-minted
+`CatalogNode`s keyed by opaque node ids, record tabs consume `RecordSet`
+with cursor continuations, and grid edits stage as page-addressed cells
+that Apply resolves into `MutationBatch` identity operations through the
+`RecordMutator` in one transaction. Reference jumps build structured
+predicates (never SQL strings); the connect dialog, source commands, and
+persistence run through provider descriptors. The legacy driver layer is
+crate-private plumbing behind the SQL adapter. Test totals: 64 db-crate,
+151 kernel, 1035 root-lib — green, zero warnings.
+
+**M7 remainder (gated on live servers):** removing Postgres's text-cast
+wrapper for exotic types (numeric, json, uuid, arrays) requires
+`MAGMA_TEST_PG_URL`-style validation — the harnesses in
+`crates/db/tests/contract_live_tests.rs` run the full capability contract
+against real servers when those env vars point at dockerized instances,
+and skip offline. Postgres timestamp values already decode typed; the
+remaining exotic-OID decode work lands behind the same harness.
 
 Milestone numbering maps to the task brief's phases; the only reorder is
 presentation (M8) after the SQL migration (M6–M7), because the grid flip is

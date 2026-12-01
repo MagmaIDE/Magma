@@ -6,9 +6,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use db::model::{CatalogNode, DataValue, NodeId, NodeKind, RecordIdentity, ResourceDescriptor, RecordSet, TypeCategory};
 use db::provider::{
-    CatalogCapability, ConnectionConfig, ConnectionParams, Credentials, Filter, MutationBatch,
-    MutationOp, MutationResult, Predicate, PredicateOp, QueryExecutor, QueryRequest, ReadRequest,
-    RecordMutator, RecordReader, SessionHandle, SortKey, StatementResult, sql_registry,
+    ConnectionConfig, ConnectionParams, Credentials, Filter, MutationBatch, MutationOp,
+    MutationResult, Predicate, PredicateOp, QueryRequest, ReadRequest, SessionHandle, SortKey,
+    StatementResult, sql_registry,
 };
 
 /// Capability-surface helpers: the contract tests go through the session
