@@ -3,6 +3,8 @@
 //! engines.
 
 pub mod capabilities;
+pub mod http_def;
+pub mod http_runtime;
 pub mod language;
 pub mod registry;
 pub mod request;
@@ -14,10 +16,16 @@ mod sql_read;
 mod sql_values;
 
 pub use capabilities::{CatalogCapability, QueryExecutor, RecordMutator, RecordReader};
+pub use http_def::{
+    HTTP_PROVIDER_FORMAT_VERSION, HttpAuthDef, HttpCapabilityName, HttpCatalogDef, HttpMethod,
+    HttpProviderDef, HttpQueryDef, HttpReadDef,
+};
+pub use http_runtime::HttpProviderFactory;
 pub use language::{CompletionKind, LanguageDescriptor, SQL_LANGUAGE, StatementSplitter};
 pub use registry::{
     ConnectionConfig, ConnectionParams, Credentials, FormField, FormKind, ProviderCategory,
-    ProviderDescriptor, ProviderFactory, ProviderId, ProviderRegistry,
+    ProviderDescriptor, ProviderFactory, ProviderId, ProviderRegistry, global_registry,
+    list_providers, register_provider, unregister_provider,
 };
 pub use request::{
     Filter, MutationBatch, MutationOp, MutationResult, OutputColumn, Predicate, PredicateOp,

@@ -819,6 +819,22 @@ Return an array of subscription IDs for the named event.
 
 ---
 
+## db/ — Declarative Database Providers
+
+### `(db/provider-register json-def)` → bool
+
+Validate a declarative HTTP/JSON provider definition (versioned format, relative endpoint allow-list, secret-field enforcement, and capability verification) and register it in the provider registry. Requires the `Network` capability.
+
+### `(db/provider-unregister id)` → bool
+
+Remove a dynamically registered database provider by id; signals an error if `id` names a built-in provider. Requires the `Network` capability.
+
+### `(db/provider-list)` → `[table …]`
+
+Return an array of tables describing every registered database provider (`:id`, `:label`, `:version`, `:category`).
+
+---
+
 ## fs/ — Filesystem Primitives
 
 ### `(fs/cwd)` → string

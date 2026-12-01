@@ -417,6 +417,8 @@ mod selection_api;
 mod semantic_api;
 mod semantic_publish_api;
 #[cfg(feature = "janet")]
+mod db_provider_api;
+#[cfg(feature = "janet")]
 mod snippet_api;
 #[cfg(feature = "janet")]
 mod special_buffer_api;

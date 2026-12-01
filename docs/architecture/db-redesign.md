@@ -329,6 +329,13 @@ validate and parse typed values; `db-grid-set-null` stages explicit NULLs), and
 value viewer drawer are wired across `db::model::view`, `kernel` (`db-set-view-mode`,
 `db-toggle-viewer`), and `slint-shell` (`DatabaseDataView`).
 
+**M9 complete:** Declarative HTTP/JSON provider definitions (`http_def.rs`) and
+Rust-owned HTTP runtime (`http_runtime.rs`) land with strict format versioning,
+relative-path allow-listing, `FormKind::Secret` enforcement for auth fields, and
+capability verification. `db/provider-register`, `db/provider-unregister`, and
+`db/provider-list` are exposed to Janet behind `Capability::Network`, documented
+in `docs/api/janet-api.md`, and verified in `db_provider_janet_tests.rs`.
+
 Milestone numbering maps to the task brief's phases; the only reorder is
 presentation (M8) after the SQL migration (M6–M7), because the grid flip is
 the riskiest consumer change and must not block provider work.

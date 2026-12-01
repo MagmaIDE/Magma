@@ -266,4 +266,41 @@ impl ProviderRegistry {
     pub fn is_empty(&self) -> bool {
         self.factories.is_empty()
     }
+
+    pub fn unregister(&mut self, id: &str) -> bool {
+        let before = self.factories.len();
+        self.factories.retain(|f| f.descriptor().id.as_str() != id);
+        self.factories.len() != before
+    }
+}
+
+static BUILTIN_IDS: &[&str] = &["sqlite", "postgres", "mysql", "mariadb", "mssql", "mongodb", "redis"];
+
+static GLOBAL_REGISTRY: std::sync::LazyLock<std::sync::RwLock<ProviderRegistry>> =
+    std::sync::LazyLock::new(|| {
+        let mut reg = ProviderRegistry::new();
+        super::sql_provider::register_sql_providers(&mut reg);
+        std::sync::RwLock::new(reg)
+    });
+
+pub fn global_registry() -> &'static std::sync::RwLock<ProviderRegistry> {
+    &GLOBAL_REGISTRY
+}
+
+pub fn register_provider(factory: Box<dyn ProviderFactory>) -> Result<(), String> {
+    let mut guard = GLOBAL_REGISTRY.write().unwrap_or_else(|e| e.into_inner());
+    guard.register(factory)
+}
+
+pub fn unregister_provider(id: &str) -> Result<bool, String> {
+    if BUILTIN_IDS.contains(&id) {
+        return Err(format!("cannot unregister built-in provider '{id}'"));
+    }
+    let mut guard = GLOBAL_REGISTRY.write().unwrap_or_else(|e| e.into_inner());
+    Ok(guard.unregister(id))
+}
+
+pub fn list_providers() -> Vec<ProviderDescriptor> {
+    let guard = GLOBAL_REGISTRY.read().unwrap_or_else(|e| e.into_inner());
+    guard.providers().into_iter().cloned().collect()
 }

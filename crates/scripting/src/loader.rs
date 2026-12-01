@@ -169,6 +169,7 @@ pub fn init_vm() {
         regs.extend(super::picker_api::register());
         regs.extend(super::preview_api::register());
         regs.extend(super::notifications_api::register());
+        regs.extend(super::db_provider_api::register());
         regs.extend(super::status_api::register());
         regs.extend(super::plugin_query_api::register());
         regs.extend(super::plugin_state_api::register());
