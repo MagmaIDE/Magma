@@ -3,9 +3,32 @@
 //! Re-blits only when a signature changes, so status, tabs, and terminal
 //! output updates do not touch the editor pixels.
 
+use kernel::render::CursorPaint;
+use kernel::render::damage::{SurfaceDamage, render_frame_damaged};
 use kernel::render::surface::{Style, Surface};
 
 use crate::{AppState, AppWindow, pane};
+
+/// Consume accumulated kernel invalidation and repaint the text `Surface` only
+/// when editor content, gutter, overlays, or viewport size actually changed.
+pub(crate) fn render_and_sync_surface(
+    app: &AppWindow,
+    state: &mut AppState,
+    ppx: f32,
+    force_full: bool,
+) {
+    let (mask, mut damage) = state.editor.invalidation.take();
+    if force_full || state.surface_sig == 0 {
+        damage = SurfaceDamage::Full;
+    } else if !mask.needs_surface_repaint() {
+        return;
+    }
+    if damage.is_empty() {
+        damage = SurfaceDamage::Full;
+    }
+    render_frame_damaged(&state.editor, &mut state.surface, CursorPaint::Skip, &damage);
+    sync_pane_images(app, state, ppx);
+}
 
 /// Intrinsic size of a blitted buffer in logical pixels.  The image elements
 /// are drawn at exactly this size: stretching them to the view spreads the

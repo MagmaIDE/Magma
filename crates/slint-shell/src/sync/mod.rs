@@ -21,18 +21,17 @@ pub(crate) mod terminal;
 mod tool_windows;
 mod tree;
 
-pub(crate) use geometry::{editor_grid, revision_of, ModelGate};
+pub(crate) use geometry::{ModelGate, editor_grid, revision_of};
 
 use std::time::Duration;
 
+use kernel::render::frame::sync_viewport_scroll;
 use slint::ComponentHandle;
-use kernel::render::frame::{render_frame_with, sync_viewport_scroll};
 
 use crate::actions::picker;
 use crate::new_project;
 use crate::pane;
 use crate::{AppState, AppWindow, logical_size, projection, theme};
-use kernel::render::CursorPaint;
 use kernel::state::Editor;
 
 const STATUS_TTL: Duration = Duration::from_secs(6);
@@ -106,7 +105,10 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
                 state.containers_open = false;
                 continue;
             }
-            if request == "containers" || request == "containers:k8s" || request == "containers:toggle" {
+            if request == "containers"
+                || request == "containers:k8s"
+                || request == "containers:toggle"
+            {
                 if request == "containers:toggle" {
                     state.containers_open = !state.containers_open;
                 } else {
@@ -198,18 +200,19 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     let (logical_w, _) = logical_size(&app);
     if viewport_ready {
         let (cols, rows) = editor_grid(&app, state.cell_w, state.cell_h);
-        if state.surface.width != cols as u16 || state.surface.height != rows as u16 {
+        let resized = state.surface.width != cols as u16 || state.surface.height != rows as u16;
+        if resized {
             state.surface.resize(cols as u16, rows as u16);
             ed.view_tree.resize(cols as u16, rows as u16);
             state.rendered_revision = u64::MAX;
             state.surface_sig = 0;
             state.gutter_sig = 0;
         }
+        let rev_changed = state.rendered_revision != revision_of(ed);
         sync_viewport_scroll(ed);
         // Caret and completion popup are native overlays (a grid-stamped
         // caret can only color whole cells); the kernel draws neither.
-        render_frame_with(ed, &mut state.surface, CursorPaint::Skip);
-        render::sync_pane_images(&app, state, ppx);
+        render::render_and_sync_surface(&app, state, ppx, resized || rev_changed);
     } else {
         // Hold the pane blank until the layout is honest — a surface sized
         // from stub geometry would paint only part of the view.
@@ -248,7 +251,7 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     state.m_progress.set(projection::progress_tasks(ed), |m| {
         app.set_progress_tasks(m)
     });
-        {
+    {
         let cards = projection::notification_cards(ed);
         let model = std::rc::Rc::new(slint::VecModel::from(cards));
         app.set_notifications(slint::ModelRc::new(model));
@@ -378,9 +381,11 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     containers::sync(&app, state);
     run_config::sync(&app, state);
     state.editor.file_conflicts.retain(|c| {
-        state.editor.buffers.get(c.buf_key).is_some_and(|arc| {
-            arc.lock().unwrap_or_else(|e| e.into_inner()).modified()
-        })
+        state
+            .editor
+            .buffers
+            .get(c.buf_key)
+            .is_some_and(|arc| arc.lock().unwrap_or_else(|e| e.into_inner()).modified())
     });
     if let Some(conflict) = state.editor.file_conflicts.first() {
         app.set_file_conflict_visible(true);

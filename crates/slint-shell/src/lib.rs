@@ -471,7 +471,6 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
                         kernel::command::execute_command(&mut s.editor, "quit", &HashMap::new());
                 }
                 s.workspace.maintain(&mut s.editor);
-                let mut changed = false;
                 // Budgeted drain: a burst of loaded session buffers or walk
                 // batches must not turn one tick into a long callback — the
                 // rest continue next tick.
@@ -480,16 +479,12 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
                 let _editor_scope = scripting::EditorScope::new(&mut s.editor);
                 while let Ok(event) = s.bg_receiver.try_recv() {
                     process_background_event(&mut s.editor, event);
-                    changed = true;
                     if std::time::Instant::now() >= drain_deadline {
                         break;
                     }
                 }
                 #[cfg(feature = "janet")]
                 drop(_editor_scope);
-                if changed {
-                    s.editor.frame_dirty = true;
-                }
                 // Caret blink: reset to visible on any mutation, otherwise
                 // toggle the phase every ~400 ms so the caret blinks while idle.
                 let now = std::time::Instant::now();
