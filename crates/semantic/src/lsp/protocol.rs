@@ -53,12 +53,12 @@ pub(super) fn dispatch<S: EventSink>(core: &Arc<Core>, language_id: &str, sink: 
                     diagnostics,
                 });
             }
-            "experimental/serverStatus" => {
-                if params.get("quiescent").and_then(Value::as_bool) == Some(true) {
-                    sink.send(Event::Quiescent {
-                        language: language_id.to_string(),
-                    });
-                }
+            "experimental/serverStatus"
+                if params.get("quiescent").and_then(Value::as_bool) == Some(true) =>
+            {
+                sink.send(Event::Quiescent {
+                    language: language_id.to_string(),
+                });
             }
             "$/progress" => {
                 let token = params
@@ -261,15 +261,12 @@ pub(super) fn dispatch<S: EventSink>(core: &Arc<Core>, language_id: &str, sink: 
                         buf_key: p.buf_key,
                         revision: p.revision,
                     },
-                    other => {
-                        let event = lsp_response_event(
-                            language_id,
-                            other,
-                            &result.map(|r| r.to_string()).unwrap_or_default(),
-                            p,
-                        );
-                        event
-                    }
+                    other => lsp_response_event(
+                        language_id,
+                        other,
+                        &result.map(|r| r.to_string()).unwrap_or_default(),
+                        p,
+                    ),
                 };
                 sink.send(event);
             }

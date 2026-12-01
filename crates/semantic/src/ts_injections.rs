@@ -95,14 +95,14 @@ fn pair_query_captures(
         }
         if name == "injection.language" {
             pending_lang = Some(normalize_lang(text[*start..*end].trim()));
-        } else if name == "injection.content" {
-            if let Some(lang) = pending_lang.take() {
-                out.push(InjectionRange {
-                    start_byte: *start,
-                    end_byte: *end,
-                    language: lang,
-                });
-            }
+        } else if name == "injection.content"
+            && let Some(lang) = pending_lang.take()
+        {
+            out.push(InjectionRange {
+                start_byte: *start,
+                end_byte: *end,
+                language: lang,
+            });
         }
     }
     out

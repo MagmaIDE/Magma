@@ -17,7 +17,9 @@ pub static TS_LANGUAGES: Mutex<Option<HashMap<String, tree_sitter::Language>>> =
 /// tree — the source is stable per mode, so the cache stays tiny.  Dropped
 /// whenever a grammar is (re)registered, since a query is bound to the
 /// language it was compiled against.
-static COMPILED_QUERIES: LazyLock<Mutex<HashMap<(String, String), Arc<tree_sitter::Query>>>> =
+type QueryCache = HashMap<(String, String), Arc<tree_sitter::Query>>;
+
+static COMPILED_QUERIES: LazyLock<Mutex<QueryCache>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn with_language_map<F, R>(f: F) -> R

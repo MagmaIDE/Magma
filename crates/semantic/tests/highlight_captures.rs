@@ -68,8 +68,7 @@ fn words(text: &str) -> Vec<(usize, &str)> {
 /// paints: within the layer, the last span covering a byte wins.
 fn winning_scope_at(caps: &[(usize, usize, String)], byte: usize) -> Option<(usize, usize, String)> {
     caps.iter()
-        .filter(|(start, end, _)| *start <= byte && byte < *end)
-        .last()
+        .rfind(|(start, end, _)| *start <= byte && byte < *end)
         .cloned()
 }
 

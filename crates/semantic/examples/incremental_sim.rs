@@ -35,11 +35,11 @@ fn captures(tree: &tree_sitter::Tree, text: &str, query: &tree_sitter::Query) ->
     let mut out = Vec::new();
     let mut iter = cursor.captures(query, tree.root_node(), text.as_bytes());
     while let Some((m, idx)) = iter.next() {
-        let n = m.captures()[*idx as usize].node;
+        let n = m.captures()[*idx].node;
         out.push((
             n.start_byte(),
             n.end_byte(),
-            query.capture_names()[*idx as usize].to_string(),
+            query.capture_names()[*idx].to_string(),
         ));
     }
     out
