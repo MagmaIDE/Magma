@@ -391,8 +391,9 @@ fn query_executor_reports_columns_and_kinds() {
     assert!(r.is_query);
     assert_eq!(r.columns.len(), 2);
     assert_eq!(r.columns[0].name, "id");
-    // SQLite does not report output column types (a driver fidelity gap
-    // M7 closes); the model keeps whatever the engine provides.
+    assert_eq!(r.columns[0].data_type.category, TypeCategory::Integer);
+    assert_eq!(r.columns[1].name, "name");
+    assert_eq!(r.columns[1].data_type.category, TypeCategory::Text);
     assert_eq!(r.rows[0][0], DataValue::Int(1));
     assert_eq!(r.rows[0][1], DataValue::text("ada"));
 

@@ -11,11 +11,16 @@ pub(super) fn typed(v: DbValue) -> DataValue {
         DbValue::Null => DataValue::Null,
         DbValue::Bool(b) => DataValue::Bool(b),
         DbValue::Integer(i) => DataValue::Int(i),
+        DbValue::UInt(u) => DataValue::UInt(u),
         DbValue::Real(f) => DataValue::Float(f),
         DbValue::Decimal(d) => DataValue::Decimal(d),
         DbValue::Date(d) => DataValue::Date(d),
         DbValue::Time(t) => DataValue::Time(t),
         DbValue::Timestamp(t) => DataValue::NaiveDateTime(t),
+        DbValue::DateTime(t) => DataValue::DateTime(t),
+        DbValue::Uuid(u) => DataValue::Uuid(u),
+        DbValue::Json(j) => DataValue::json(j),
+        DbValue::Array(items) => DataValue::array(items.into_iter().map(typed)),
         DbValue::Text(t) => DataValue::from_string(t),
         DbValue::Blob(b) => DataValue::blob(b),
     }
@@ -26,12 +31,16 @@ fn db_value(v: &DataValue) -> DbValue {
         DataValue::Null => DbValue::Null,
         DataValue::Bool(b) => DbValue::Bool(*b),
         DataValue::Int(i) => DbValue::Integer(*i),
+        DataValue::UInt(u) => DbValue::UInt(*u),
         DataValue::Float(f) => DbValue::Real(*f),
         DataValue::Decimal(d) => DbValue::Decimal(*d),
         DataValue::Date(d) => DbValue::Date(*d),
         DataValue::Time(t) => DbValue::Time(*t),
         DataValue::NaiveDateTime(t) => DbValue::Timestamp(*t),
-        DataValue::DateTime(_) | DataValue::Uuid(_) => DbValue::Text(other_text(v)),
+        DataValue::DateTime(t) => DbValue::DateTime(*t),
+        DataValue::Uuid(u) => DbValue::Uuid(*u),
+        DataValue::Json(j) => DbValue::Json((**j).clone()),
+        DataValue::Array(items) => DbValue::Array(items.iter().map(db_value).collect()),
         DataValue::Text(t) => DbValue::Text(t.to_string()),
         DataValue::Blob(b) => DbValue::Blob(b.to_vec()),
         other => DbValue::Text(other_text(other)),
@@ -66,6 +75,9 @@ pub(super) fn infer_category(native: &str) -> TypeCategory {
         .unwrap_or("")
         .trim()
         .to_string();
+    if word.ends_with("[]") || (word.starts_with('_') && word.len() > 1) {
+        return TypeCategory::Array;
+    }
     // "timestamp"/"datetime" must win over the "time" arm below.
     if word.contains("timestamp") || word.contains("datetime") {
         return TypeCategory::Timestamp;

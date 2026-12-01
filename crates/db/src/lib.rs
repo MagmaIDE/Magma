@@ -11,6 +11,7 @@ mod mssql;
 mod mysql;
 mod postgres;
 mod postgres_catalog;
+mod postgres_values;
 mod sqlite;
 pub mod sqlscript;
 
@@ -158,11 +159,16 @@ pub(crate) enum DbValue {
     Null,
     Bool(bool),
     Integer(i64),
+    UInt(u64),
     Real(f64),
     Decimal(Decimal),
     Date(chrono::NaiveDate),
     Time(chrono::NaiveTime),
     Timestamp(chrono::NaiveDateTime),
+    DateTime(chrono::DateTime<chrono::Utc>),
+    Uuid(uuid::Uuid),
+    Json(serde_json::Value),
+    Array(Vec<DbValue>),
     Text(String),
     Blob(Vec<u8>),
 }
@@ -177,11 +183,19 @@ impl DbValue {
             DbValue::Null => "NULL".to_string(),
             DbValue::Bool(b) => b.to_string(),
             DbValue::Integer(i) => i.to_string(),
+            DbValue::UInt(u) => u.to_string(),
             DbValue::Real(f) => f.to_string(),
             DbValue::Decimal(d) => d.to_string(),
             DbValue::Date(d) => d.format("%Y-%m-%d").to_string(),
             DbValue::Time(t) => t.format("%H:%M:%S").to_string(),
             DbValue::Timestamp(t) => t.format("%Y-%m-%d %H:%M:%S").to_string(),
+            DbValue::DateTime(t) => t.to_rfc3339(),
+            DbValue::Uuid(u) => u.to_string(),
+            DbValue::Json(j) => j.to_string(),
+            DbValue::Array(items) => {
+                let parts: Vec<String> = items.iter().map(DbValue::render).collect();
+                format!("[{}]", parts.join(", "))
+            }
             DbValue::Text(t) => {
                 if t.chars().count() <= LIMIT {
                     t.clone()
@@ -207,8 +221,16 @@ impl DbValue {
         match self {
             DbValue::Null => "null",
             DbValue::Bool(_) => "bool",
-            DbValue::Integer(_) | DbValue::Real(_) | DbValue::Decimal(_) => "number",
-            DbValue::Date(_) | DbValue::Time(_) | DbValue::Timestamp(_) => "datetime",
+            DbValue::Integer(_) | DbValue::UInt(_) | DbValue::Real(_) | DbValue::Decimal(_) => {
+                "number"
+            }
+            DbValue::Date(_)
+            | DbValue::Time(_)
+            | DbValue::Timestamp(_)
+            | DbValue::DateTime(_) => "datetime",
+            DbValue::Uuid(_) => "uuid",
+            DbValue::Json(_) => "json",
+            DbValue::Array(_) => "array",
             DbValue::Text(_) => "text",
             DbValue::Blob(_) => "blob",
         }
@@ -355,6 +377,7 @@ impl Dialect {
                 _ => b.to_string(),
             },
             DbValue::Integer(i) => i.to_string(),
+            DbValue::UInt(u) => u.to_string(),
             DbValue::Real(f) => {
                 if f.is_finite() {
                     format!("{f}")
@@ -366,6 +389,10 @@ impl Dialect {
             DbValue::Date(d) => format!("'{}'", d.format("%Y-%m-%d")),
             DbValue::Time(t) => format!("'{}'", t.format("%H:%M:%S")),
             DbValue::Timestamp(t) => format!("'{}'", t.format("%Y-%m-%d %H:%M:%S")),
+            DbValue::DateTime(t) => format!("'{}'", t.to_rfc3339()),
+            DbValue::Uuid(u) => format!("'{u}'"),
+            DbValue::Json(j) => format!("'{}'", j.to_string().replace('\'', "''")),
+            DbValue::Array(_) => format!("'{}'", v.full_text().replace('\'', "''")),
             DbValue::Text(t) => format!("'{}'", t.replace('\'', "''")),
             DbValue::Blob(b) => {
                 let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();

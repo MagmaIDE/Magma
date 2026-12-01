@@ -210,6 +210,35 @@ fn postgres_live_contract() {
 }
 
 #[test]
+fn postgres_live_exotic_types() {
+    let Some(session) = open(
+        "postgres",
+        "MAGMA_TEST_PG_URL",
+        "MAGMA_TEST_PG_USER",
+        "MAGMA_TEST_PG_PASSWORD",
+    ) else {
+        return;
+    };
+    let sql = "SELECT \
+        123.45::numeric AS amount, \
+        '550e8400-e29b-41d4-a716-446655440000'::uuid AS uid, \
+        '{\"ok\":true}'::jsonb AS payload, \
+        DATE '2026-12-01' AS day, \
+        TIMESTAMPTZ '2026-12-01 14:30:05+00' AS instant, \
+        ARRAY[1, NULL, 3]::int4[] AS nums";
+    let res = executor(&session)
+        .execute(&QueryRequest::sql(sql, 10))
+        .expect("exotic select");
+    let row = &res[0].rows[0];
+    assert!(matches!(row[0], DataValue::Decimal(_)));
+    assert!(matches!(row[1], DataValue::Uuid(_)));
+    assert!(matches!(row[2], DataValue::Json(_)));
+    assert!(matches!(row[3], DataValue::Date(_)));
+    assert!(matches!(row[4], DataValue::DateTime(_)));
+    assert!(matches!(row[5], DataValue::Array(_)));
+}
+
+#[test]
 fn mysql_live_contract() {
     run_contract(
         "mysql",

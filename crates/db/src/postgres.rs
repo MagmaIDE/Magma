@@ -5,8 +5,7 @@
 
 use std::time::{Duration, Instant};
 
-use tokio_postgres::types::Type;
-use tokio_postgres::{Client, NoTls, Row};
+use tokio_postgres::{Client, NoTls};
 
 use crate::{
     Child, ColumnMeta, Connection as DbConnection, DataSource, DbEngine, DbValue, Dialect,
@@ -534,14 +533,13 @@ impl PostgresEngine {
                 let all_supported = prepared
                     .columns()
                     .iter()
-                    .all(|c| supports(c.type_().clone()));
+                    .all(|c| crate::postgres_values::supports(c.type_()));
                 let (rows_out, truncated) = if all_supported {
                     let rows = self.client.query(&prepared, &[]).await.map_err(err)?;
-                    collect_rows(&rows, max_rows)
+                    crate::postgres_values::collect_rows(&rows, max_rows)
                 } else {
-                    // Exotic types (numeric, json, dates beyond SystemTime,
-                    // arrays…) render through a text-cast wrapper query so
-                    // the grid still shows something honest.
+                    // Only truly unknown/custom OIDs (e.g. PostGIS, domains,
+                    // intervals) detour through a text-cast wrapper query.
                     let wrapper = cast_wrapper(prepared.columns(), &text);
                     let rows = self
                         .client
@@ -613,76 +611,6 @@ pub(crate) fn err(e: tokio_postgres::Error) -> String {
         curr = cause.source();
     }
     msg
-}
-
-fn supports(t: Type) -> bool {
-    matches!(
-        t,
-        Type::BOOL
-            | Type::INT2
-            | Type::INT4
-            | Type::INT8
-            | Type::OID
-            | Type::FLOAT4
-            | Type::FLOAT8
-            | Type::TEXT
-            | Type::VARCHAR
-            | Type::BPCHAR
-            | Type::NAME
-            | Type::BYTEA
-            | Type::TIMESTAMPTZ
-            | Type::TIMESTAMP
-    )
-}
-
-fn collect_rows(rows: &[Row], max_rows: usize) -> (Vec<Vec<DbValue>>, bool) {
-    let mut out = Vec::new();
-    let mut truncated = false;
-    if rows.is_empty() {
-        return (out, false);
-    }
-    let width = rows[0].columns().len();
-    for row in rows {
-        if out.len() >= max_rows {
-            truncated = true;
-            break;
-        }
-        out.push(
-            (0..width)
-                .map(|i| typed_value(row, i).unwrap_or(DbValue::Null))
-                .collect(),
-        );
-    }
-    (out, truncated)
-}
-
-fn nullable<'a, T: tokio_postgres::types::FromSql<'a>>(
-    row: &'a Row,
-    i: usize,
-) -> Result<Option<T>, String> {
-    row.try_get::<_, Option<T>>(i).map_err(err)
-}
-
-fn typed_value(row: &Row, i: usize) -> Result<DbValue, String> {
-    let ty = row.columns()[i].type_().clone();
-    Ok(match ty {
-        Type::BOOL => nullable::<bool>(row, i)?.map_or(DbValue::Null, DbValue::Bool),
-        Type::INT2 => {
-            nullable::<i16>(row, i)?.map_or(DbValue::Null, |v| DbValue::Integer(v as i64))
-        }
-        Type::INT4 => {
-            nullable::<i32>(row, i)?.map_or(DbValue::Null, |v| DbValue::Integer(v as i64))
-        }
-        Type::INT8 | Type::OID => nullable::<i64>(row, i)?.map_or(DbValue::Null, DbValue::Integer),
-        Type::FLOAT4 => nullable::<f32>(row, i)?.map_or(DbValue::Null, |v| DbValue::Real(v as f64)),
-        Type::FLOAT8 => nullable::<f64>(row, i)?.map_or(DbValue::Null, DbValue::Real),
-        Type::BYTEA => nullable::<Vec<u8>>(row, i)?.map_or(DbValue::Null, DbValue::Blob),
-        Type::TIMESTAMPTZ | Type::TIMESTAMP => nullable::<std::time::SystemTime>(row, i)?
-            .map_or(DbValue::Null, |t| {
-                DbValue::Timestamp(chrono::DateTime::<chrono::Utc>::from(t).naive_utc())
-            }),
-        _ => nullable::<String>(row, i)?.map_or(DbValue::Null, DbValue::Text),
-    })
 }
 
 fn cast_wrapper(cols: &[tokio_postgres::Column], sql: &str) -> String {

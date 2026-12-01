@@ -123,8 +123,14 @@ impl DbEngine for SqliteEngine {
             if is_select_shaped(&stmt.text) {
                 let mut prepared = conn.prepare(&stmt.text).map_err(|e| classify(&e))?;
                 let column_count = prepared.column_count();
-                let column_names: Vec<String> = (0..column_count)
-                    .map(|i| prepared.column_name(i).unwrap_or("").to_string())
+                let columns_meta: Vec<(String, String)> = prepared
+                    .columns()
+                    .map(|c| {
+                        (
+                            c.name().to_string(),
+                            c.decl_type().unwrap_or("").to_string(),
+                        )
+                    })
                     .collect();
                 if prepared.readonly() && column_count > 0 {
                     let mut outcome = QueryOutcome {
@@ -144,9 +150,9 @@ impl DbEngine for SqliteEngine {
                         }
                         outcome.rows.push(cells);
                     }
-                    outcome.columns = column_names
+                    outcome.columns = columns_meta
                         .into_iter()
-                        .map(|name| crate::ColumnOut { name, type_name: String::new() })
+                        .map(|(name, type_name)| crate::ColumnOut { name, type_name })
                         .collect();
                     outcome.elapsed_ms = started.elapsed().as_millis() as u64;
                     outcomes.push(outcome);

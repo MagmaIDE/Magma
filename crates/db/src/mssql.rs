@@ -577,8 +577,8 @@ fn cell_value(row: &tiberius::Row, i: usize) -> DbValue {
     typed!(chrono::NaiveDateTime, |v: chrono::NaiveDateTime| {
         DbValue::Timestamp(v)
     });
-    typed!(tiberius::Uuid, |v: tiberius::Uuid| DbValue::Text(
-        v.to_string()
+    typed!(tiberius::Uuid, |v: tiberius::Uuid| DbValue::Uuid(
+        uuid::Uuid::from_bytes(*v.as_bytes())
     ));
     typed!(&str, |v: &str| DbValue::Text(v.to_string()));
     typed!(&[u8], |v: &[u8]| if v.len() > 8

@@ -139,7 +139,7 @@ fn value_of(v: Value) -> DbValue {
     match v {
         Value::NULL => DbValue::Null,
         Value::Int(i) => DbValue::Integer(i),
-        Value::UInt(u) => DbValue::Integer(u as i64),
+        Value::UInt(u) => DbValue::UInt(u),
         Value::Float(f) => DbValue::Real(f as f64),
         Value::Double(f) => DbValue::Real(f),
         Value::Date(y, m, d, 0, 0, 0, _) => DbValue::Date(
@@ -548,7 +548,8 @@ mod tests {
     fn values_map_to_grid_kinds() {
         assert_eq!(value_of(Value::NULL), DbValue::Null);
         assert_eq!(value_of(Value::Int(-5)), DbValue::Integer(-5));
-        assert_eq!(value_of(Value::UInt(9)), DbValue::Integer(9));
+        assert_eq!(value_of(Value::UInt(9)), DbValue::UInt(9));
+        assert_eq!(value_of(Value::UInt(u64::MAX)), DbValue::UInt(u64::MAX));
         assert_eq!(value_of(Value::Double(1.5)), DbValue::Real(1.5));
         assert_eq!(
             value_of(Value::Bytes(b"hello".to_vec())),

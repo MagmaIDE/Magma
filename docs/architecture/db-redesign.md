@@ -313,13 +313,13 @@ persistence run through provider descriptors. The legacy driver layer is
 crate-private plumbing behind the SQL adapter. Test totals: 64 db-crate,
 151 kernel, 1035 root-lib — green, zero warnings.
 
-**M7 remainder (gated on live servers):** removing Postgres's text-cast
-wrapper for exotic types (numeric, json, uuid, arrays) requires
-`MAGMA_TEST_PG_URL`-style validation — the harnesses in
-`crates/db/tests/contract_live_tests.rs` run the full capability contract
-against real servers when those env vars point at dockerized instances,
-and skip offline. Postgres timestamp values already decode typed; the
-remaining exotic-OID decode work lands behind the same harness.
+**M7 complete:** Postgres natively decodes `NUMERIC`, `UUID`, `JSON`/`JSONB`,
+`DATE`, `TIME`, `TIMESTAMP` (naive), `TIMESTAMPTZ` (UTC), and common 1-D arrays
+via `postgres_values.rs` (`FromSql`), leaving the `::text` wrapper strictly for
+unknown/custom OIDs. MySQL preserves `UInt(u64)`, MSSQL decodes `UUID` natively,
+and SQLite reports column `decl_type()` via `column_decltype`. Wire-format
+round-trip tests run offline and `contract_live_tests.rs` validates exotic OIDs
+against live servers when `MAGMA_TEST_PG_URL` is set.
 
 Milestone numbering maps to the task brief's phases; the only reorder is
 presentation (M8) after the SQL migration (M6–M7), because the grid flip is
