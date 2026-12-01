@@ -27,6 +27,7 @@ mod preview_parse;
 pub mod hover_markdown;
 pub mod overlay;
 pub mod search;
+pub mod services;
 pub mod signature;
 pub mod snippet;
 pub mod themes;
@@ -345,6 +346,7 @@ pub struct Editor {
     pub agent_connections: crate::agent::connections::AgentConnections,
     pub db: crate::db::DbState,
     pub containers: crate::containers::ContainersState,
+    pub services: services::ServiceRegistry,
     pub runtime: Option<Box<dyn ScriptRuntime>>,
 }
 
@@ -489,6 +491,7 @@ impl Editor {
             agent_connections: crate::agent::connections::AgentConnections::default(),
             db: Default::default(),
             containers: Default::default(),
+            services: services::ServiceRegistry::new(),
         }
     }
 
