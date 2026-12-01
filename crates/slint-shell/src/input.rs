@@ -6,7 +6,56 @@
 //! private-use code points, so bare modifiers and unmapped named keys are
 //! filtered instead of being inserted as text.
 
+use kernel::keymap::{KeyChord, KeyCode, Modifiers};
 use slint::platform::Key;
+
+/// Translate a Slint key event into a structured [`KeyChord`] preserving all
+/// four physical modifiers (`Ctrl`, `Shift`, `Alt`, `Super`) distinctly.
+pub fn translate_key_chord(
+    text: &str,
+    ctrl: bool,
+    shift: bool,
+    alt: bool,
+    meta: bool,
+) -> Option<KeyChord> {
+    let c = text.chars().next()?;
+    if is_modifier(c) {
+        return None;
+    }
+
+    let key = match c {
+        c if c == char::from(Key::Escape) => KeyCode::Escape,
+        c if c == char::from(Key::Backspace) => KeyCode::Backspace,
+        c if c == char::from(Key::Return) => KeyCode::Return,
+        c if c == char::from(Key::Tab) => KeyCode::Tab,
+        c if c == char::from(Key::Delete) => KeyCode::Delete,
+        c if c == char::from(Key::LeftArrow) => KeyCode::Left,
+        c if c == char::from(Key::RightArrow) => KeyCode::Right,
+        c if c == char::from(Key::UpArrow) => KeyCode::Up,
+        c if c == char::from(Key::DownArrow) => KeyCode::Down,
+        c if c == char::from(Key::Home) => KeyCode::Home,
+        c if c == char::from(Key::End) => KeyCode::End,
+        c if c == char::from(Key::PageUp) => KeyCode::PageUp,
+        c if c == char::from(Key::PageDown) => KeyCode::PageDown,
+        c if c == char::from(Key::F1) => KeyCode::F(1),
+        c if c == char::from(Key::F2) => KeyCode::F(2),
+        c if c == char::from(Key::F3) => KeyCode::F(3),
+        c if c == char::from(Key::F4) => KeyCode::F(4),
+        c if c == char::from(Key::F5) => KeyCode::F(5),
+        c if c == char::from(Key::F6) => KeyCode::F(6),
+        c if c == char::from(Key::F7) => KeyCode::F(7),
+        c if c == char::from(Key::F8) => KeyCode::F(8),
+        c if c == char::from(Key::F9) => KeyCode::F(9),
+        c if c == char::from(Key::F10) => KeyCode::F(10),
+        c if c == char::from(Key::F11) => KeyCode::F(11),
+        c if c == char::from(Key::F12) => KeyCode::F(12),
+        _ if c.is_control() || is_private_use(c) => return None,
+        _ => KeyCode::Char(c),
+    };
+
+    let mods = Modifiers::from_flags(ctrl, shift, alt, meta);
+    Some(KeyChord::new(key, mods))
+}
 
 pub fn translate_key(text: &str, ctrl: bool, shift: bool, alt: bool, meta: bool) -> Option<String> {
     let ctrl = ctrl || meta;
@@ -228,5 +277,17 @@ mod tests {
             translate_key(&named(Key::Control), true, false, false, false),
             None
         );
+    }
+
+    #[test]
+    fn structured_key_chord_keeps_ctrl_super_and_alt_distinct() {
+        let cmd_k = translate_key_chord("k", false, false, false, true).unwrap();
+        let ctrl_k = translate_key_chord("k", true, false, false, false).unwrap();
+        let alt_f8 = translate_key_chord(&named(Key::F8), false, false, true, false).unwrap();
+
+        assert_eq!(cmd_k, KeyChord::new(KeyCode::Char('k'), Modifiers::SUPER));
+        assert_eq!(ctrl_k, KeyChord::new(KeyCode::Char('k'), Modifiers::CTRL));
+        assert_eq!(alt_f8, KeyChord::new(KeyCode::F(8), Modifiers::ALT));
+        assert_ne!(cmd_k, ctrl_k);
     }
 }

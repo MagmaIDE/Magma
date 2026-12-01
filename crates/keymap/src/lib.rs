@@ -10,6 +10,9 @@
 //! will still be present when the layer is re-activated later.
 use std::collections::HashMap;
 
+pub mod chord;
+pub use chord::{KeyChord, KeyCode, KeymapScheme, Modifiers, Platform};
+
 pub type KeySequence = String;
 pub type CommandName = String;
 
@@ -55,6 +58,30 @@ impl KeymapManager {
     /// Bind `key` → `command` in the global layer.
     pub fn set(&mut self, key: &str, command: &str) {
         self.global.bindings.insert(key.into(), command.into());
+    }
+
+    /// Bind a structured `KeyChord` → `command` in the global layer.
+    pub fn set_chord(&mut self, chord: KeyChord, command: &str) {
+        self.set(&chord.to_canonical_string(), command);
+    }
+
+    /// Resolve a structured `KeyChord` against buffer-local → active layers → global.
+    pub fn resolve_chord(&self, buffer_id: Option<u64>, chord: KeyChord) -> Option<&str> {
+        let key = chord.to_canonical_string();
+        if let Some(id) = buffer_id
+            && let Some(cmd) = self
+                .buffer_local
+                .get(&id)
+                .and_then(|l| l.bindings.get(&key))
+        {
+            return Some(cmd.as_str());
+        }
+        for name in self.active.iter().rev() {
+            if let Some(cmd) = self.layers.get(name).and_then(|l| l.bindings.get(&key)) {
+                return Some(cmd.as_str());
+            }
+        }
+        self.global.bindings.get(&key).map(String::as_str)
     }
 
     /// Bind `key` → `command` in the named layer (creates it if absent).
