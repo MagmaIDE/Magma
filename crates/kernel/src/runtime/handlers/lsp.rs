@@ -119,6 +119,14 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
                 return;
             }
             let decoded_path = crate::semantic::lsp_proto::uri_to_path(&path);
+            let diag_rev = version.unwrap_or(0);
+            crate::semantic::analysis_service::AnalysisService::publish_lsp_diagnostics(
+                ed,
+                &decoded_path,
+                diag_rev,
+                &server,
+                diagnostics.clone(),
+            );
             let merged = ed
                 .semantic
                 .update_diagnostics_for_server(&decoded_path, &server, diagnostics);

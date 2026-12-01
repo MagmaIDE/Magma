@@ -17,18 +17,21 @@
 //! path resolving.
 
 pub use semantic::{
-    engine, language_registry, lsp, lsp_proto, lsp_provider, project_graph, provider, symbol_index,
-    treesitter_provider, ts_injections, ts_registry,
+    engine, inspection, language_registry, lsp, lsp_proto, lsp_provider, project_graph, provider,
+    snapshot, symbol_index, treesitter_provider, ts_injections, ts_registry,
 };
 
 pub use semantic::{
-    CompletionItem, CompletionKind, Diagnostic, DiagnosticSeverity, FileNode, LanguageInfo,
-    LanguageProvider, LanguageRegistry, LspLanguageProvider, ParseResult, ProjectGraph,
-    SemanticEngine, Symbol, SymbolIndex, SymbolKind, SymbolRef, TreesitterLanguageProvider,
+    AnalysisHost, AnalysisSnapshot, CompletionItem, CompletionKind, Diagnostic, DiagnosticSeverity,
+    FactSource, FileNode, FileSnapshot, Inspection, InspectionFinding, InspectionProfile,
+    InspectionRegistry, InspectionSeverity, LanguageInfo, LanguageProvider, LanguageRegistry,
+    LspLanguageProvider, ParseResult, ProjectGraph, RevisionedFact, SemanticEngine, Symbol,
+    SymbolIndex, SymbolKind, SymbolRef, TreesitterLanguageProvider, WorkspaceSnapshot,
 };
 
 pub use semantic::{Event, LspRegistry};
 
+pub mod analysis_service;
 pub mod edit_apply;
 pub mod fallback_scan;
 pub mod fallback_syntax;
