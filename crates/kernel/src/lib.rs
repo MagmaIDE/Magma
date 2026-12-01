@@ -14,6 +14,7 @@ pub use extension;
 pub mod db;
 pub mod containers;
 pub mod debug;
+pub mod plugin_host;
 pub mod project;
 pub mod run_config;
 pub mod scheduler;

@@ -38,6 +38,25 @@ pub(crate) fn current_context() -> ExecContext {
     CONTEXT_STACK.with(|s| s.borrow().last().cloned().unwrap_or(ExecContext::Core))
 }
 
+pub(crate) fn current_caller() -> kernel::plugin_host::PluginCaller {
+    match current_context() {
+        ExecContext::Core => kernel::plugin_host::PluginCaller::Core,
+        ExecContext::Extension(name) => kernel::plugin_host::PluginCaller::Plugin(name),
+        ExecContext::Revoked(name) => kernel::plugin_host::PluginCaller::Revoked(name),
+    }
+}
+
+/// Dispatch a capability-checked [`kernel::plugin_host::HostRequest`] through
+/// the kernel's [`kernel::plugin_host::PluginHost`] broker.
+#[allow(dead_code)]
+pub(crate) fn execute_host(
+    host: &mut dyn kernel::plugin_host::PluginHost,
+    req: kernel::plugin_host::HostRequest,
+) -> Result<kernel::plugin_host::HostResponse, kernel::plugin_host::HostError> {
+    let caller = current_caller();
+    host.execute(&caller, req)
+}
+
 pub(crate) fn push_context(ctx: ExecContext) {
     CONTEXT_STACK.with(|s| s.borrow_mut().push(ctx));
 }
