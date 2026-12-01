@@ -1,7 +1,8 @@
-//! Database tool domain model: data sources, normalized metadata, lazy
-//! introspection, bounded query execution, and transactional table edits.
-//! Engines implement [`DbEngine`]; the kernel and UI speak only in the
-//! types here, so a new driver slots in without touching either.
+//! The data platform: the provider-neutral model (`model`), the
+//! capability surface and registry (`provider`), and the native SQL
+//! drivers that back them.  The kernel and UI speak only in `model` and
+//! `provider` types; the driver layer below them is an implementation
+//! detail of the SQL adapter.
 
 mod catalog;
 mod edit;
@@ -10,20 +11,18 @@ mod mssql;
 mod mysql;
 mod postgres;
 mod postgres_catalog;
-mod query;
 mod sqlite;
-mod sqlscript;
+pub mod sqlscript;
 
 pub mod model;
 pub mod provider;
 
 pub use catalog::{Catalog, CatalogColumn, CatalogTable};
-pub use edit::{
-    EditOp, EditResult, PendingEdits, TableRef, generate_ops, insert_template, quote_table,
-};
-pub use engine::{Child, Connection, DbEngine, FolderKind, NodeRef};
-pub use query::page_query;
 pub use sqlscript::{split_statements, statement_at};
+
+// Crate-internal plumbing shared by the driver layer and the SQL adapter.
+pub(crate) use edit::EditResult;
+pub(crate) use engine::{Child, Connection, DbEngine, FolderKind, NodeRef};
 
 use std::sync::{LazyLock, Mutex};
 
@@ -151,7 +150,7 @@ impl DataSource {
 
 /// One cell value, preserving the SQL NULL / empty-text distinction.
 #[derive(Debug, Clone, PartialEq)]
-pub enum DbValue {
+pub(crate) enum DbValue {
     Null,
     Bool(bool),
     Integer(i64),
@@ -160,6 +159,7 @@ pub enum DbValue {
     Blob(Vec<u8>),
 }
 
+#[allow(dead_code)]
 impl DbValue {
     /// Display form for the results grid.  Long texts truncate — the full
     /// value stays reachable through the value viewer and queries.
@@ -230,7 +230,7 @@ impl DbValue {
 
 /// One column of a table or view.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ColumnMeta {
+pub(crate) struct ColumnMeta {
     pub name: String,
     pub data_type: String,
     pub nullable: bool,
@@ -241,7 +241,7 @@ pub struct ColumnMeta {
 
 /// A foreign-key mapping on a table.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ForeignKeyMeta {
+pub(crate) struct ForeignKeyMeta {
     pub name: String,
     pub columns: Vec<String>,
     pub ref_schema: String,
@@ -251,7 +251,7 @@ pub struct ForeignKeyMeta {
 
 /// An index on a table.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IndexMeta {
+pub(crate) struct IndexMeta {
     pub name: String,
     pub unique: bool,
     pub columns: Vec<String>,
@@ -266,7 +266,7 @@ pub enum TableKind {
 
 /// A table or view with its full detail (columns, keys, indexes).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TableMeta {
+pub(crate) struct TableMeta {
     pub database: String,
     pub schema: String,
     pub name: String,
@@ -277,46 +277,16 @@ pub struct TableMeta {
     pub indexes: Vec<IndexMeta>,
 }
 
-impl TableMeta {
-    /// Column index of each primary-key part.  Tables without a
-    /// discoverable key cannot support safe editing.
-    pub fn pk_columns(&self) -> Option<Vec<usize>> {
-        if self.primary_key.is_empty() {
-            return None;
-        }
-        let mut idx = Vec::with_capacity(self.primary_key.len());
-        for pk in &self.primary_key {
-            idx.push(self.columns.iter().position(|c| &c.name == pk)?);
-        }
-        Some(idx)
-    }
-
-    pub fn is_view(&self) -> bool {
-        !matches!(self.kind, TableKind::Table)
-    }
-
-    /// Foreign key covering `column`, together with the referenced column name.
-    pub fn fk_for_column(&self, column: &str) -> Option<(&ForeignKeyMeta, &str)> {
-        for fk in &self.foreign_keys {
-            if let Some(pos) = fk.columns.iter().position(|c| c == column) {
-                let ref_col = fk.ref_columns.get(pos).map(String::as_str).unwrap_or("");
-                return Some((fk, ref_col));
-            }
-        }
-        None
-    }
-}
-
 /// A sequence.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SequenceMeta {
+pub(crate) struct SequenceMeta {
     pub schema: String,
     pub name: String,
 }
 
 /// A function or procedure, shown with its argument signature.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FunctionMeta {
+pub(crate) struct FunctionMeta {
     pub schema: String,
     pub name: String,
     pub signature: String,
@@ -326,7 +296,7 @@ pub struct FunctionMeta {
 /// Result of executing one statement.  Rows are bounded by the fetch limit;
 /// `truncated` says whether more existed.
 #[derive(Debug, Clone, Default)]
-pub struct QueryOutcome {
+pub(crate) struct QueryOutcome {
     pub statement: String,
     pub columns: Vec<ColumnOut>,
     pub rows: Vec<Vec<DbValue>>,
@@ -338,7 +308,7 @@ pub struct QueryOutcome {
 
 /// One output column of a result set.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ColumnOut {
+pub(crate) struct ColumnOut {
     pub name: String,
     pub type_name: String,
 }
@@ -346,8 +316,7 @@ pub struct ColumnOut {
 /// The quoting and null-safe-comparison conventions of one dialect.  Edit
 /// generation uses it; the UI never hardcodes engine syntax.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Dialect {
-    Ansi,
+pub(crate) enum Dialect {
     Postgres,
     MySql,
     SqlServer,
@@ -407,37 +376,25 @@ impl Dialect {
 
 /// One shared tokio runtime for all networked drivers — connect, query, and
 /// cancel requests all block on it from the background pool's threads.
-static RUNTIME: LazyLock<Mutex<Option<tokio::runtime::Runtime>>> =
-    LazyLock::new(|| Mutex::new(Some(tokio::runtime::Runtime::new().expect("db tokio runtime"))));
+static RUNTIME: LazyLock<Mutex<Option<tokio::runtime::Runtime>>> = LazyLock::new(|| {
+    Mutex::new(Some(
+        tokio::runtime::Runtime::new().expect("db tokio runtime"),
+    ))
+});
 
 pub(crate) fn block_on<F: std::future::Future>(fut: F) -> F::Output {
     let guard = RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
-    guard
-        .as_ref()
-        .expect("db runtime")
-        .block_on(fut)
+    guard.as_ref().expect("db runtime").block_on(fut)
 }
 
 /// Open a connection for `source`, asking the caller (which resolves
 /// stored passwords) for the password when the driver needs one.  The one
 /// place that maps a data source kind to its engine.
-pub fn connect(source: &DataSource, password: Option<&str>) -> Result<Connection, String> {
+pub(crate) fn connect(source: &DataSource, password: Option<&str>) -> Result<Connection, String> {
     match source.kind {
         DriverKind::Sqlite => sqlite::SqliteConnection::open(&source.host),
         DriverKind::Postgres => postgres::PostgresConnection::open(source, password),
         DriverKind::MySql | DriverKind::MariaDb => mysql::MySqlConnection::open(source, password),
         DriverKind::SqlServer => mssql::SqlServerConnection::open(source, password),
     }
-}
-
-/// Cheap validity probe used by the connection form's Test button; returns
-/// the server label on success.
-pub fn test_connection(source: &DataSource, password: Option<&str>) -> Result<String, String> {
-    let conn = connect(source, password)?;
-    Ok(conn.server_label())
-}
-
-/// Quote an identifier with the SQLite/ANSI convention.
-pub fn quote_ident(name: &str) -> String {
-    format!("\"{}\"", name.replace('"', "\"\""))
 }

@@ -68,7 +68,10 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     app.set_db_filter_text(
         ed.db
             .active_tab()
-            .map(|t| t.filter.clone())
+            .map(|t| match &t.filter {
+                db::provider::Filter::Raw(text) => text.clone(),
+                _ => String::new(),
+            })
             .unwrap_or_default()
             .into(),
     );

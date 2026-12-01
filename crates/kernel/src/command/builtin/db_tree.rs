@@ -1,5 +1,5 @@
 //! Explorer tree commands: lazy expand/collapse, per-node refresh, full
-//! synchronize, and opening a table in the data editor.
+//! synchronize, and opening a record resource in the data editor.
 
 use std::collections::HashMap;
 
@@ -7,6 +7,8 @@ use crate::command::args::{ArgSpec, ArgType, ArgValue};
 use crate::db::DbEvent;
 use crate::runtime::BackgroundEvent;
 use crate::state::Editor;
+use db::model::NodeId;
+use db::provider::{Filter, ReadRequest, SortKey};
 
 use super::db_sources::{introspect_dispatch, source_id};
 
@@ -69,7 +71,11 @@ pub(super) fn register(editor: &mut Editor) {
     cmds.register_fn(
         "db-refresh-source",
         "Synchronize a data source: drop the tree cache and reload",
-        vec![ArgSpec::optional("source", ArgType::Integer, ArgValue::Integer(0))],
+        vec![ArgSpec::optional(
+            "source",
+            ArgType::Integer,
+            ArgValue::Integer(0),
+        )],
         |editor, args| {
             let id = source_id(editor, args)?;
             editor.db.tree_mut(id).clear();
@@ -83,13 +89,12 @@ pub(super) fn register(editor: &mut Editor) {
 
     cmds.register_fn(
         "db-open-table",
-        "Open a table or view in the data editor",
+        "Open a record resource in the data editor",
         vec![ArgSpec::new("path", ArgType::String)],
         |editor, args| {
             let path = path_arg(args)?;
             let id = source_id(editor, args)?;
-            let node = db::NodeRef::parse(&path).ok_or("bad table path")?;
-            open_table_tab(editor, id, node, String::new(), false);
+            open_record_tab(editor, id, NodeId::new(path), Filter::None, false);
             Ok(())
         },
     );
@@ -103,10 +108,7 @@ pub(super) fn register(editor: &mut Editor) {
         ],
         |editor, args| {
             let tab_id = tab_id(editor, args)?;
-            let delta = args
-                .get("delta")
-                .and_then(|a| a.as_integer())
-                .unwrap_or(0) as i64;
+            let delta = args.get("delta").and_then(|a| a.as_integer()).unwrap_or(0) as i64;
             let job = editor.db.take_next_job();
             {
                 let Some(tab) = editor.db.tab_mut(tab_id) else {
@@ -141,10 +143,18 @@ pub(super) fn register(editor: &mut Editor) {
                 let Some(tab) = editor.db.tab_mut(tab_id) else {
                     return Err("no such tab".to_string());
                 };
-                tab.sort = match tab.sort {
-                    Some((c, true)) if c == column => Some((column, false)),
-                    Some((c, false)) if c == column => None,
-                    _ => Some((column, true)),
+                // Sort by field name — indices shift with column sets.
+                let field = tab
+                    .detail()
+                    .and_then(|d| d.fields.get(column))
+                    .map(|f| f.name.clone());
+                let Some(field) = field else {
+                    return Ok(());
+                };
+                tab.sort = match tab.sort.clone() {
+                    Some((f, true)) if f == field => Some((field, false)),
+                    Some((f, false)) if f == field => None,
+                    _ => Some((field, true)),
                 };
                 tab.page = 0;
                 tab.busy = true;
@@ -158,7 +168,7 @@ pub(super) fn register(editor: &mut Editor) {
 
     cmds.register_fn(
         "db-grid-filter",
-        "Set the data editor's SQL filter and reload page 0",
+        "Set the data editor's provider-language filter and reload page 0",
         vec![
             ArgSpec::optional("tab", ArgType::Integer, ArgValue::Integer(0)),
             ArgSpec::optional("filter", ArgType::String, ArgValue::String(String::new())),
@@ -175,7 +185,7 @@ pub(super) fn register(editor: &mut Editor) {
                 let Some(tab) = editor.db.tab_mut(tab_id) else {
                     return Err("no such tab".to_string());
                 };
-                tab.filter = filter;
+                tab.filter = Filter::Raw(filter);
                 tab.page = 0;
                 tab.busy = true;
                 tab.job = job;
@@ -189,7 +199,11 @@ pub(super) fn register(editor: &mut Editor) {
     cmds.register_fn(
         "db-grid-refresh",
         "Reload the data editor's current page",
-        vec![ArgSpec::optional("tab", ArgType::Integer, ArgValue::Integer(0))],
+        vec![ArgSpec::optional(
+            "tab",
+            ArgType::Integer,
+            ArgValue::Integer(0),
+        )],
         |editor, args| {
             let tab_id = tab_id(editor, args)?;
             let job = editor.db.take_next_job();
@@ -209,7 +223,11 @@ pub(super) fn register(editor: &mut Editor) {
     cmds.register_fn(
         "db-close-tab",
         "Close a data tab",
-        vec![ArgSpec::optional("tab", ArgType::Integer, ArgValue::Integer(0))],
+        vec![ArgSpec::optional(
+            "tab",
+            ArgType::Integer,
+            ArgValue::Integer(0),
+        )],
         |editor, args| {
             let tab_id = tab_id(editor, args)?;
             editor.db.close_tab(tab_id);
@@ -221,7 +239,11 @@ pub(super) fn register(editor: &mut Editor) {
     cmds.register_fn(
         "db-select-tab",
         "Focus a data tab",
-        vec![ArgSpec::optional("tab", ArgType::Integer, ArgValue::Integer(0))],
+        vec![ArgSpec::optional(
+            "tab",
+            ArgType::Integer,
+            ArgValue::Integer(0),
+        )],
         |editor, args| {
             let tab_id = tab_id(editor, args)?;
             if editor.db.tab(tab_id).is_some() {
@@ -233,19 +255,25 @@ pub(super) fn register(editor: &mut Editor) {
     );
 }
 
-pub(super) fn open_table_tab(
+/// Open (or focus) the record-browser tab for a resource.  The filter is
+/// either a provider-language fragment from the filter bar or structured
+/// predicates a generic flow (a reference jump) built.
+pub(super) fn open_record_tab(
     editor: &mut Editor,
     source_id: u64,
-    node: db::NodeRef,
-    filter: String,
+    resource: NodeId,
+    filter: Filter,
     structure: bool,
 ) -> u64 {
-    if let Some(existing) = editor.db.tabs.iter_mut().find(|t| {
-        t.source_id == source_id && t.table_node() == Some(&node) && t.filter == filter
-    }) {
+    if let Some(existing) =
+        editor.db.tabs.iter_mut().find(|t| {
+            t.source_id == source_id && t.resource() == Some(&resource) && t.filter == filter
+        })
+    {
         let tab_id = existing.id;
         existing.structure = structure;
-        let needs_fetch = !existing.busy && (existing.results.is_empty() || existing.error.is_some());
+        let needs_fetch =
+            !existing.busy && (existing.record_set.is_none() || existing.error.is_some());
         if needs_fetch {
             existing.busy = true;
             existing.error = None;
@@ -265,20 +293,30 @@ pub(super) fn open_table_tab(
 
     let tab_id = editor.db.take_next_tab_id();
     let job = editor.db.take_next_job();
+    let title = editor
+        .db
+        .tree(source_id)
+        .nodes
+        .values()
+        .flat_map(|n| n.children.iter())
+        .find(|c| c.id.as_str() == resource.as_str())
+        .map(|c| c.label.clone())
+        .unwrap_or_else(|| "records".to_string());
     editor.db.tabs.push(crate::db::DataTab {
         id: tab_id,
         source_id,
         kind: crate::db::DataTabKind::Table {
-            node: node.clone(),
+            resource: resource.clone(),
             detail: None,
         },
         results: Vec::new(),
         active_result: 0,
-        title: table_title(&node),
+        record_set: None,
+        title,
         page: 0,
         sort: None,
         filter,
-        pending: Default::default(),
+        staged: Default::default(),
         selected: None,
         busy: true,
         job,
@@ -292,9 +330,9 @@ pub(super) fn open_table_tab(
     tab_id
 }
 
-/// The one place that (re)fetches a table tab's page: table detail always
-/// refreshes first (the page query needs column metadata for ordering),
-/// then the page query — one background task, two events.
+/// The one place that (re)fetches a record tab: the resource descriptor
+/// always refreshes first, then the page — one background task, two
+/// events.
 pub(super) fn fetch_table_page(editor: &mut Editor, tab_id: u64) {
     let Some(tab) = editor.db.tab(tab_id) else {
         return;
@@ -302,91 +340,103 @@ pub(super) fn fetch_table_page(editor: &mut Editor, tab_id: u64) {
     let source_id = tab.source_id;
     let job = tab.job;
     let page = tab.page;
-    let sort = tab.sort;
+    let sort = tab.sort.clone();
     let filter = tab.filter.clone();
-    let node = tab.table_node().cloned();
-    let Some(conn) = editor.db.connections.get(&source_id).cloned() else {
+    let resource = tab.resource().cloned();
+    let Some(session) = editor.db.sessions.get(&source_id).cloned() else {
         if let Some(tab) = editor.db.tab_mut(tab_id) {
             tab.busy = false;
             tab.error = Some("source is not connected".to_string());
         }
         return;
     };
+    let reader = session.capabilities().reader.clone();
 
     match editor.background.as_ref() {
         Some(bg) => {
             let sender = bg.sender.clone();
             bg.spawn_blocking(move || {
-                let Some(node) = node else {
-                    logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(DbEvent::QueryDone {
-                        job,
-                        tab_id,
-                        results: Err("not a table tab".to_string()),
-                    })));
+                let Some(resource) = resource else {
+                    logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(
+                        DbEvent::PageDone {
+                            job,
+                            tab_id,
+                            page: Err("not a record tab".to_string()),
+                        },
+                    )));
                     return;
                 };
-                let detail = conn.table_detail(&node);
-                logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(DbEvent::TableDetail {
-                    tab_id,
-                    detail: detail.clone().map_err(|e| e),
-                })));
-                if let Ok(detail) = detail {
-                    let sql = db::page_query(
-                        conn.dialect(),
-                        &detail,
-                        sort,
-                        &filter,
-                        page,
-                        crate::db::FETCH_LIMIT,
-                    );
-                    let results = conn.execute_script(&sql, crate::db::FETCH_LIMIT);
-                    logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(DbEvent::QueryDone {
-                        job,
-                        tab_id,
-                        results,
-                    })));
+                if let Some(catalog) = session.capabilities().catalog.as_ref() {
+                    let detail = catalog.resource_detail(&resource);
+                    logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(
+                        DbEvent::ResourceDetail {
+                            tab_id,
+                            detail: detail.clone(),
+                        },
+                    )));
                 }
+                let request = page_request(&resource, &sort, &filter, page, crate::db::FETCH_LIMIT);
+                let page = match reader.as_ref() {
+                    Some(reader) => reader.read(&request),
+                    None => Err("this source cannot read records".to_string()),
+                };
+                logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(DbEvent::PageDone {
+                    job,
+                    tab_id,
+                    page,
+                })));
             });
         }
         None => {
             // Inline path for tests: detail then page, applied directly.
-            let Some(node) = node else {
-                editor.db.apply_query(job, tab_id, Err("not a table tab".into()));
+            let Some(resource) = resource else {
+                editor
+                    .db
+                    .apply_page(job, tab_id, Err("not a record tab".into()));
                 editor.frame_dirty = true;
                 return;
             };
-            match conn.table_detail(&node) {
-                Ok(detail) => {
-                    if let Some(tab) = editor.db.tab_mut(tab_id)
-                        && let crate::db::DataTabKind::Table { detail: d, .. } = &mut tab.kind
-                    {
-                        *d = Some(detail.clone());
-                    }
-                    let sql = db::page_query(
-                        conn.dialect(),
-                        &detail,
-                        sort,
-                        &filter,
-                        page,
-                        crate::db::FETCH_LIMIT,
-                    );
-                    let results = conn.execute_script(&sql, crate::db::FETCH_LIMIT);
-                    editor.db.apply_query(job, tab_id, results);
-                }
-                Err(e) => {
-                    editor.db.apply_query(job, tab_id, Err(e));
+            if let Some(catalog) = session.capabilities().catalog.as_ref() {
+                if let Ok(detail) = catalog.resource_detail(&resource)
+                    && let Some(tab) = editor.db.tab_mut(tab_id)
+                    && let crate::db::DataTabKind::Table { detail: d, .. } = &mut tab.kind
+                {
+                    *d = Some(detail);
                 }
             }
+            let request = page_request(&resource, &sort, &filter, page, crate::db::FETCH_LIMIT);
+            let page = match reader.as_ref() {
+                Some(reader) => reader.read(&request),
+                None => Err("this source cannot read records".to_string()),
+            };
+            editor.db.apply_page(job, tab_id, page);
             editor.frame_dirty = true;
         }
     }
 }
 
-fn table_title(node: &db::NodeRef) -> String {
-    match node {
-        db::NodeRef::Table { name, .. } => name.clone(),
-        _ => "table".to_string(),
+fn page_request(
+    resource: &NodeId,
+    sort: &Option<(String, bool)>,
+    filter: &Filter,
+    page: usize,
+    limit: usize,
+) -> ReadRequest {
+    let mut request = ReadRequest::new(resource.clone(), limit).with_offset((page * limit) as u64);
+    match filter {
+        Filter::None => {}
+        Filter::Raw(text) => request = request.with_filter(Filter::Raw(text.clone())),
+        Filter::Predicates(predicates) => {
+            request = request.with_filter(Filter::Predicates(predicates.clone()))
+        }
     }
+    if let Some((field, ascending)) = sort {
+        request = request.with_sort([SortKey {
+            field: field.clone(),
+            ascending: *ascending,
+        }]);
+    }
+    request
 }
 
 fn path_arg(args: &HashMap<String, ArgValue>) -> Result<String, String> {
@@ -394,7 +444,7 @@ fn path_arg(args: &HashMap<String, ArgValue>) -> Result<String, String> {
         .and_then(|a| a.as_string())
         .map(|s| s.to_string())
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| "a tree path is required".to_string())
+        .ok_or_else(|| "a node id is required".to_string())
 }
 
 pub(super) fn tab_id(editor: &mut Editor, args: &HashMap<String, ArgValue>) -> Result<u64, String> {

@@ -14,7 +14,7 @@ use tokio_util::compat::TokioAsyncWriteCompatExt;
 
 use crate::{
     Child, ColumnMeta, Connection as DbConnection, Dialect, DbEngine, DbValue, DataSource,
-    EditResult, FolderKind, ForeignKeyMeta, FunctionMeta, IndexMeta, NodeRef, PendingEdits,
+    EditResult, FolderKind, ForeignKeyMeta, FunctionMeta, IndexMeta, NodeRef,
     QueryOutcome, TableKind, TableMeta, block_on, split_statements,
 };
 
@@ -25,7 +25,6 @@ type TdsClient = Client<tokio_util::compat::Compat<tokio::net::TcpStream>>;
 
 struct SqlServerEngine {
     client: TdsClient,
-    version: String,
     cancel: Arc<AtomicBool>,
 }
 
@@ -73,8 +72,7 @@ impl SqlServerConnection {
         Ok(DbConnection::new(
             Box::new(SqlServerEngine {
                 client,
-                version: version.clone(),
-                cancel,
+                                cancel,
             }),
             Box::new(move || interrupt_flag.store(true, Ordering::SeqCst)),
             format!("SQL Server {version}"),
@@ -121,16 +119,6 @@ impl DbEngine for SqlServerEngine {
         block_on(self.execute_script_async(sql, max_rows))
     }
 
-    fn apply_edits(&mut self, table: &TableMeta, edits: &PendingEdits) -> Result<EditResult, String> {
-        let statements = edits.statements(table, Dialect::SqlServer)?;
-        let zero_ok: Vec<bool> = edits
-            .ops
-            .iter()
-            .map(|op| matches!(op, crate::EditOp::InsertRow { .. }))
-            .collect();
-        self.run_edit_batch(&statements, &zero_ok)
-    }
-
     fn run_edit_batch(
         &mut self,
         statements: &[String],
@@ -156,10 +144,6 @@ impl DbEngine for SqlServerEngine {
             }
             Ok(result)
         })
-    }
-
-    fn server_version(&self) -> String {
-        self.version.clone()
     }
 
     fn dialect(&self) -> Dialect {

@@ -6,6 +6,30 @@ use crate::kernel::state::completion::CompletionItem;
 use crate::kernel::storage::disk::DiskFileSystem;
 use crate::tests::helpers::make_editor;
 
+fn open_completion_session(path: &std::path::Path) -> db::provider::SessionHandle {
+    use db::provider::{ConnectionConfig, ConnectionParams, Credentials};
+    let config = ConnectionConfig {
+        source_id: 0,
+        provider: db::provider::ProviderId::new("sqlite"),
+        params: ConnectionParams::from_pairs([("path", path.to_string_lossy().to_string())]),
+    };
+    db::provider::sql_registry()
+        .get("sqlite")
+        .expect("sqlite provider")
+        .open(&config, &Credentials::new())
+        .expect("open sqlite")
+}
+
+fn seed_completion(session: &db::provider::SessionHandle, sql: &str) {
+    session
+        .capabilities()
+        .executor
+        .as_ref()
+        .expect("executor")
+        .execute(&db::provider::QueryRequest::sql(sql, 10))
+        .expect("seed script");
+}
+
 fn editor_with(text: &str) -> Editor {
     let mut ed = make_editor();
     let key = ed.create_buffer_from_str("words.txt", text);
@@ -600,28 +624,11 @@ fn sql_console_completion_suggests_alias_columns() {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("c.sqlite");
-    let conn = ::db::connect(
-        &::db::DataSource {
-            id: 0,
-            name: "c".into(),
-            kind: db::DriverKind::Sqlite,
-            host: path.to_string_lossy().to_string(),
-            port: 0,
-            database: String::new(),
-            user: String::new(),
-            ssl_mode: Default::default(),
-            trust_cert: false,
-            save_password: false,
-            url: None,
-        },
-        None,
-    )
-    .unwrap();
-    conn.execute_script(
+    let session = open_completion_session(&path);
+    seed_completion(
+        &session,
         "CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT);",
-        10,
-    )
-    .unwrap();
+    );
     execute_source_add_and_connect(&mut ed, &path);
 
     // A *sql* console buffer with an aliased FROM.
@@ -630,7 +637,9 @@ fn sql_console_completion_suggests_alias_columns() {
         win.buffer_id = Some(key);
     }
     // Cursor right behind the dot after the alias.
-    ed.view_of_buffer_mut(key).unwrap().set_cursor("SELECT u.".len());
+    ed.view_of_buffer_mut(key)
+        .unwrap()
+        .set_cursor("SELECT u.".len());
     ed.db.consoles.insert(ed.db.active.unwrap(), key);
 
     crate::kernel::completion::trigger(&mut ed);
@@ -659,35 +668,20 @@ fn sql_console_completion_suggests_tables_after_from() {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("c.sqlite");
-    let conn = ::db::connect(
-        &::db::DataSource {
-            id: 0,
-            name: "c".into(),
-            kind: db::DriverKind::Sqlite,
-            host: path.to_string_lossy().to_string(),
-            port: 0,
-            database: String::new(),
-            user: String::new(),
-            ssl_mode: Default::default(),
-            trust_cert: false,
-            save_password: false,
-            url: None,
-        },
-        None,
-    )
-    .unwrap();
-    conn.execute_script(
+    let session = open_completion_session(&path);
+    seed_completion(
+        &session,
         "CREATE TABLE orders (id INTEGER PRIMARY KEY); CREATE TABLE payments (id INTEGER);",
-        10,
-    )
-    .unwrap();
+    );
     execute_source_add_and_connect(&mut ed, &path);
 
     let key = ed.create_buffer_from_str("*sql: c*", "SELECT * FROM ord");
     if let Some(win) = ed.view_tree.focused_window_mut() {
         win.buffer_id = Some(key);
     }
-    ed.view_of_buffer_mut(key).unwrap().set_cursor("SELECT * FROM ord".len());
+    ed.view_of_buffer_mut(key)
+        .unwrap()
+        .set_cursor("SELECT * FROM ord".len());
     ed.db.consoles.insert(ed.db.active.unwrap(), key);
 
     crate::kernel::completion::trigger(&mut ed);
@@ -716,35 +710,20 @@ fn sql_console_completion_suggests_table_columns_without_alias() {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("c.sqlite");
-    let conn = ::db::connect(
-        &::db::DataSource {
-            id: 0,
-            name: "c".into(),
-            kind: db::DriverKind::Sqlite,
-            host: path.to_string_lossy().to_string(),
-            port: 0,
-            database: String::new(),
-            user: String::new(),
-            ssl_mode: Default::default(),
-            trust_cert: false,
-            save_password: false,
-            url: None,
-        },
-        None,
-    )
-    .unwrap();
-    conn.execute_script(
+    let session = open_completion_session(&path);
+    seed_completion(
+        &session,
         "CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT);",
-        10,
-    )
-    .unwrap();
+    );
     execute_source_add_and_connect(&mut ed, &path);
 
     let key = ed.create_buffer_from_str("*sql: c*", "SELECT usern FROM users");
     if let Some(win) = ed.view_tree.focused_window_mut() {
         win.buffer_id = Some(key);
     }
-    ed.view_of_buffer_mut(key).unwrap().set_cursor("SELECT usern".len());
+    ed.view_of_buffer_mut(key)
+        .unwrap()
+        .set_cursor("SELECT usern".len());
     ed.db.consoles.insert(ed.db.active.unwrap(), key);
 
     crate::kernel::completion::trigger(&mut ed);
@@ -766,9 +745,9 @@ fn execute_source_add_and_connect(ed: &mut Editor, path: &std::path::Path) {
     use std::collections::HashMap;
     let mut args = HashMap::new();
     args.insert("name".to_string(), ArgValue::String("c".into()));
-    args.insert("kind".to_string(), ArgValue::String("sqlite".into()));
+    args.insert("provider".to_string(), ArgValue::String("sqlite".into()));
     args.insert(
-        "host".to_string(),
+        "path".to_string(),
         ArgValue::Path(path.to_string_lossy().to_string()),
     );
     crate::kernel::command::execute_command(ed, "db-source-add", &args).unwrap();

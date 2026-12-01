@@ -85,7 +85,7 @@ pub fn load_settings_from(dir: &Path, ed: &mut super::Editor) {
         ed.db.sources = settings
             .data_sources
             .iter()
-            .filter_map(crate::storage::workspace::PersistedDataSource::to_data_source)
+            .filter_map(crate::storage::workspace::PersistedDataSource::to_source_entry)
             .collect();
         ed.db.next_id_after_restore();
     }
@@ -125,7 +125,7 @@ fn snapshot_settings(dir: PathBuf, ed: &super::Editor) -> SettingsSnapshot {
         .db
         .sources
         .iter()
-        .filter_map(crate::storage::workspace::PersistedDataSource::from_data_source)
+        .map(crate::storage::workspace::PersistedDataSource::from_source_entry)
         .collect();
     SettingsSnapshot {
         dir,
@@ -311,18 +311,20 @@ mod tests {
             std::env::temp_dir().join(format!("magma-db-settings-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let mut ed = editor_with_options(&[]);
-        ed.db.add_source(db::DataSource {
-            id: 0,
+        ed.db.add_source(crate::db::SourceEntry {
+            config: db::provider::ConnectionConfig {
+                source_id: 0,
+                provider: db::provider::ProviderId::new("postgres"),
+                params: db::provider::ConnectionParams::from_pairs([
+                    ("host", "localhost"),
+                    ("port", "5433"),
+                    ("database", "app"),
+                    ("user", "postgres"),
+                    ("trust-cert", "true"),
+                ]),
+            },
             name: "local-pg".into(),
-            kind: db::DriverKind::Postgres,
-            host: "localhost".into(),
-            port: 0,
-            database: "app".into(),
-            user: "postgres".into(),
-            ssl_mode: db::SslMode::Prefer,
-            trust_cert: true,
             save_password: true,
-            url: None,
         });
         save_settings_to(&dir, &ed);
 
@@ -330,9 +332,11 @@ mod tests {
         load_settings_from(&dir, &mut restored);
         assert_eq!(restored.db.sources.len(), 1);
         assert_eq!(restored.db.sources[0].name, "local-pg");
-        assert_eq!(restored.db.sources[0].port, 5432);
-        assert!(restored.db.sources[0].trust_cert);
-        assert_eq!(restored.db.active, Some(restored.db.sources[0].id));
+        // Stored params round-trip verbatim; schema defaults apply at
+        // connect time, not at load.
+        assert_eq!(restored.db.sources[0].config.params.get("port"), Some("5433"));
+        assert_eq!(restored.db.sources[0].config.params.get("trust-cert"), Some("true"));
+        assert_eq!(restored.db.active, Some(restored.db.sources[0].id()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

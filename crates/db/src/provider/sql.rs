@@ -7,21 +7,21 @@ use std::sync::Arc;
 
 use super::capabilities::{CatalogCapability, QueryExecutor, RecordMutator, RecordReader};
 use super::request::{
-    Filter, MutationBatch, MutationOp, MutationResult, Predicate, PredicateOp, QueryRequest,
-    ReadRequest, SQL, SortKey, StatementResult,
+    MutationBatch, MutationOp, MutationResult, QueryRequest, ReadRequest, SQL, StatementResult,
 };
 use super::sql_nodes::{child_node, field_descriptor};
+use super::sql_read::{build_read_sql, identity_predicates, parse_offset};
 use super::sql_values::{literal, statement_result, typed};
 use crate::edit::{TableRef, quote_table};
 use crate::engine::{DbEngine, NodeRef};
 use crate::model::{
-    ContinuationToken, FieldDescriptor, IndexInfo, NodeId, NodeKind, PageWindow, RecordIdentity,
-    RecordRow, RecordSet, RelationMeta, ResourceDescriptor,
+    ContinuationToken, DataValue, FieldDescriptor, IndexInfo, NodeId, NodeKind, PageWindow,
+    RecordIdentity, RecordRow, RecordSet, RelationMeta, ResourceDescriptor,
 };
-use crate::{Connection, Dialect, TableKind};
+use crate::{Connection, TableKind};
 
 /// Wrap a live SQL connection in the capability surface.
-pub fn sql_session(conn: Connection) -> SqlSession {
+pub(crate) fn sql_session(conn: Connection) -> SqlSession {
     SqlSession { conn }
 }
 
@@ -35,11 +35,7 @@ impl SqlSession {
         &[super::language::SQL_LANGUAGE]
     }
 
-    pub fn dialect(&self) -> Dialect {
-        self.conn.dialect()
-    }
-
-    pub fn server_label(&self) -> String {
+    pub(crate) fn server_label(&self) -> String {
         self.conn.server_label()
     }
 
@@ -64,10 +60,7 @@ impl SqlSession {
 }
 
 impl CatalogCapability for SqlSession {
-    fn children(
-        &mut self,
-        node: Option<&NodeId>,
-    ) -> Result<Vec<crate::model::CatalogNode>, String> {
+    fn children(&self, node: Option<&NodeId>) -> Result<Vec<crate::model::CatalogNode>, String> {
         // Column/index/foreign-key ids below a table are minted by the
         // tree translation and have no tree expansion of their own.
         if let Some(id) = node
@@ -84,7 +77,7 @@ impl CatalogCapability for SqlSession {
             .collect())
     }
 
-    fn resource_detail(&mut self, node: &NodeId) -> Result<ResourceDescriptor, String> {
+    fn resource_detail(&self, node: &NodeId) -> Result<ResourceDescriptor, String> {
         let node_ref = self.table_node_ref(node)?;
         let detail = self.engine(|e| e.table_detail(&node_ref))?;
         let kind = match detail.kind {
@@ -96,12 +89,23 @@ impl CatalogCapability for SqlSession {
         let mut descriptor = ResourceDescriptor::new(node.clone(), kind)
             .with_fields(fields)
             .with_identity(detail.primary_key.clone());
+        let NodeRef::Table { database, .. } = &node_ref else {
+            unreachable!("table_node_ref guarantees a table");
+        };
         for fk in detail.foreign_keys {
+            // The adapter mints the target node in its own id space so
+            // generic flows (reference jumps) can read the related
+            // records without knowing the id syntax.
+            let target_node = NodeId::new(format!(
+                "/{database}/{}/tables/{}",
+                fk.ref_schema, fk.ref_table
+            ));
             descriptor = descriptor.with_relation(RelationMeta {
                 name: fk.name,
                 fields: fk.columns,
                 target: format!("{}.{}", fk.ref_schema, fk.ref_table),
                 target_fields: fk.ref_columns,
+                target_node: Some(target_node),
             });
         }
         for idx in detail.indexes {
@@ -116,7 +120,7 @@ impl CatalogCapability for SqlSession {
 }
 
 impl RecordReader for SqlSession {
-    fn read(&mut self, request: &ReadRequest) -> Result<RecordSet, String> {
+    fn read(&self, request: &ReadRequest) -> Result<RecordSet, String> {
         let node_ref = self.table_node_ref(&request.resource)?;
         let dialect = self.engine(|e| e.dialect());
         // Fetch one row beyond the page so the adapter can mint an honest
@@ -164,11 +168,30 @@ impl RecordReader for SqlSession {
         rows.truncate(request.limit);
         let continuation = has_more
             .then(|| ContinuationToken::new(format!("offset:{}", offset + rows.len() as u64)));
+        // Identity-bearing rows carry their identity so generic flows can
+        // address them; identity-less resources (views, keyless tables)
+        // stay readable but not editable.
+        let identity_indices: Vec<usize> = fields
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.identity)
+            .map(|(i, _)| i)
+            .collect();
         Ok(RecordSet {
-            fields,
+            fields: fields.clone(),
             rows: rows
                 .into_iter()
-                .map(|row| RecordRow::new(row.into_iter().map(typed).collect()))
+                .map(|row| {
+                    let values: Vec<DataValue> = row.into_iter().map(typed).collect();
+                    let identity = (!identity_indices.is_empty())
+                        .then(|| {
+                            RecordIdentity::from_parts(identity_indices.iter().filter_map(|&i| {
+                                values.get(i).cloned().map(|v| (fields[i].name.clone(), v))
+                            }))
+                        })
+                        .filter(|i| !i.is_empty());
+                    RecordRow { identity, values }
+                })
                 .collect(),
             window: PageWindow { start: offset },
             truncated: has_more,
@@ -178,7 +201,7 @@ impl RecordReader for SqlSession {
 }
 
 impl RecordMutator for SqlSession {
-    fn apply(&mut self, batch: &MutationBatch) -> Result<MutationResult, String> {
+    fn apply(&self, batch: &MutationBatch) -> Result<MutationResult, String> {
         let node_ref = self.table_node_ref(&batch.resource)?;
         let NodeRef::Table {
             database,
@@ -258,7 +281,7 @@ impl RecordMutator for SqlSession {
 }
 
 impl QueryExecutor for SqlSession {
-    fn execute(&mut self, request: &QueryRequest) -> Result<Vec<StatementResult>, String> {
+    fn execute(&self, request: &QueryRequest) -> Result<Vec<StatementResult>, String> {
         if request.language.as_ref() != SQL {
             return Err(format!(
                 "this session executes {SQL}, not {}",
@@ -270,107 +293,65 @@ impl QueryExecutor for SqlSession {
     }
 }
 
-fn parse_offset(token: &ContinuationToken) -> Option<u64> {
-    token.as_str().strip_prefix("offset:")?.parse().ok()
+impl SqlSession {
+    /// Promote the session to the shareable handle kernel and UI hold:
+    /// one label, one lock-free interrupt, and the capability object
+    /// graph, all behind `Arc`s.
+    pub fn into_handle(self) -> super::session::SessionHandle {
+        let session = Arc::new(self);
+        let label = session.server_label();
+        let interrupt_session = Arc::clone(&session);
+        super::session::SessionHandle::new(
+            label,
+            Box::new(move || interrupt_session.conn.interrupt()),
+            super::session::CapabilitySet {
+                catalog: Some(Arc::new(CatalogCap(Arc::clone(&session)))),
+                reader: Some(Arc::new(ReaderCap(Arc::clone(&session)))),
+                mutator: Some(Arc::new(MutatorCap(Arc::clone(&session)))),
+                executor: Some(Arc::new(ExecutorCap(Arc::clone(&session)))),
+                completion: Some(Arc::new(CompletionCap(Arc::clone(&session)))),
+                languages: session.languages().to_vec(),
+            },
+        )
+    }
 }
 
-fn identity_predicates(
-    dialect: &Dialect,
-    identity: &RecordIdentity,
-) -> Result<Vec<String>, String> {
-    if identity.is_empty() {
-        return Err("record has no identity; rows cannot be targeted safely".to_string());
+/// Each capability object is a thin delegator over the shared session —
+/// dynamic dispatch only at this provider boundary.
+struct CatalogCap(Arc<SqlSession>);
+impl CatalogCapability for CatalogCap {
+    fn children(&self, node: Option<&NodeId>) -> Result<Vec<crate::model::CatalogNode>, String> {
+        self.0.children(node)
     }
-    Ok(identity
-        .iter()
-        .map(|(field, value)| dialect.null_safe_eq(field, &literal(dialect, value)))
-        .collect())
+    fn resource_detail(&self, node: &NodeId) -> Result<ResourceDescriptor, String> {
+        self.0.resource_detail(node)
+    }
 }
 
-/// The SELECT behind one read page: projection, target, filter, sort,
-/// positional window.  `fetch` is the row cap placed in the LIMIT clause —
-/// callers fetch one beyond the requested page.
-fn build_read_sql(dialect: Dialect, node: &NodeRef, request: &ReadRequest, fetch: usize) -> String {
-    let NodeRef::Table {
-        database,
-        schema,
-        name,
-        is_view: _,
-    } = node
-    else {
-        unreachable!("callers verify the node is a table");
-    };
-    let target = quote_table(
-        &TableRef {
-            database: database.clone(),
-            schema: schema.clone(),
-            name: name.clone(),
-        },
-        dialect,
-    );
-    let projection = if request.projection.is_empty() {
-        "*".to_string()
-    } else {
-        request
-            .projection
-            .iter()
-            .map(|f| dialect.quote_ident(f))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let mut sql = format!("SELECT {projection} FROM {target}");
-    match &request.filter {
-        Filter::None => {}
-        Filter::Raw(text) => {
-            let t = text.trim();
-            if !t.is_empty() {
-                sql.push_str(&format!(" WHERE ({t})"));
-            }
-        }
-        Filter::Predicates(preds) if !preds.is_empty() => {
-            let parts: Vec<String> = preds.iter().map(|p| predicate_sql(dialect, p)).collect();
-            sql.push_str(&format!(" WHERE {}", parts.join(" AND ")));
-        }
-        Filter::Predicates(_) => {}
+struct ReaderCap(Arc<SqlSession>);
+impl RecordReader for ReaderCap {
+    fn read(&self, request: &ReadRequest) -> Result<RecordSet, String> {
+        self.0.read(request)
     }
-    if !request.sort.is_empty() {
-        let keys: Vec<String> = request
-            .sort
-            .iter()
-            .map(|SortKey { field, ascending }| {
-                format!(
-                    "{} {}",
-                    dialect.quote_ident(field),
-                    if *ascending { "ASC" } else { "DESC" }
-                )
-            })
-            .collect();
-        sql.push_str(&format!(" ORDER BY {}", keys.join(", ")));
-    }
-    let offset = request
-        .offset
-        .or_else(|| request.cursor.as_ref().and_then(parse_offset))
-        .unwrap_or(0);
-    sql.push_str(&format!(" LIMIT {fetch} OFFSET {}", offset));
-    sql
 }
 
-fn predicate_sql(dialect: Dialect, p: &Predicate) -> String {
-    let quoted = dialect.quote_ident(&p.field);
-    if p.value.is_null() {
-        return match p.op {
-            PredicateOp::Eq => format!("{quoted} IS NULL"),
-            PredicateOp::NotEq => format!("{quoted} IS NOT NULL"),
-            _ => format!("{quoted} = NULL"),
-        };
+struct MutatorCap(Arc<SqlSession>);
+impl RecordMutator for MutatorCap {
+    fn apply(&self, batch: &MutationBatch) -> Result<MutationResult, String> {
+        self.0.apply(batch)
     }
-    let lit = literal(&dialect, &p.value);
-    match p.op {
-        PredicateOp::Eq => format!("{quoted} = {lit}"),
-        PredicateOp::NotEq => format!("{quoted} <> {lit}"),
-        PredicateOp::Lt => format!("{quoted} < {lit}"),
-        PredicateOp::LtEq => format!("{quoted} <= {lit}"),
-        PredicateOp::Gt => format!("{quoted} > {lit}"),
-        PredicateOp::GtEq => format!("{quoted} >= {lit}"),
+}
+
+struct ExecutorCap(Arc<SqlSession>);
+impl QueryExecutor for ExecutorCap {
+    fn execute(&self, request: &QueryRequest) -> Result<Vec<StatementResult>, String> {
+        self.0.execute(request)
+    }
+}
+
+struct CompletionCap(Arc<SqlSession>);
+impl super::capabilities::CompletionSource for CompletionCap {
+    fn catalog(&self) -> Result<crate::catalog::Catalog, String> {
+        self.0.engine(|e| e.catalog())
     }
 }

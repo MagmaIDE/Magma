@@ -222,14 +222,16 @@ impl CatalogNode {
 }
 
 /// A cross-reference from one resource to another: relational foreign keys
-/// today, document references and graph edges later.  Targets stay strings
-/// — resolving them to [`NodeId`]s is the provider's job.
+/// today, document references and graph edges later.  `target` is a
+/// display string; `target_node` is the minted node the reader can fetch
+/// when the provider can address it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelationMeta {
     pub name: String,
     pub fields: Vec<String>,
     pub target: String,
     pub target_fields: Vec<String>,
+    pub target_node: Option<NodeId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

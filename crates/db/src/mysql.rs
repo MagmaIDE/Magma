@@ -10,7 +10,7 @@ use mysql_async::{Conn, Opts, OptsBuilder, SslOpts, Value};
 
 use crate::{
     Child, ColumnMeta, Connection as DbConnection, Dialect, DbEngine, DbValue, DataSource,
-    EditResult, FolderKind, ForeignKeyMeta, FunctionMeta, IndexMeta, NodeRef, PendingEdits,
+    EditResult, FolderKind, ForeignKeyMeta, FunctionMeta, IndexMeta, NodeRef,
     QueryOutcome, TableKind, TableMeta, block_on, split_statements,
 };
 
@@ -20,7 +20,6 @@ const SYSTEM_SCHEMAS: [&str; 4] = ["information_schema", "mysql", "performance_s
 
 struct MySqlEngine {
     conn: Conn,
-    version: String,
 }
 
 pub struct MySqlConnection;
@@ -80,7 +79,7 @@ impl MySqlConnection {
         // KILL QUERY ends the running statement and keeps the session; a
         // second connection to the same server issues it.
         Ok(DbConnection::new(
-            Box::new(MySqlEngine { conn, version: version.clone() }),
+            Box::new(MySqlEngine { conn }),
             Box::new(move || {
                 let _ = block_on(async {
                     let mut killer = Conn::new(opts.clone()).await.ok()?;
@@ -162,16 +161,6 @@ impl DbEngine for MySqlEngine {
         block_on(self.execute_script_async(sql, max_rows))
     }
 
-    fn apply_edits(&mut self, table: &TableMeta, edits: &PendingEdits) -> Result<EditResult, String> {
-        let statements = edits.statements(table, Dialect::MySql)?;
-        let zero_ok: Vec<bool> = edits
-            .ops
-            .iter()
-            .map(|op| matches!(op, crate::EditOp::InsertRow { .. }))
-            .collect();
-        self.run_edit_batch(&statements, &zero_ok)
-    }
-
     fn run_edit_batch(
         &mut self,
         statements: &[String],
@@ -197,10 +186,6 @@ impl DbEngine for MySqlEngine {
             tx.commit().await.map_err(err)?;
             Ok(result)
         })
-    }
-
-    fn server_version(&self) -> String {
-        self.version.clone()
     }
 
     fn dialect(&self) -> Dialect {

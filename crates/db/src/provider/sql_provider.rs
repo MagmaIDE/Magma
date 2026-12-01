@@ -7,7 +7,8 @@ use super::registry::{
     ConnectionConfig, ConnectionParams, Credentials, FormField, FormKind, ProviderCategory,
     ProviderDescriptor, ProviderFactory, ProviderId, ProviderRegistry,
 };
-use crate::{Connection, DataSource, DriverKind, SslMode};
+use super::session::SessionHandle;
+use crate::{DataSource, DriverKind, SslMode};
 
 /// The builtin SQL providers as a shared registry.  Kernel commands and
 /// the UI read descriptors and open connections from here; nothing
@@ -310,9 +311,12 @@ impl ProviderFactory for BuiltinSql {
         &self,
         config: &ConnectionConfig,
         credentials: &Credentials,
-    ) -> Result<Connection, String> {
+    ) -> Result<SessionHandle, String> {
         let source = self.data_source(config)?;
-        crate::connect(&source, credentials.get("password"))
+        Ok(
+            super::sql::sql_session(crate::connect(&source, credentials.get("password"))?)
+                .into_handle(),
+        )
     }
 }
 

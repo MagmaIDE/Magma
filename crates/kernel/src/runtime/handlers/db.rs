@@ -13,13 +13,13 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
     match db_event {
         crate::db::DbEvent::Connected {
             source_id,
-            connection,
+            session,
             error,
         } => {
             ed.db.loading.remove(&(source_id, "/".to_string()));
-            match (connection, error) {
-                (Some(conn), _) => {
-                    ed.db.connections.insert(source_id, conn);
+            match (session, error) {
+                (Some(session), _) => {
+                    ed.db.sessions.insert(source_id, session);
                     ed.db.last_error = None;
                     crate::db::dispatch_catalog(ed, source_id);
                 }
@@ -55,7 +55,7 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
             ed.db.apply_introspected(source_id, &path, children);
             ed.frame_dirty = true;
         }
-        crate::db::DbEvent::TableDetail { tab_id, detail } => {
+        crate::db::DbEvent::ResourceDetail { tab_id, detail } => {
             if let Some(tab) = ed.db.tab_mut(tab_id) {
                 match detail {
                     Ok(detail) => {
@@ -70,6 +70,24 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
                 }
             }
             ed.frame_dirty = true;
+        }
+        crate::db::DbEvent::PageDone { job, tab_id, page } => {
+            let summary = match &page {
+                Ok(set) => format!("{} rows", set.rows.len()),
+                Err(e) => e.clone(),
+            };
+            ed.db.apply_page(job, tab_id, page);
+            ed.frame_dirty = true;
+            ed.events.emit(
+                "db-query-done",
+                [
+                    ("job".to_string(), job.to_string()),
+                    ("tab".to_string(), tab_id.to_string()),
+                    ("summary".to_string(), summary),
+                ]
+                .into_iter()
+                .collect(),
+            );
         }
         crate::db::DbEvent::QueryDone {
             job,
@@ -99,7 +117,7 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
         }
         crate::db::DbEvent::EditsApplied { tab_id, result } => {
             let summary = match &result {
-                Ok(r) => format!("{} statement(s) applied", r.statements_run),
+                Ok(r) => format!("{} operation(s) applied", r.applied),
                 Err(e) => e.clone(),
             };
             ed.db.apply_edits(tab_id, result);
@@ -121,9 +139,11 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
         }
         crate::db::DbEvent::Catalog { source_id, catalog } => {
             if let Ok(catalog) = catalog
-                && ed.db.connections.contains_key(&source_id)
+                && ed.db.sessions.contains_key(&source_id)
             {
-                ed.db.catalogs.insert(source_id, std::sync::Arc::new(catalog));
+                ed.db
+                    .catalogs
+                    .insert(source_id, std::sync::Arc::new(catalog));
             }
         }
     }

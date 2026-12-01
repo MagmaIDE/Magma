@@ -15,7 +15,11 @@ pub(super) fn register(editor: &mut Editor) {
     cmds.register_fn(
         "db-console",
         "Open (or focus) the SQL console buffer for a data source",
-        vec![ArgSpec::optional("source", ArgType::Integer, ArgValue::Integer(0))],
+        vec![ArgSpec::optional(
+            "source",
+            ArgType::Integer,
+            ArgValue::Integer(0),
+        )],
         |editor, args| {
             let id = source_id(editor, args)?;
             let key = open_console_buffer(editor, id)?;
@@ -111,9 +115,16 @@ fn whole_buffer(editor: &mut Editor) -> Option<String> {
 fn statement_under_cursor(editor: &mut Editor) -> Option<String> {
     let key = target_buffer(editor)?;
     let cursor = if focused_buffer(editor) == Some(key) {
-        editor.focused_view().map(|v| v.cursor_offset()).unwrap_or(0)
+        editor
+            .focused_view()
+            .map(|v| v.cursor_offset())
+            .unwrap_or(0)
     } else {
-        editor.views.get(&key).map(|v| v.cursor_offset()).unwrap_or(0)
+        editor
+            .views
+            .get(&key)
+            .map(|v| v.cursor_offset())
+            .unwrap_or(0)
     };
     let arc = editor.buffers.get(key)?;
     let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
@@ -175,11 +186,11 @@ pub(super) fn dispatch_script(
     source_id: u64,
     sql: String,
 ) -> Result<(), String> {
-    let conn = editor
+    let executor = editor
         .db
-        .connections
+        .sessions
         .get(&source_id)
-        .cloned()
+        .and_then(|session| session.capabilities().executor.clone())
         .ok_or_else(|| "source is not connected".to_string())?;
 
     editor.db.note_history(&sql);
@@ -192,11 +203,12 @@ pub(super) fn dispatch_script(
         kind: crate::db::DataTabKind::Query,
         results: Vec::new(),
         active_result: 0,
+        record_set: None,
         title: tab_title(&sql, statement_count),
         page: 0,
         sort: None,
-        filter: String::new(),
-        pending: Default::default(),
+        filter: db::provider::Filter::None,
+        staged: Default::default(),
         selected: None,
         busy: true,
         job,
@@ -209,7 +221,10 @@ pub(super) fn dispatch_script(
         Some(bg) => {
             let sender = bg.sender.clone();
             bg.spawn_blocking(move || {
-                let results = conn.execute_script(&sql, crate::db::FETCH_LIMIT);
+                let results = executor.execute(&db::provider::QueryRequest::sql(
+                    sql,
+                    crate::db::FETCH_LIMIT,
+                ));
                 logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(DbEvent::QueryDone {
                     job,
                     tab_id,
@@ -218,7 +233,10 @@ pub(super) fn dispatch_script(
             });
         }
         None => {
-            let results = conn.execute_script(&sql, crate::db::FETCH_LIMIT);
+            let results = executor.execute(&db::provider::QueryRequest::sql(
+                sql,
+                crate::db::FETCH_LIMIT,
+            ));
             editor.db.apply_query(job, tab_id, results);
             editor.frame_dirty = true;
         }

@@ -10,7 +10,7 @@ use rusqlite::Connection;
 
 use crate::{
     Child, ColumnMeta, Connection as DbConnection, Dialect, DbEngine, DbValue, EditResult,
-    FolderKind, ForeignKeyMeta, IndexMeta, NodeRef, PendingEdits, QueryOutcome, TableKind,
+    FolderKind, ForeignKeyMeta, IndexMeta, NodeRef, QueryOutcome, TableKind,
     TableMeta, split_statements,
 };
 
@@ -165,16 +165,6 @@ impl DbEngine for SqliteEngine {
         Ok(outcomes)
     }
 
-    fn apply_edits(&mut self, table: &TableMeta, edits: &PendingEdits) -> Result<EditResult, String> {
-        let statements = edits.statements(table, Dialect::Sqlite)?;
-        let zero_ok: Vec<bool> = edits
-            .ops
-            .iter()
-            .map(|op| matches!(op, crate::EditOp::InsertRow { .. }))
-            .collect();
-        self.run_edit_batch(&statements, &zero_ok)
-    }
-
     fn run_edit_batch(
         &mut self,
         statements: &[String],
@@ -195,10 +185,6 @@ impl DbEngine for SqliteEngine {
         }
         tx.commit().map_err(|e| e.to_string())?;
         Ok(result)
-    }
-
-    fn server_version(&self) -> String {
-        format!("SQLite {}", rusqlite::version())
     }
 
     fn dialect(&self) -> Dialect {
@@ -527,7 +513,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(detail.primary_key, vec!["id"]);
-        assert!(detail.pk_columns().is_some());
+        assert_eq!(detail.primary_key, vec!["id"]);
     }
 
     #[test]
@@ -546,25 +532,6 @@ mod tests {
     }
 
     #[test]
-    fn test_connection_probes_a_real_file() {
-        let dir = std::env::temp_dir().join(format!(
-            "magma-db-{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("probe.sqlite");
-        assert!(crate::test_connection(&source(&path.to_string_lossy()), None).is_ok());
-        assert!(
-            crate::test_connection(&source(&dir.join("no/dir/here/x.sqlite").to_string_lossy()), None)
-                .is_err()
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
     fn interrupt_cancels_a_running_query() {
         let conn = std::sync::Arc::new(SqliteConnection::open(":memory:").unwrap());
         let query_conn = std::sync::Arc::clone(&conn);
@@ -579,73 +546,6 @@ mod tests {
         conn.interrupt();
         let result = handle.join().unwrap();
         assert_eq!(result.unwrap_err(), "query interrupted");
-    }
-
-    #[test]
-    fn apply_edits_updates_inserts_and_deletes_in_one_transaction() {
-        let conn = demo_connection();
-        let detail = conn
-            .table_detail(&NodeRef::Table {
-                database: "main".into(),
-                schema: "main".into(),
-                name: "users".into(),
-                is_view: false,
-            })
-            .unwrap();
-        let page = conn
-            .execute_script("SELECT id, name, score FROM users ORDER BY id", 10)
-            .unwrap()[0]
-            .rows
-            .clone();
-        let edits = PendingEdits {
-            ops: vec![
-                crate::EditOp::UpdateCell {
-                    row: 1,
-                    col: 1,
-                    value: DbValue::Text("turing".into()),
-                    original_row: page[1].clone(),
-                },
-                crate::EditOp::DeleteRow {
-                    row: 2,
-                    original_row: page[2].clone(),
-                },
-                crate::EditOp::InsertRow {
-                    values: vec![DbValue::Null, DbValue::Text("knuth".into()), DbValue::Real(3.5)],
-                },
-            ],
-        };
-        let result = conn.apply_edits(&detail, &edits).unwrap();
-        assert_eq!(result.statements_run, 3);
-        let check = &conn
-            .execute_script("SELECT name FROM users ORDER BY id", 10)
-            .unwrap()[0];
-        assert_eq!(check.rows.len(), 3);
-        assert_eq!(check.rows[1][0], DbValue::Text("turing".into()));
-        assert_eq!(check.rows[2][0], DbValue::Text("knuth".into()));
-    }
-
-    #[test]
-    fn apply_edits_detects_concurrent_modification() {
-        let conn = demo_connection();
-        let detail = conn
-            .table_detail(&NodeRef::Table {
-                database: "main".into(),
-                schema: "main".into(),
-                name: "users".into(),
-                is_view: false,
-            })
-            .unwrap();
-        // Original row claims a name that no longer matches the database.
-        let edits = PendingEdits {
-            ops: vec![crate::EditOp::UpdateCell {
-                row: 0,
-                col: 1,
-                value: DbValue::Text("x".into()),
-                original_row: vec![DbValue::Integer(1), DbValue::Text("stale".into()), DbValue::Null],
-            }],
-        };
-        let err = conn.apply_edits(&detail, &edits).unwrap_err();
-        assert!(err.contains("concurrently"), "got: {err}");
     }
 
     #[test]

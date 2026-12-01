@@ -50,7 +50,7 @@ pub(super) fn sync_tabs(app: &AppWindow, state: &mut AppState) {
             TabItem {
                 title: title.into(),
                 active: ed.db.active_tab == Some(tab.id),
-                modified: !tab.pending.is_empty(),
+                modified: !tab.staged.is_empty(),
                 icon: icon.into(),
                 icon_color,
                 icon_path: icon_path.into(),

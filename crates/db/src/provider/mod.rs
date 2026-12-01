@@ -6,9 +6,11 @@ pub mod capabilities;
 pub mod language;
 pub mod registry;
 pub mod request;
+pub mod session;
 pub mod sql;
 mod sql_nodes;
 pub mod sql_provider;
+mod sql_read;
 mod sql_values;
 
 pub use capabilities::{CatalogCapability, QueryExecutor, RecordMutator, RecordReader};
@@ -21,7 +23,7 @@ pub use request::{
     Filter, MutationBatch, MutationOp, MutationResult, OutputColumn, Predicate, PredicateOp,
     QueryRequest, ReadRequest, SQL, SortKey, StatementResult,
 };
-pub use sql::{SqlSession, sql_session};
+pub use session::{CapabilitySet, SessionHandle};
 pub use sql_nodes::meta;
 pub use sql_provider::{
     builtin_sql_factory, connection_params, params_from_values, register_sql_providers,

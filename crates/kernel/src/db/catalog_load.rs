@@ -8,7 +8,12 @@ use crate::state::Editor;
 use super::DbEvent;
 
 pub(crate) fn dispatch(editor: &mut Editor, source_id: u64) {
-    let Some(conn) = editor.db.connections.get(&source_id).cloned() else {
+    let Some(completion) = editor
+        .db
+        .sessions
+        .get(&source_id)
+        .and_then(|session| session.capabilities().completion.clone())
+    else {
         return;
     };
     match editor.background.as_ref() {
@@ -17,12 +22,12 @@ pub(crate) fn dispatch(editor: &mut Editor, source_id: u64) {
             bg.spawn_blocking(move || {
                 logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(DbEvent::Catalog {
                     source_id,
-                    catalog: conn.catalog(),
+                    catalog: completion.catalog(),
                 })));
             });
         }
         None => {
-            if let Ok(catalog) = conn.catalog() {
+            if let Ok(catalog) = completion.catalog() {
                 editor.db.catalogs.insert(source_id, Arc::new(catalog));
             }
         }

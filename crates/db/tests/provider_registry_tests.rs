@@ -6,10 +6,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use db::model::NodeKind;
 use db::provider::{
-    CatalogCapability, ConnectionConfig, ConnectionParams, Credentials, FormKind, ProviderCategory,
-    ProviderRegistry, register_sql_providers, sql_data_source, sql_session,
+    ConnectionConfig, ConnectionParams, Credentials, FormKind, ProviderCategory,
+    ProviderRegistry, register_sql_providers,
 };
-use db::{DriverKind, SslMode};
 
 fn registry() -> ProviderRegistry {
     let mut r = ProviderRegistry::new();
@@ -101,58 +100,6 @@ fn connection_config_round_trips_through_json() {
 }
 
 #[test]
-fn sql_data_source_maps_params_by_schema_field_ids() {
-    let config = ConnectionConfig {
-        source_id: 42,
-        provider: db::provider::ProviderId::new("postgres"),
-        params: ConnectionParams::from_pairs([
-            ("host", "db.internal"),
-            ("port", "5433"),
-            ("database", "analytics"),
-            ("user", "alice"),
-            ("ssl-mode", "require"),
-            ("trust-cert", "true"),
-            ("url", ""),
-        ]),
-    };
-    let source = sql_data_source("postgres", &config).expect("source");
-    assert_eq!(source.id, 42);
-    assert_eq!(source.kind, DriverKind::Postgres);
-    assert_eq!(source.host, "db.internal");
-    assert_eq!(source.port, 5433);
-    assert_eq!(source.database, "analytics");
-    assert_eq!(source.user, "alice");
-    assert_eq!(source.ssl_mode, SslMode::Require);
-    assert!(source.trust_cert);
-    assert_eq!(source.url, None);
-
-    // Missing port falls back to the driver default; missing host refuses.
-    let minimal = ConnectionConfig {
-        source_id: 1,
-        provider: db::provider::ProviderId::new("sqlserver"),
-        params: ConnectionParams::from_pairs([("host", "mssql.corp")]),
-    };
-    let src = sql_data_source("sqlserver", &minimal).expect("source");
-    assert_eq!(src.port, 1433);
-    assert_eq!(src.user, "sa");
-
-    let hostless = ConnectionConfig {
-        source_id: 2,
-        provider: db::provider::ProviderId::new("mysql"),
-        params: ConnectionParams::default(),
-    };
-    assert!(sql_data_source("mysql", &hostless).is_err());
-
-    // Non-builtin providers refuse.
-    let unknown = ConnectionConfig {
-        source_id: 3,
-        provider: db::provider::ProviderId::new("oracle"),
-        params: ConnectionParams::default(),
-    };
-    assert!(sql_data_source("oracle", &unknown).is_err());
-}
-
-#[test]
 fn sqlite_opens_from_a_registry_config_end_to_end() {
     static FILE_SEQ: AtomicU32 = AtomicU32::new(0);
     let path = std::env::temp_dir().join(format!(
@@ -169,14 +116,19 @@ fn sqlite_opens_from_a_registry_config_end_to_end() {
     };
     let r = registry();
     let factory = r.get("sqlite").expect("sqlite");
-    let conn = factory
+    let session = factory
         .open(&config, &Credentials::new().with("password", ""))
         .expect("open sqlite");
-    let mut session = sql_session(conn);
-    let roots = session.children(None).expect("root children");
+    let roots = session
+        .capabilities()
+        .catalog
+        .as_ref()
+        .expect("catalog")
+        .children(None)
+        .expect("root children");
     assert_eq!(roots.len(), 1);
     assert_eq!(roots[0].kind, NodeKind::Database);
-    assert!(session.server_label().starts_with("SQLite"));
+    assert!(session.label().starts_with("SQLite"));
 
     let _ = std::fs::remove_file(&path);
 }

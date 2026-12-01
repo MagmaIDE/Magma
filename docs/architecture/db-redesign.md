@@ -298,23 +298,23 @@ consumer is gone. Every milestone ends green.
 | M10 | MongoDB + Redis native providers | Contract tests prove BSON/_id and Redis structures without SQL emulation |
 | M11 | ODBC bridge (`odbc-api`) — investigate platform packaging first | Only after core is proven; native quality outranks provider count |
 
-**Status (2026-11-29):** M1–M4 complete; M5's db-crate foundation complete
-(registry, descriptors, connection schemas, config persistence — kernel/UI
-consumption is the remaining M5 work). `crates/db/src/model/` carries the
-universal data model and catalog model; `crates/db/src/provider/` carries
-the four capability traits (`CatalogCapability`, `RecordReader`,
-`RecordMutator`, `QueryExecutor`), the request/result types, language
-descriptors, `SqlSession` (the adapter serving all four capabilities over
-any existing `DbEngine`, declaring its `sql` language), and the provider
-registry with five builtin SQL provider descriptors whose connection
-schemas generate forms and whose declared defaults drive connection
-mapping (`ProviderId`/`ProviderDescriptor`/`ConnectionConfig`/`Credentials`
-/`ProviderRegistry`, serde-persisted). 75 db-crate tests pass: 22 model,
-9 sqlite contract, 6 registry, plus the 38 pre-existing engine tests. The
-old `DbEngine` path still serves the kernel unchanged; the mutation
-primitive the adapter needs (`run_edit_batch`) is shared with the legacy
-`apply_edits`, so both paths get identical transaction semantics. The
-kernel/UI flip onto the new surface is M6.
+**Status (2026-12-01):** M1–M6 complete. The kernel, commands, and UI now
+run entirely on the capability surface: `DbState` holds `Arc<SessionHandle>`s
+(typed `CapabilitySet` — catalog, reader, mutator, executor, completion,
+languages), the tree cache stores provider-minted `CatalogNode`s keyed by
+opaque node ids, record tabs consume `RecordSet` with cursor continuations,
+and grid edits stage as page-addressed cells that Apply resolves into
+`MutationBatch` identity operations through `RecordMutator` in one
+transaction. Reference jumps build structured predicates (never SQL
+strings); the connect dialog, source commands, and persistence all run
+through provider descriptors. The legacy driver layer (`DbEngine`,
+`Connection`, `DbValue`, `TableMeta`, `PendingEdits`) is now crate-private
+plumbing behind the SQL adapter — `apply_edits`/`server_version`/
+`PendingEdits`/`page_query` are deleted, and the orphaned driver tests were
+replaced by the capability contract suite. Test totals: 60 db-crate,
+151 kernel, 1035 root-lib (including 31 end-to-end db command tests and the
+sql-completion integration set), all green. M7 (typed provider reads for
+the remaining SQL drivers) is next.
 
 Milestone numbering maps to the task brief's phases; the only reorder is
 presentation (M8) after the SQL migration (M6–M7), because the grid flip is

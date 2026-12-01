@@ -1,7 +1,7 @@
 //! Data-editor grid commands: selection, copy, cell edits, row
-//! insert/delete, Apply (transactional), and revert.  Edits stay pending
-//! until Apply; Apply runs the generated statements in one transaction and
-//! refetches the page.
+//! insert/delete, Apply (one transaction through the mutator), and
+//! revert.  Edits stay staged until Apply, which resolves each row's
+//! identity from the fetched page — providers without identity refuse.
 
 use std::collections::HashMap;
 
@@ -9,7 +9,8 @@ use crate::command::args::{ArgSpec, ArgType, ArgValue};
 use crate::db::DbEvent;
 use crate::runtime::BackgroundEvent;
 use crate::state::Editor;
-use db::EditOp;
+use db::model::{DataValue, RecordIdentity};
+use db::provider::{MutationBatch, MutationOp};
 
 use super::db_tree::{fetch_table_page, tab_id};
 
@@ -51,37 +52,50 @@ pub(super) fn register(editor: &mut Editor) {
             let Some(tab) = editor.db.tab(tab_id) else {
                 return Err("no such tab".to_string());
             };
-            let Some(result) = tab.result() else {
+            let Some(records) = tab.records() else {
                 return Err("no result set in this tab".to_string());
             };
             let Some((row, col)) = tab.selected else {
                 return Err("no cell selected".to_string());
             };
-            let pending_val = |r: usize, c: usize| {
-                tab.pending.ops.iter().find_map(|o| match o {
-                    EditOp::UpdateCell { row, col, value, .. } if *row == r && *col == c => {
-                        Some(value)
-                    }
-                    _ => None,
-                })
+            let staged_val = |r: usize, c: usize| {
+                tab.staged
+                    .cells
+                    .iter()
+                    .find(|(sr, sc, _)| *sr == r && *sc == c)
+                    .map(|(_, _, v)| v)
+            };
+            let row_values = |r: usize| -> Option<Vec<&DataValue>> {
+                let row = records.rows.get(r)?;
+                Some(
+                    (0..records.fields.len())
+                        .map(|c| {
+                            staged_val(r, c)
+                                .unwrap_or_else(|| row.values.get(c).unwrap_or(&DataValue::Null))
+                        })
+                        .collect(),
+                )
             };
             let text = if scope == "row" {
-                result
-                    .rows
-                    .get(row)
-                    .map(|cells| {
-                        cells
+                row_values(row)
+                    .map(|values| {
+                        values
                             .iter()
-                            .enumerate()
-                            .map(|(c, v)| pending_val(row, c).unwrap_or(v).render())
+                            .map(|v| v.render())
                             .collect::<Vec<_>>()
                             .join("\t")
                     })
                     .unwrap_or_default()
             } else {
-                pending_val(row, col)
-                    .or_else(|| result.rows.get(row).and_then(|cells| cells.get(col)))
+                staged_val(row, col)
                     .map(|v| v.full_text())
+                    .or_else(|| {
+                        records
+                            .rows
+                            .get(row)
+                            .and_then(|r| r.values.get(col))
+                            .map(|v| v.full_text())
+                    })
                     .unwrap_or_default()
             };
             if text.is_empty() {
@@ -96,7 +110,7 @@ pub(super) fn register(editor: &mut Editor) {
 
     cmds.register_fn(
         "db-grid-edit-cell",
-        "Stage a cell edit against the fetched page (pending until Apply)",
+        "Stage a cell edit against the fetched page (staged until Apply)",
         vec![
             ArgSpec::optional("tab", ArgType::Integer, ArgValue::Integer(0)),
             ArgSpec::optional("row", ArgType::Integer, ArgValue::Integer(0)),
@@ -111,50 +125,34 @@ pub(super) fn register(editor: &mut Editor) {
                 .and_then(|a| a.as_string())
                 .unwrap_or_default()
                 .to_string();
-            {
-                let Some(tab) = editor.db.tab(tab_id) else {
-                    return Err("no such tab".to_string());
-                };
-                let Some(detail) = tab.table_detail() else {
-                    return Err("table metadata is not loaded".to_string());
-                };
-                if detail.is_view() {
-                    return Err("views are read-only".to_string());
-                }
-                if detail.pk_columns().is_none() {
-                    return Err("table has no primary key; rows cannot be edited".to_string());
-                }
-                let Some(result) = tab.result() else {
-                    return Err("no result set in this tab".to_string());
-                };
-                if col >= detail.columns.len() {
-                    return Err("column out of range".to_string());
-                }
-                if !result.rows.get(row).is_some() {
-                    return Err("row out of range".to_string());
-                }
-            }
-            let original_row = editor
-                .db
-                .tab(tab_id)
-                .and_then(|t| t.result())
-                .and_then(|r| r.rows.get(row).cloned());
-            let Some(original_row) = original_row else {
-                return Err("row out of range".to_string());
+            let Some(tab) = editor.db.tab(tab_id) else {
+                return Err("no such tab".to_string());
             };
+            if !tab.is_editable() {
+                return Err(
+                    "this resource is read-only or has no identity; rows cannot be edited"
+                        .to_string(),
+                );
+            }
+            let Some(records) = tab.records() else {
+                return Err("no result set in this tab".to_string());
+            };
+            if col >= records.fields.len() || row >= records.rows.len() {
+                return Err("cell out of range".to_string());
+            }
+            if tab.row_identity(row).is_none() {
+                return Err("row has no identity; it cannot be edited".to_string());
+            }
             let Some(tab) = editor.db.tab_mut(tab_id) else {
                 return Ok(());
             };
-            // One pending edit per cell: a second edit replaces the first.
-            tab.pending
-                .ops
-                .retain(|o| !matches!(o, EditOp::UpdateCell { row: r, col: c, .. } if *r == row && *c == col));
-            tab.pending.ops.push(EditOp::UpdateCell {
-                row,
-                col,
-                value: db::DbValue::parse(&value),
-                original_row,
-            });
+            // One staged edit per cell: a second edit replaces the first.
+            tab.staged
+                .cells
+                .retain(|(r, c, _)| !(*r == row && *c == col));
+            tab.staged
+                .cells
+                .push((row, col, DataValue::parse_guess(&value)));
             editor.frame_dirty = true;
             Ok(())
         },
@@ -162,35 +160,32 @@ pub(super) fn register(editor: &mut Editor) {
 
     cmds.register_fn(
         "db-grid-new-row",
-        "Stage an empty insert row (pending until Apply)",
-        vec![ArgSpec::optional("tab", ArgType::Integer, ArgValue::Integer(0))],
+        "Stage an empty insert row (staged until Apply)",
+        vec![ArgSpec::optional(
+            "tab",
+            ArgType::Integer,
+            ArgValue::Integer(0),
+        )],
         |editor, args| {
             let tab_id = tab_id(editor, args)?;
-            let column_count = {
+            let field_count = {
                 let Some(tab) = editor.db.tab(tab_id) else {
                     return Err("no such tab".to_string());
                 };
-                let Some(detail) = tab.table_detail() else {
-                    return Err("table metadata is not loaded".to_string());
-                };
-                if detail.pk_columns().is_none() {
-                    return Err("table has no primary key; rows cannot be inserted".to_string());
+                if !tab.is_editable() {
+                    return Err(
+                        "this resource is read-only or has no identity; rows cannot be inserted"
+                            .to_string(),
+                    );
                 }
-                if detail.is_view() {
-                    return Err("views are read-only".to_string());
-                }
-                detail.columns.len()
+                tab.detail().map(|d| d.fields.len()).unwrap_or(0)
             };
             let Some(tab) = editor.db.tab_mut(tab_id) else {
                 return Ok(());
             };
-            let insert_row_idx = tab.result().map(|r| r.rows.len()).unwrap_or(0);
-            // A single staged insert row at a time keeps the UI honest.
-            tab.pending.ops.retain(|o| !matches!(o, EditOp::InsertRow { .. }));
-            tab.pending.ops.push(EditOp::InsertRow {
-                values: vec![db::DbValue::Null; column_count],
-            });
-            tab.selected = Some((insert_row_idx, 0));
+            let insert_row_idx = tab.records().map(|r| r.rows.len()).unwrap_or(0);
+            tab.staged.insert_row = true;
+            tab.selected = Some((insert_row_idx.min(field_count.saturating_sub(1)), 0));
             editor.frame_dirty = true;
             Ok(())
         },
@@ -198,7 +193,7 @@ pub(super) fn register(editor: &mut Editor) {
 
     cmds.register_fn(
         "db-grid-new-cell",
-        "Set a column of the staged insert row (pending until Apply)",
+        "Set a field of the staged insert row (staged until Apply)",
         vec![
             ArgSpec::optional("tab", ArgType::Integer, ArgValue::Integer(0)),
             ArgSpec::optional("column", ArgType::Integer, ArgValue::Integer(0)),
@@ -219,20 +214,23 @@ pub(super) fn register(editor: &mut Editor) {
             let Some(tab) = editor.db.tab_mut(tab_id) else {
                 return Err("no such tab".to_string());
             };
-            let Some(op) = tab
-                .pending
-                .ops
-                .iter_mut()
-                .find(|o| matches!(o, EditOp::InsertRow { .. }))
-            else {
+            if !tab.staged.insert_row {
                 return Err("no staged insert row; run db-grid-new-row first".to_string());
-            };
-            if let EditOp::InsertRow { values } = op {
-                if col >= values.len() {
-                    return Err("column out of range".to_string());
-                }
-                values[col] = db::DbValue::parse(&value);
             }
+            let Some(records) = tab.records() else {
+                return Err("no result set in this tab".to_string());
+            };
+            if col >= records.fields.len() {
+                return Err("column out of range".to_string());
+            }
+            let insert_row_idx = records.rows.len();
+            // One staged cell per field of the insert row.
+            tab.staged
+                .cells
+                .retain(|(r, c, _)| !(*r == insert_row_idx && *c == col));
+            tab.staged
+                .cells
+                .push((insert_row_idx, col, DataValue::parse_guess(&value)));
             editor.frame_dirty = true;
             Ok(())
         },
@@ -240,7 +238,7 @@ pub(super) fn register(editor: &mut Editor) {
 
     cmds.register_fn(
         "db-grid-delete-row",
-        "Stage a row delete (pending until Apply)",
+        "Stage a row delete (staged until Apply)",
         vec![
             ArgSpec::optional("tab", ArgType::Integer, ArgValue::Integer(0)),
             ArgSpec::optional("row", ArgType::Integer, ArgValue::Integer(0)),
@@ -248,61 +246,45 @@ pub(super) fn register(editor: &mut Editor) {
         |editor, args| {
             let tab_id = tab_id(editor, args)?;
             let (row, _) = row_col(args)?;
-            let (original_row, already) = {
+            {
                 let Some(tab) = editor.db.tab(tab_id) else {
                     return Err("no such tab".to_string());
                 };
-                let Some(detail) = tab.table_detail() else {
-                    return Err("table metadata is not loaded".to_string());
-                };
-                if detail.is_view() {
-                    return Err("views are read-only".to_string());
+                if !tab.is_editable() {
+                    return Err(
+                        "this resource is read-only or has no identity; rows cannot be deleted"
+                            .to_string(),
+                    );
                 }
-                if detail.pk_columns().is_none() {
-                    return Err("table has no primary key; rows cannot be deleted".to_string());
-                }
-                let Some(result) = tab.result() else {
+                let Some(records) = tab.records() else {
                     return Err("no result set in this tab".to_string());
                 };
-                let rows_len = result.rows.len();
-                if row == rows_len
-                    && tab
-                        .pending
-                        .ops
-                        .iter()
-                        .any(|o| matches!(o, EditOp::InsertRow { .. }))
-                {
-                    if let Some(tab) = editor.db.tab_mut(tab_id) {
-                        tab.pending
-                            .ops
-                            .retain(|o| !matches!(o, EditOp::InsertRow { .. }));
+                let rows_len = records.rows.len();
+                // Deleting the staged insert row just removes it.
+                if row >= rows_len {
+                    if tab.staged.insert_row {
+                        let Some(tab) = editor.db.tab_mut(tab_id) else {
+                            return Ok(());
+                        };
+                        tab.staged.insert_row = false;
+                        tab.staged.cells.retain(|(r, _, _)| *r < rows_len);
                         tab.selected = rows_len.checked_sub(1).map(|r| (r, 0));
+                        editor.frame_dirty = true;
                     }
-                    editor.frame_dirty = true;
                     return Ok(());
                 }
-                let Some(original_row) = result.rows.get(row).cloned() else {
-                    return Err("row out of range".to_string());
-                };
-                let already = tab
-                    .pending
-                    .ops
-                    .iter()
-                    .any(|o| matches!(o, EditOp::DeleteRow { row: r, .. } if *r == row));
-                (original_row, already)
-            };
-            if already {
-                return Ok(());
+                if tab.row_identity(row).is_none() {
+                    return Err("row has no identity; it cannot be deleted".to_string());
+                }
             }
             let Some(tab) = editor.db.tab_mut(tab_id) else {
                 return Ok(());
             };
             // Editing and deleting the same row collapse to the delete.
-            tab.pending.ops.retain(|o| !matches!(o, EditOp::UpdateCell { row: r, .. } if *r == row));
-            tab.pending.ops.push(EditOp::DeleteRow {
-                row,
-                original_row,
-            });
+            tab.staged.cells.retain(|(r, _, _)| *r != row);
+            if !tab.staged.deletes.contains(&row) {
+                tab.staged.deletes.push(row);
+            }
             editor.frame_dirty = true;
             Ok(())
         },
@@ -310,7 +292,7 @@ pub(super) fn register(editor: &mut Editor) {
 
     cmds.register_fn(
         "db-grid-revert",
-        "Drop pending edits (one row, or everything without a row)",
+        "Drop staged edits (one row, or everything without a row)",
         vec![
             ArgSpec::optional("tab", ArgType::Integer, ArgValue::Integer(0)),
             ArgSpec::optional("row", ArgType::Integer, ArgValue::Integer(-1)),
@@ -320,9 +302,10 @@ pub(super) fn register(editor: &mut Editor) {
             let Some(tab) = editor.db.tab_mut(tab_id) else {
                 return Err("no such tab".to_string());
             };
+            let fetched = tab.records().map(|r| r.rows.len()).unwrap_or(0);
             match args.get("row").and_then(|a| a.as_integer()) {
-                Some(row) if row >= 0 => tab.pending.revert_row(row as usize),
-                _ => tab.pending.clear(),
+                Some(row) if row >= 0 => tab.staged.revert_row(row as usize, fetched),
+                _ => tab.staged.clear(),
             }
             editor.frame_dirty = true;
             Ok(())
@@ -331,41 +314,52 @@ pub(super) fn register(editor: &mut Editor) {
 
     cmds.register_fn(
         "db-grid-apply",
-        "Apply pending edits in one transaction, then refetch the page",
-        vec![ArgSpec::optional("tab", ArgType::Integer, ArgValue::Integer(0))],
+        "Apply staged edits in one transaction through the mutator, then refetch the page",
+        vec![ArgSpec::optional(
+            "tab",
+            ArgType::Integer,
+            ArgValue::Integer(0),
+        )],
         |editor, args| {
             let tab_id = tab_id(editor, args)?;
-            let (pending, detail, conn) = {
+            let batch = {
                 let Some(tab) = editor.db.tab(tab_id) else {
                     return Err("no such tab".to_string());
                 };
-                if tab.pending.is_empty() {
+                if tab.staged.is_empty() {
                     return Ok(());
                 }
-                let Some(detail) = tab.table_detail().cloned() else {
-                    return Err("table metadata is not loaded".to_string());
+                let Some(resource) = tab.resource().cloned() else {
+                    return Err("not a record tab".to_string());
                 };
-                let conn = editor
-                    .db
-                    .connections
-                    .get(&tab.source_id)
-                    .cloned()
-                    .ok_or_else(|| "source is not connected".to_string())?;
-                (tab.pending.clone(), detail, conn)
+                let Some(records) = tab.records() else {
+                    return Err("no result set in this tab".to_string());
+                };
+                build_batch(
+                    &resource,
+                    records,
+                    tab.detail().map(|d| d.fields.as_ref()),
+                    &tab.staged,
+                )?
             };
+            let mutator = editor
+                .db
+                .sessions
+                .get(&tab_source(editor, tab_id)?)
+                .and_then(|s| s.capabilities().mutator.clone())
+                .ok_or_else(|| "source is not connected".to_string())?;
             match editor.background.as_ref() {
                 Some(bg) => {
                     let sender = bg.sender.clone();
                     bg.spawn_blocking(move || {
-                        let result = conn.apply_edits(&detail, &pending);
-                        logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(DbEvent::EditsApplied {
-                            tab_id,
-                            result,
-                        })));
+                        let result = mutator.apply(&batch);
+                        logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(
+                            DbEvent::EditsApplied { tab_id, result },
+                        )));
                     });
                 }
                 None => {
-                    let result = conn.apply_edits(&detail, &pending);
+                    let result = mutator.apply(&batch);
                     let failed = result.as_ref().err().cloned();
                     editor.db.apply_edits(tab_id, result);
                     let job = editor.db.take_next_job();
@@ -383,6 +377,76 @@ pub(super) fn register(editor: &mut Editor) {
             Ok(())
         },
     );
+}
+
+fn tab_source(editor: &Editor, tab_id: u64) -> Result<u64, String> {
+    editor
+        .db
+        .tab(tab_id)
+        .map(|t| t.source_id)
+        .ok_or_else(|| "no such tab".to_string())
+}
+
+/// Resolve staged page-addressed edits into provider-addressed operations:
+/// each fetched row's identity targets it, the cell's fetched value backs
+/// the optimistic-concurrency compare, and the insert row becomes field
+/// values.  Generated fields stay out of inserts.
+fn build_batch(
+    resource: &db::model::NodeId,
+    records: &db::model::RecordSet,
+    fields: Option<&[db::model::FieldDescriptor]>,
+    staged: &crate::db::StagedEdits,
+) -> Result<MutationBatch, String> {
+    let mut batch = MutationBatch::new(resource.clone());
+    let fetched_rows = records.rows.len();
+    let fields: &[db::model::FieldDescriptor] = fields.unwrap_or(&records.fields);
+
+    // Inserts first so their row indices resolve consistently.
+    if staged.insert_row {
+        let mut values = Vec::new();
+        for (row, col, value) in &staged.cells {
+            if *row >= fetched_rows {
+                if let Some(field) = fields.get(*col) {
+                    values.push((field.name.clone(), value.clone()));
+                }
+            }
+        }
+        batch.push(MutationOp::Insert { values });
+    }
+    for (row, col, value) in &staged.cells {
+        if *row >= fetched_rows {
+            continue;
+        }
+        let Some(field) = fields.get(*col) else {
+            return Err("column out of range".to_string());
+        };
+        let identity = row_identity(records, *row)?;
+        let compare = records
+            .rows
+            .get(*row)
+            .and_then(|r| r.values.get(*col))
+            .cloned();
+        batch.push(MutationOp::Update {
+            identity,
+            field: field.name.clone(),
+            value: value.clone(),
+            compare,
+        });
+    }
+    for &row in &staged.deletes {
+        let identity = row_identity(records, row)?;
+        batch.push(MutationOp::Delete { identity });
+    }
+    Ok(batch)
+}
+
+fn row_identity(records: &db::model::RecordSet, row: usize) -> Result<RecordIdentity, String> {
+    records
+        .rows
+        .get(row)
+        .and_then(|r| r.identity.clone())
+        .filter(|i| !i.is_empty())
+        .ok_or_else(|| "row has no identity; it cannot be targeted".to_string())
 }
 
 fn row_col(args: &HashMap<String, ArgValue>) -> Result<(usize, usize), String> {

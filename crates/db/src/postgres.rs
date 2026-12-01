@@ -10,7 +10,7 @@ use tokio_postgres::{Client, NoTls, Row};
 
 use crate::{
     Child, ColumnMeta, Connection as DbConnection, Dialect, DbEngine, DbValue, DataSource,
-    EditResult, FolderKind, ForeignKeyMeta, FunctionMeta, IndexMeta, NodeRef, PendingEdits,
+    EditResult, FolderKind, ForeignKeyMeta, FunctionMeta, IndexMeta, NodeRef,
     QueryOutcome, TableKind, TableMeta, block_on, split_statements,
 };
 
@@ -20,7 +20,6 @@ const CONFLICT: &str = "no rows changed — the row was modified concurrently";
 
 struct PostgresEngine {
     client: Client,
-    version: String,
 }
 
 pub struct PostgresConnection;
@@ -40,11 +39,10 @@ impl PostgresConnection {
             let tls_cfg = trust.map(tls::client_config);
             match block_on(connect_once(base_config.clone(), tls_cfg)) {
                 Ok((client, cancel)) => {
-                    let version = block_on(query_version(&client));
-                    let label = format!("PostgreSQL {version}");
+                    let label = format!("PostgreSQL {}", block_on(query_version(&client)));
                     let interrupt_token = cancel.clone();
                     return Ok(DbConnection::new(
-                        Box::new(PostgresEngine { client, version }),
+                        Box::new(PostgresEngine { client }),
                         Box::new(move || {
                             logging::LogErr::log_err(block_on(tokio::time::timeout(
                                 CANCEL_TIMEOUT,
@@ -222,16 +220,6 @@ impl DbEngine for PostgresEngine {
         block_on(self.execute_script_async(sql, max_rows))
     }
 
-    fn apply_edits(&mut self, table: &TableMeta, edits: &PendingEdits) -> Result<EditResult, String> {
-        let statements = edits.statements(table, Dialect::Postgres)?;
-        let zero_ok: Vec<bool> = edits
-            .ops
-            .iter()
-            .map(|op| matches!(op, crate::EditOp::InsertRow { .. }))
-            .collect();
-        self.run_edit_batch(&statements, &zero_ok)
-    }
-
     fn run_edit_batch(
         &mut self,
         statements: &[String],
@@ -252,10 +240,6 @@ impl DbEngine for PostgresEngine {
             tx.commit().await.map_err(err)?;
             Ok(result)
         })
-    }
-
-    fn server_version(&self) -> String {
-        self.version.clone()
     }
 
     fn dialect(&self) -> Dialect {

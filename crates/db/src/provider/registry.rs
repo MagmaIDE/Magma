@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::language::LanguageDescriptor;
-use crate::Connection;
+use super::session::SessionHandle;
 
 /// Stable provider identity.  Persisted as its string; parsing old enum
 /// names happens once, at settings migration, never at use sites.
@@ -209,7 +209,7 @@ pub trait ProviderFactory: Send + Sync {
         &self,
         config: &ConnectionConfig,
         credentials: &Credentials,
-    ) -> Result<Connection, String>;
+    ) -> Result<SessionHandle, String>;
 }
 
 /// Runtime provider registry: builtin natives today, ODBC / HTTP /

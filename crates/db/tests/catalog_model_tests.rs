@@ -96,6 +96,7 @@ fn descriptor_serves_fields_identity_and_sections() {
             fields: vec!["id".into()],
             target: "public.orders".into(),
             target_fields: vec!["user_id".into()],
+            target_node: Some(NodeId::new("/db/public/tables/orders")),
         })
         .with_index(IndexInfo {
             name: "email_idx".into(),

@@ -89,44 +89,49 @@ pub struct PersistedDataSource {
 }
 
 impl PersistedDataSource {
-    /// The live connection input for this snapshot.  `None` when the
-    /// provider is unknown to the runtime — the source is skipped, not a
-    /// hard failure.
-    pub fn to_data_source(&self) -> Option<db::DataSource> {
+    /// The configured source for this snapshot.  `None` when the provider
+    /// is unknown to the runtime — the source is skipped, not a hard
+    /// failure.
+    pub fn to_source_entry(&self) -> Option<crate::db::SourceEntry> {
         let provider = match (&self.provider, &self.kind) {
             (Some(provider), _) => provider.clone(),
             (None, Some(kind)) => db::DriverKind::parse(kind)?.as_str().to_string(),
             (None, None) => return None,
         };
+        // Providers the runtime does not know are skipped, not fatal.
+        if crate::db::registry().get(&provider).is_none() {
+            return None;
+        }
         let params = if self.provider.is_some() {
             db::provider::ConnectionParams::from_pairs(self.params.clone())
         } else {
             legacy_params(&provider, self)
         };
-        let config = db::provider::ConnectionConfig {
-            source_id: self.id,
-            provider: db::provider::ProviderId::new(provider),
-            params,
-        };
-        let mut source = db::provider::sql_data_source(config.provider.as_str(), &config).ok()?;
-        source.name = self.name.clone();
-        source.save_password = self.save_password;
-        Some(source)
+        Some(crate::db::SourceEntry {
+            config: db::provider::ConnectionConfig {
+                source_id: self.id,
+                provider: db::provider::ProviderId::new(provider),
+                params,
+            },
+            name: self.name.clone(),
+            save_password: self.save_password,
+        })
     }
 
-    /// Snapshot form of a live source: provider id plus schema-ordered
-    /// params.
-    pub fn from_data_source(src: &db::DataSource) -> Option<Self> {
-        let params = db::provider::connection_params(src).ok()?;
-        Some(PersistedDataSource {
-            id: src.id,
-            name: src.name.clone(),
-            provider: Some(src.kind.as_str().to_string()),
-            params: params
+    /// Snapshot form of a configured source: provider id plus its
+    /// schema-ordered params.
+    pub fn from_source_entry(entry: &crate::db::SourceEntry) -> Self {
+        PersistedDataSource {
+            id: entry.id(),
+            name: entry.name.clone(),
+            provider: Some(entry.provider().to_string()),
+            params: entry
+                .config
+                .params
                 .iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect(),
-            save_password: src.save_password,
+            save_password: entry.save_password,
             kind: None,
             host: None,
             port: None,
@@ -136,7 +141,7 @@ impl PersistedDataSource {
             trust_cert: None,
             url: None,
             path: None,
-        })
+        }
     }
 }
 
@@ -232,7 +237,7 @@ impl WorkspaceManager {
                 .db
                 .sources
                 .iter()
-                .filter_map(PersistedDataSource::from_data_source)
+                .map(PersistedDataSource::from_source_entry)
                 .collect(),
         }
     }
@@ -272,7 +277,7 @@ impl WorkspaceManager {
         editor.db.sources = state
             .data_sources
             .iter()
-            .filter_map(PersistedDataSource::to_data_source)
+            .filter_map(PersistedDataSource::to_source_entry)
             .collect();
         editor.db.next_id_after_restore();
         Ok(count)

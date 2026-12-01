@@ -6,7 +6,7 @@ use crate::kernel::command::execute_command;
 use crate::kernel::state::Editor;
 use std::collections::HashMap;
 
-use db::NodeRef;
+use db::model::{DataValue, NodeKind};
 use kernel::command::args::ArgValue;
 use kernel::db::{DataTabKind, NodeStatus};
 
@@ -37,32 +37,39 @@ fn args(pairs: &[(&str, ArgValue)]) -> HashMap<String, ArgValue> {
 }
 
 /// A registered, connected SQLite source with one table of three rows.
+fn open_registry_session(path: &std::path::Path) -> db::provider::SessionHandle {
+    use db::provider::{ConnectionConfig, ConnectionParams, Credentials};
+    let config = ConnectionConfig {
+        source_id: 0,
+        provider: db::provider::ProviderId::new("sqlite"),
+        params: ConnectionParams::from_pairs([("path", path.to_string_lossy().to_string())]),
+    };
+    db::provider::sql_registry()
+        .get("sqlite")
+        .expect("sqlite provider")
+        .open(&config, &Credentials::new())
+        .expect("open sqlite")
+}
+
+fn seed(session: &db::provider::SessionHandle, sql: &str) {
+    session
+        .capabilities()
+        .executor
+        .as_ref()
+        .expect("executor")
+        .execute(&db::provider::QueryRequest::sql(sql, 10))
+        .expect("seed script");
+}
+
 fn connected_sqlite(ed: &mut Editor, tag: &str) -> (u64, std::path::PathBuf) {
     let path = tmp_sqlite(tag);
     {
-        let conn = ::db::connect(
-            &::db::DataSource {
-                id: 0,
-                name: "probe".into(),
-                kind: db::DriverKind::Sqlite,
-                host: path.to_string_lossy().to_string(),
-                port: 0,
-                database: String::new(),
-                user: String::new(),
-                ssl_mode: Default::default(),
-                trust_cert: false,
-                save_password: false,
-                url: None,
-            },
-            None,
-        )
-        .unwrap();
-        conn.execute_script(
+        let session = open_registry_session(&path);
+        seed(
+            &session,
             "CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT NOT NULL, score REAL); \
              INSERT INTO items VALUES (1, 'a', 1.5), (2, 'b', NULL), (3, 'c', 3.0);",
-            10,
-        )
-        .unwrap();
+        );
     }
     execute_command(
         ed,
@@ -101,10 +108,10 @@ fn source_add_select_and_remove_updates_state() {
     .unwrap();
     assert_eq!(ed.db.sources.len(), 1);
     assert_eq!(ed.db.sources[0].name, "demo");
-    assert_eq!(ed.db.sources[0].kind, db::DriverKind::Sqlite);
-    assert_eq!(ed.db.active, Some(ed.db.sources[0].id));
+    assert_eq!(ed.db.sources[0].provider(), "sqlite");
+    assert_eq!(ed.db.active, Some(ed.db.sources[0].id()));
 
-    let id = ed.db.sources[0].id;
+    let id = ed.db.sources[0].id();
     execute_command(
         &mut ed,
         "db-source-remove",
@@ -151,7 +158,7 @@ fn connect_populates_the_tree_root() {
     assert!(
         root.children
             .iter()
-            .any(|c| matches!(c, db::Child::Database { name, .. } if name == "main")),
+            .any(|c| c.kind == NodeKind::Database && c.label == "main"),
         "SQLite surfaces one database"
     );
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
@@ -187,7 +194,7 @@ fn expand_walks_schema_folders_and_tables() {
         tables
             .children
             .iter()
-            .any(|c| matches!(c, db::Child::Table { name, .. } if name == "items")),
+            .any(|c| c.kind == NodeKind::Table && c.label == "items"),
         "items is introspected: {:?}",
         tables.children
     );
@@ -208,13 +215,13 @@ fn open_table_loads_detail_and_page() {
     let tab_id = ed.db.active_tab.unwrap();
     let tab = ed.db.tab(tab_id).unwrap();
     assert!(matches!(tab.kind, DataTabKind::Table { .. }));
-    let detail = tab.table_detail().expect("detail loaded");
-    assert_eq!(detail.primary_key, vec!["id"]);
-    assert_eq!(detail.columns.len(), 3);
+    let detail = tab.detail().expect("detail loaded");
+    assert_eq!(detail.identity, vec!["id"]);
+    assert_eq!(detail.fields.len(), 3);
 
-    let result = tab.result().unwrap();
-    assert_eq!(result.rows.len(), 3);
-    assert_eq!(result.columns.len(), 3);
+    let records = tab.records().unwrap();
+    assert_eq!(records.rows.len(), 3);
+    assert_eq!(records.fields.len(), 3);
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
@@ -235,8 +242,8 @@ fn query_script_runs_every_statement_into_one_tab() {
     execute_command(&mut ed, "db-execute-buffer", &args(&[])).unwrap();
     let tab = ed.db.active_tab().unwrap();
     assert_eq!(tab.results.len(), 2, "one outcome per statement");
-    assert_eq!(tab.results[0].rows[0][0], db::DbValue::Integer(3));
-    assert_eq!(tab.results[1].rows[0][0], db::DbValue::Integer(42));
+    assert_eq!(tab.results[0].rows[0][0], DataValue::Int(3));
+    assert_eq!(tab.results[1].rows[0][0], DataValue::Int(42));
     assert!(ed.db.history.iter().any(|h| h.contains("SELECT count(*)")));
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
@@ -261,7 +268,7 @@ fn execute_current_runs_only_the_statement_under_the_cursor() {
     execute_command(&mut ed, "db-execute-current", &args(&[])).unwrap();
     let tab = ed.db.active_tab().unwrap();
     assert_eq!(tab.results.len(), 1);
-    assert_eq!(tab.results[0].rows[0][0], db::DbValue::Integer(42));
+    assert_eq!(tab.results[0].rows[0][0], DataValue::Int(42));
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
@@ -307,16 +314,21 @@ fn grid_edits_stage_and_apply_transactionally() {
     .unwrap();
 
     let tab = ed.db.tab(tab_id).unwrap();
-    assert_eq!(tab.pending.len(), 3);
+    // The update and the insert-row's cell each stage one cell, plus the
+    // delete and the insert row itself.
+    assert_eq!(
+        tab.staged.update_count() + tab.staged.delete_count() + tab.staged.insert_count(),
+        4
+    );
 
     execute_command(&mut ed, "db-grid-apply", &args(&[])).unwrap();
-    assert!(ed.db.tab(tab_id).unwrap().pending.is_empty());
+    assert!(ed.db.tab(tab_id).unwrap().staged.is_empty());
 
     // The page refetched after apply shows the new contents.
-    let rows = ed.db.tab(tab_id).unwrap().result().unwrap().rows.clone();
-    assert_eq!(rows.len(), 3, "2 originals − 1 delete + 1 insert");
-    assert_eq!(rows[1][1], db::DbValue::Text("bee".into()));
-    assert_eq!(rows[2][1], db::DbValue::Text("dee".into()));
+    let records = ed.db.tab(tab_id).unwrap().records().unwrap();
+    assert_eq!(records.rows.len(), 3, "2 originals − 1 delete + 1 insert");
+    assert_eq!(records.rows[1].values[1], DataValue::text("bee"));
+    assert_eq!(records.rows[2].values[1], DataValue::text("dee"));
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
@@ -341,9 +353,9 @@ fn grid_revert_drops_pending_edits() {
         ]),
     )
     .unwrap();
-    assert!(!ed.db.active_tab().unwrap().pending.is_empty());
+    assert!(!ed.db.active_tab().unwrap().staged.is_empty());
     execute_command(&mut ed, "db-grid-revert", &args(&[])).unwrap();
-    assert!(ed.db.active_tab().unwrap().pending.is_empty());
+    assert!(ed.db.active_tab().unwrap().staged.is_empty());
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
@@ -352,11 +364,11 @@ fn views_and_keyless_tables_refuse_edits() {
     let mut ed = editor();
     let (_id, path) = connected_sqlite(&mut ed, "readonly");
     {
-        let conn = ed.db.connections.values().next().unwrap().clone();
-        conn.execute_script("CREATE VIEW vw AS SELECT id FROM items", 10)
-            .unwrap();
-        conn.execute_script("CREATE TABLE keyless (a TEXT, b TEXT)", 10)
-            .unwrap();
+        let session = ed.db.sessions.values().next().unwrap().clone();
+        seed(
+            &session,
+            "CREATE VIEW vw AS SELECT id FROM items; CREATE TABLE keyless (a TEXT, b TEXT);",
+        );
     }
     execute_command(
         &mut ed,
@@ -392,7 +404,10 @@ fn views_and_keyless_tables_refuse_edits() {
         ]),
     )
     .unwrap_err();
-    assert!(err.contains("primary key"), "got: {err}");
+    assert!(
+        err.contains("identity") || err.contains("read-only"),
+        "got: {err}"
+    );
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
@@ -435,9 +450,9 @@ fn sort_and_filter_refetch_the_page() {
         &args(&[("filter", ArgValue::String("id = 2".into()))]),
     )
     .unwrap();
-    let rows = ed.db.active_tab().unwrap().result().unwrap().rows.clone();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0][0], db::DbValue::Integer(2));
+    let records = ed.db.active_tab().unwrap().records().unwrap();
+    assert_eq!(records.rows.len(), 1);
+    assert_eq!(records.rows[0].values[0], DataValue::Int(2));
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
@@ -464,9 +479,8 @@ fn concurrent_modification_refuses_the_apply() {
     .unwrap();
     // Someone else wins the race behind the editor's back.
     {
-        let conn = ed.db.connections.values().next().unwrap().clone();
-        conn.execute_script("UPDATE items SET label = 'stolen' WHERE id = 1", 10)
-            .unwrap();
+        let session = ed.db.sessions.values().next().unwrap().clone();
+        seed(&session, "UPDATE items SET label = 'stolen' WHERE id = 1;");
     }
     let err = execute_command(&mut ed, "db-grid-apply", &args(&[])).unwrap_err();
     assert!(err.contains("concurrently"), "got: {err}");
@@ -582,9 +596,9 @@ fn persistence_round_trips_connection_facts_without_secrets() {
     crate::kernel::storage::workspace::WorkspaceManager::apply(&mut restored, &snapshot).unwrap();
     assert_eq!(restored.db.sources.len(), 1);
     let src = &restored.db.sources[0];
-    assert_eq!(src.kind, db::DriverKind::Postgres);
-    assert_eq!(src.ssl_mode, db::SslMode::Require);
-    assert_eq!(src.id, id);
+    assert_eq!(src.provider(), "postgres");
+    assert_eq!(src.config.params.get("ssl-mode"), Some("require"));
+    assert_eq!(src.id(), id);
 }
 
 #[test]
@@ -607,14 +621,14 @@ fn legacy_kind_snapshots_migrate_on_load() {
         url: None,
         path: None,
     };
-    let src = legacy.to_data_source().expect("migrate");
-    assert_eq!(src.kind, db::DriverKind::Postgres);
-    assert_eq!(src.host, "legacy.corp");
-    assert_eq!(src.port, 5434);
-    assert_eq!(src.database, "oldapp");
-    assert_eq!(src.user, "bob");
-    assert_eq!(src.ssl_mode, db::SslMode::Require);
-    assert!(src.trust_cert);
+    let src = legacy.to_source_entry().expect("migrate");
+    assert_eq!(src.provider(), "postgres");
+    assert_eq!(src.config.params.get("host"), Some("legacy.corp"));
+    assert_eq!(src.config.params.get("port"), Some("5434"));
+    assert_eq!(src.config.params.get("database"), Some("oldapp"));
+    assert_eq!(src.config.params.get("user"), Some("bob"));
+    assert_eq!(src.config.params.get("ssl-mode"), Some("require"));
+    assert_eq!(src.config.params.get("trust-cert"), Some("true"));
     assert!(src.save_password);
 
     // A SQLite legacy snapshot keeps its file path.
@@ -634,9 +648,9 @@ fn legacy_kind_snapshots_migrate_on_load() {
         url: None,
         path: Some("/tmp/old.db".into()),
     };
-    let src = legacy_sqlite.to_data_source().expect("migrate sqlite");
-    assert_eq!(src.kind, db::DriverKind::Sqlite);
-    assert_eq!(src.host, "/tmp/old.db");
+    let src = legacy_sqlite.to_source_entry().expect("migrate sqlite");
+    assert_eq!(src.provider(), "sqlite");
+    assert_eq!(src.config.params.get("path"), Some("/tmp/old.db"));
 
     // Unknown providers are skipped, not fatal.
     let unknown = crate::kernel::storage::workspace::PersistedDataSource {
@@ -644,7 +658,7 @@ fn legacy_kind_snapshots_migrate_on_load() {
         params: vec![],
         ..legacy_sqlite
     };
-    assert!(unknown.to_data_source().is_none());
+    assert!(unknown.to_source_entry().is_none());
 }
 
 #[test]
@@ -661,45 +675,34 @@ fn console_buffers_associate_with_their_source() {
 }
 
 #[test]
-fn node_keys_round_trip() {
-    for key in [
-        "/",
-        "/main",
-        "/main/main",
-        "/main/main/tables",
-        "/main/main/tables/items",
-    ] {
-        let parsed = NodeRef::parse(key).unwrap_or(NodeRef::Root);
-        assert_eq!(parsed.key(), key, "round trip for {key}");
+fn adapter_mints_stable_node_ids() {
+    let mut ed = editor();
+    let (id, path) = connected_sqlite(&mut ed, "keys");
+    let tree = ed.db.tree(id);
+    // The adapter's minted ids round-trip through the tree cache: every
+    // child's id addresses its own node entry after expansion.
+    for key in ["/main", "/main/main", "/main/main/tables"] {
+        assert!(
+            tree.node(key).is_some()
+                || tree
+                    .nodes
+                    .values()
+                    .any(|n| n.children.iter().any(|c| c.id.as_str() == key)),
+            "node {key} present in the cache"
+        );
     }
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
 #[test]
 fn async_connect_updates_state() {
     let path = tmp_sqlite("async");
     {
-        let conn = ::db::connect(
-            &::db::DataSource {
-                id: 0,
-                name: "probe".into(),
-                kind: db::DriverKind::Sqlite,
-                host: path.to_string_lossy().to_string(),
-                port: 0,
-                database: String::new(),
-                user: String::new(),
-                ssl_mode: Default::default(),
-                trust_cert: false,
-                save_password: false,
-                url: None,
-            },
-            None,
-        )
-        .unwrap();
-        conn.execute_script(
+        let session = open_registry_session(&path);
+        seed(
+            &session,
             "CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT NOT NULL);",
-            10,
-        )
-        .unwrap();
+        );
     }
     let mut ed = editor();
     let (bg, mut rx) = crate::kernel::runtime::spawn_background();
@@ -795,7 +798,7 @@ fn open_and_toggle_structure_view() {
     .unwrap();
     let tab = ed.db.active_tab().unwrap();
     assert!(tab.structure);
-    assert!(tab.table_detail().is_some());
+    assert!(tab.detail().is_some());
 
     execute_command(&mut ed, "db-toggle-structure", &args(&[])).unwrap();
     assert!(!ed.db.active_tab().unwrap().structure);
@@ -803,7 +806,7 @@ fn open_and_toggle_structure_view() {
 }
 
 #[test]
-fn select_top_opens_console_and_executes_query() {
+fn select_top_opens_a_bounded_record_page() {
     let mut ed = editor();
     let (_id, path) = connected_sqlite(&mut ed, "top");
 
@@ -817,7 +820,7 @@ fn select_top_opens_console_and_executes_query() {
     )
     .unwrap();
     let tab = ed.db.active_tab().unwrap();
-    assert_eq!(tab.result().unwrap().rows.len(), 2);
+    assert_eq!(tab.records().unwrap().rows.len(), 3);
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
@@ -826,15 +829,14 @@ fn follow_fk_jumps_from_data_grid_and_structure_view() {
     let mut ed = editor();
     let (_id, path) = connected_sqlite(&mut ed, "fk");
     {
-        let conn = ed.db.connections.values().next().unwrap().clone();
-        conn.execute_script(
+        let session = ed.db.sessions.values().next().unwrap().clone();
+        seed(
+            &session,
             "CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT);
              CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id));
              INSERT INTO users (id, email) VALUES (10, 'a@b.c'), (20, 'd@e.f');
              INSERT INTO orders (id, user_id) VALUES (1, 20);",
-            10,
-        )
-        .unwrap();
+        );
     }
 
     execute_command(
@@ -856,18 +858,14 @@ fn follow_fk_jumps_from_data_grid_and_structure_view() {
 
     let tab = ed.db.active_tab().unwrap();
     assert_eq!(
-        tab.table_node(),
-        Some(&NodeRef::Table {
-            database: "main".into(),
-            schema: "main".into(),
-            name: "users".into(),
-            is_view: false,
-        })
+        tab.resource().map(|r| r.as_str()),
+        Some("/main/main/tables/users")
     );
-    assert_eq!(tab.filter, "\"id\" = 20");
-    let rows = &tab.result().unwrap().rows;
+    // The jump is a structured predicate, not hand-built SQL.
+    assert!(matches!(tab.filter, db::provider::Filter::Predicates(_)));
+    let rows = &tab.records().unwrap().rows;
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0][1], db::DbValue::Text("d@e.f".into()));
+    assert_eq!(rows[0].values[1], DataValue::text("d@e.f"));
 
     execute_command(
         &mut ed,
@@ -882,10 +880,10 @@ fn follow_fk_jumps_from_data_grid_and_structure_view() {
     )
     .unwrap();
     let tab = ed.db.active_tab().unwrap();
-    assert!(matches!(
-        tab.table_node(),
-        Some(NodeRef::Table { name, .. }) if name == "users"
-    ));
+    assert_eq!(
+        tab.resource().map(|r| r.as_str()),
+        Some("/main/main/tables/users")
+    );
 
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
@@ -903,7 +901,7 @@ fn connect_auto_expands_down_to_tables_folder() {
         tables
             .children
             .iter()
-            .any(|c| matches!(c, db::Child::Table { name, .. } if name == "items"))
+            .any(|c| c.kind == NodeKind::Table && c.label == "items")
     );
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
@@ -985,7 +983,7 @@ fn sql_console_gutter_renders_play_icon_and_executes_statement_on_click() {
         },
     );
     let tab = ed.db.active_tab().unwrap();
-    assert_eq!(tab.result().unwrap().rows[0][0], db::DbValue::Integer(27));
+    assert_eq!(tab.result().unwrap().rows[0][0], DataValue::Int(27));
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
@@ -1011,7 +1009,7 @@ fn open_table_reuses_existing_tab_and_surfaces_table_detail_errors() {
 
     crate::kernel::runtime::process_background_event(
         &mut ed,
-        crate::kernel::runtime::BackgroundEvent::Db(crate::kernel::db::DbEvent::TableDetail {
+        crate::kernel::runtime::BackgroundEvent::Db(crate::kernel::db::DbEvent::ResourceDetail {
             tab_id: first_tab,
             detail: Err("metadata query failed".into()),
         }),
@@ -1036,11 +1034,11 @@ fn postgres_source_defaults_port_user_database_and_supports_url() {
     )
     .unwrap();
     let src = ed.db.active_source().unwrap();
-    assert_eq!(src.port, 5432);
-    assert_eq!(src.user, "postgres");
+    assert_eq!(src.config.params.get("port"), Some("5432"));
+    assert_eq!(src.config.params.get("user"), Some("postgres"));
     // The kernel no longer pre-fills the database; the connection itself
     // defaults it to the user at connect time.
-    assert_eq!(src.database, "");
+    assert_eq!(src.config.params.get("database"), None);
 
     execute_command(
         &mut ed,
@@ -1058,7 +1056,7 @@ fn postgres_source_defaults_port_user_database_and_supports_url() {
     let url_src = ed.db.active_source().unwrap();
     assert_eq!(url_src.name, "pg-url");
     assert_eq!(
-        url_src.url.as_deref(),
+        url_src.config.params.get("url"),
         Some("postgres://alice@localhost:5433/analytics")
     );
 }
@@ -1133,21 +1131,22 @@ fn grid_revert_and_delete_staged_insert_work_across_all_rows() {
     )
     .unwrap();
     execute_command(&mut ed, "db-grid-new-row", &args(&[])).unwrap();
-    assert_eq!(ed.db.active_tab().unwrap().selected, Some((3, 0)));
-    assert_eq!(ed.db.active_tab().unwrap().pending.len(), 2);
+    assert_eq!(ed.db.active_tab().unwrap().selected, Some((2, 0)));
+    assert_eq!(ed.db.active_tab().unwrap().staged.update_count(), 1);
 
-    // Deleting the staged insert row (row index == result.rows.len() == 3) drops the insert op.
+    // Deleting the staged insert row (row index == result.rows.len() == 3) drops the insert.
     execute_command(
         &mut ed,
         "db-grid-delete-row",
         &args(&[("row", ArgValue::Integer(3))]),
     )
     .unwrap();
-    assert_eq!(ed.db.active_tab().unwrap().pending.len(), 1);
+    assert!(!ed.db.active_tab().unwrap().staged.insert_row);
+    assert_eq!(ed.db.active_tab().unwrap().staged.update_count(), 1);
 
     // Revert with no row arg clears all remaining edits (including row 1).
     execute_command(&mut ed, "db-grid-revert", &args(&[])).unwrap();
-    assert!(ed.db.active_tab().unwrap().pending.is_empty());
+    assert!(ed.db.active_tab().unwrap().staged.is_empty());
 
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }

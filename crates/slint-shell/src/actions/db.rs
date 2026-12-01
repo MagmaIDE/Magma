@@ -83,7 +83,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         app.on_db_source_changed(move |name| {
             let mut s = state.borrow_mut();
             if let Some(src) = s.editor.db.sources.iter().find(|x| x.name == name.as_str()) {
-                let id = src.id;
+                let id = src.id();
                 s.editor.db.active = Some(id);
                 if !s.editor.db.is_connected(id) {
                     run_s(
@@ -222,22 +222,17 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 .editor
                 .db
                 .active_tab()
-                .map(|t| {
-                    t.pending
-                        .ops
-                        .iter()
-                        .any(|o| matches!(o, db::EditOp::InsertRow { .. }))
-                })
+                .map(|t| t.staged.insert_row)
                 .unwrap_or(false);
             let row_is_insert = {
                 let rows = s
                     .editor
                     .db
                     .active_tab()
-                    .and_then(|t| t.result())
+                    .and_then(|t| t.records())
                     .map(|r| r.rows.len())
                     .unwrap_or(0);
-                (row as usize) == rows
+                (row as usize) >= rows
             };
             let cmd = if editing_insert && row_is_insert {
                 "db-grid-new-cell"
@@ -464,35 +459,58 @@ fn toolbar(weak: &slint::Weak<AppWindow>, s: &mut AppState, action: &str) {
 
 // ── Explorer tree ────────────────────────────────────────────────────────────
 
+/// The cached kind of one tree node — ids are opaque, the tree knows.
+fn tree_node_kind(s: &AppState, key: &str) -> Option<db::model::NodeKind> {
+    let id = s.editor.db.active?;
+    s.editor
+        .db
+        .tree(id)
+        .nodes
+        .values()
+        .flat_map(|n| n.children.iter())
+        .find(|c| c.id.as_str() == key)
+        .map(|c| c.kind.clone())
+}
+
+fn is_record_node(kind: &db::model::NodeKind) -> bool {
+    matches!(
+        kind,
+        db::model::NodeKind::Table
+            | db::model::NodeKind::View
+            | db::model::NodeKind::MaterializedView
+            | db::model::NodeKind::Collection
+    )
+}
+
 fn tree_clicked(weak: &slint::Weak<AppWindow>, s: &mut AppState, key: &str) {
     let _ = weak;
-    if let Some(node) = db::NodeRef::parse(key) {
-        let is_expanded = s
-            .editor
-            .db
-            .active
-            .and_then(|id| s.editor.db.tree(id).node(key))
-            .is_some_and(|n| n.expanded);
-        let cmd = if is_expanded {
-            "db-collapse"
-        } else {
-            "db-expand"
-        };
-        run_s(s, cmd, &[("path", ArgValue::String(key.to_string()))]);
-        if matches!(node, db::NodeRef::Table { .. }) {
-            run_s(
-                s,
-                "db-open-table",
-                &[("path", ArgValue::String(key.to_string()))],
-            );
-        }
-        return;
-    }
-    let parts: Vec<&str> = key.split('/').filter(|p| !p.is_empty()).collect();
-    if parts.len() == 6 && parts.get(4) == Some(&"fks") {
+    let kind = tree_node_kind(s, key);
+    if let Some(kind) = &kind
+        && kind == &db::model::NodeKind::Custom("foreign-key".into())
+    {
         run_s(
             s,
             "db-follow-fk",
+            &[("path", ArgValue::String(key.to_string()))],
+        );
+        return;
+    }
+    let is_expanded = s
+        .editor
+        .db
+        .active
+        .and_then(|id| s.editor.db.tree(id).node(key))
+        .is_some_and(|n| n.expanded);
+    let cmd = if is_expanded {
+        "db-collapse"
+    } else {
+        "db-expand"
+    };
+    run_s(s, cmd, &[("path", ArgValue::String(key.to_string()))]);
+    if kind.is_some_and(|k| is_record_node(&k)) {
+        run_s(
+            s,
+            "db-open-table",
             &[("path", ArgValue::String(key.to_string()))],
         );
     }
@@ -500,19 +518,19 @@ fn tree_clicked(weak: &slint::Weak<AppWindow>, s: &mut AppState, key: &str) {
 
 fn tree_opened(weak: &slint::Weak<AppWindow>, s: &mut AppState, key: &str) {
     let _ = weak;
-    let parts: Vec<&str> = key.split('/').filter(|p| !p.is_empty()).collect();
-    let is_object = matches!(parts.get(2), Some(&"tables") | Some(&"views")) && parts.len() == 4;
-    let is_fk = parts.len() == 6 && parts.get(4) == Some(&"fks");
-    if is_object {
-        run_s(
-            s,
-            "db-open-table",
-            &[("path", ArgValue::String(key.to_string()))],
-        );
-    } else if is_fk {
+    let Some(kind) = tree_node_kind(s, key) else {
+        return;
+    };
+    if kind == db::model::NodeKind::Custom("foreign-key".into()) {
         run_s(
             s,
             "db-follow-fk",
+            &[("path", ArgValue::String(key.to_string()))],
+        );
+    } else if is_record_node(&kind) {
+        run_s(
+            s,
+            "db-open-table",
             &[("path", ArgValue::String(key.to_string()))],
         );
     }
@@ -560,55 +578,61 @@ fn grid_action(weak: &slint::Weak<AppWindow>, s: &mut AppState, action: &str) {
 // ── Connection dialog ────────────────────────────────────────────────────────
 
 pub(crate) fn open_dialog(ed: &mut kernel::state::Editor, editing: Option<u64>) -> DbDialog {
-    let (kind_index, descriptor) = editing
-        .and_then(|id| ed.db.source(id))
-        .and_then(|s| provider_by_id(s.kind.as_str()))
+    let entry = editing.and_then(|id| ed.db.source(id));
+    let (kind_index, descriptor) = entry
+        .and_then(|s| provider_by_id(s.provider()))
         .unwrap_or((0, &providers()[0]));
-    let source = editing.and_then(|id| ed.db.source(id));
+    let param = |field: &str| -> String {
+        entry
+            .and_then(|s| s.config.params.get(field))
+            .unwrap_or_default()
+            .to_string()
+    };
     let default_port = schema_default(descriptor, "port")
         .and_then(|p| p.parse::<u16>().ok())
         .unwrap_or(0);
     let ssl_values = schema_choice_values(descriptor, "ssl-mode");
-    let ssl_index = source
-        .map(|s| {
-            ssl_values
-                .iter()
-                .position(|v| v == s.ssl_mode.as_str())
-                .unwrap_or(0)
-        })
-        .unwrap_or(0);
+    let ssl_index = if entry.is_some() && !ssl_values.is_empty() {
+        let current = param("ssl-mode");
+        ssl_values.iter().position(|v| v == &current).unwrap_or(0)
+    } else {
+        0
+    };
+    // The host field doubles as the file path for embedded providers.
+    let host_field = if descriptor.category == db::provider::ProviderCategory::Embedded {
+        "path"
+    } else {
+        "host"
+    };
     DbDialog {
         editing,
         kind_index,
-        name: source.map(|s| s.name.clone()).unwrap_or_default(),
-        host: source.map(|s| s.host.clone()).unwrap_or_default(),
-        port: source
-            .map(|s| {
-                let p = if s.port == 0 {
-                    s.kind.default_port()
-                } else {
-                    s.port
-                };
-                if p == 0 { String::new() } else { p.to_string() }
-            })
-            .unwrap_or_else(|| {
-                if default_port == 0 {
-                    String::new()
-                } else {
-                    default_port.to_string()
-                }
-            }),
-        database: source.map(|s| s.database.clone()).unwrap_or_default(),
-        user: source
-            .map(|s| s.user.clone())
-            .filter(|u| !u.is_empty())
-            .unwrap_or_else(|| schema_default(descriptor, "user").unwrap_or_default()),
+        name: entry.map(|s| s.name.clone()).unwrap_or_default(),
+        host: param(host_field),
+        port: {
+            let p = param("port");
+            let p = if p.is_empty() {
+                default_port
+            } else {
+                p.parse::<u16>().unwrap_or(default_port)
+            };
+            if p == 0 { String::new() } else { p.to_string() }
+        },
+        database: param("database"),
+        user: {
+            let u = param("user");
+            if u.is_empty() {
+                schema_default(descriptor, "user").unwrap_or_default()
+            } else {
+                u
+            }
+        },
         password: String::new(),
-        save_password: source.map(|s| s.save_password).unwrap_or(true),
+        save_password: entry.map(|s| s.save_password).unwrap_or(true),
         ssl_index,
-        trust_cert: source.map(|s| s.trust_cert).unwrap_or(false),
-        url_mode: source.map(|s| s.url.is_some()).unwrap_or(false),
-        url: source.and_then(|s| s.url.clone()).unwrap_or_default(),
+        trust_cert: param("trust-cert") == "true",
+        url_mode: !param("url").is_empty(),
+        url: param("url"),
         testing: false,
         needs_hydration: true,
         port_push: false,
@@ -631,9 +655,10 @@ fn dialog_fields(app: &AppWindow, s: &mut AppState) {
     d.url = app.get_db_dialog_url().to_string();
 }
 
-pub(crate) fn dialog_source(d: &DbDialog) -> db::DataSource {
+/// The connection form as command arguments — field ids match the
+/// provider schema so `params_from_values` maps them directly.
+fn dialog_args(d: &DbDialog) -> Vec<(&'static str, ArgValue)> {
     let descriptor = provider(d.kind_index).unwrap_or(&providers()[0]);
-    let kind = db::DriverKind::parse(descriptor.id.as_str()).unwrap_or(db::DriverKind::Sqlite);
     let embedded = descriptor.category == db::provider::ProviderCategory::Embedded;
     let url = if d.url_mode && !d.url.trim().is_empty() {
         Some(d.url.trim().to_string())
@@ -653,21 +678,10 @@ pub(crate) fn dialog_source(d: &DbDialog) -> db::DataSource {
         .parse::<u16>()
         .ok()
         .filter(|&p| p > 0)
-        .unwrap_or_else(|| {
-            schema_default(descriptor, "port")
-                .and_then(|p| p.parse::<u16>().ok())
-                .unwrap_or_else(|| kind.default_port())
-        });
-    let user = if !d.user.trim().is_empty() {
-        d.user.trim().to_string()
-    } else {
-        schema_default(descriptor, "user").unwrap_or_default()
-    };
-    let database = if !d.database.trim().is_empty() {
-        d.database.trim().to_string()
-    } else {
-        String::new()
-    };
+        .map(|p| p as i64)
+        .unwrap_or(0);
+    let user = d.user.trim().to_string();
+    let database = d.database.trim().to_string();
     let name = if !d.name.trim().is_empty() {
         d.name.trim().to_string()
     } else if embedded {
@@ -690,49 +704,28 @@ pub(crate) fn dialog_source(d: &DbDialog) -> db::DataSource {
         )
     };
     let ssl_values = schema_choice_values(descriptor, "ssl-mode");
-    let ssl_mode = ssl_values
+    let ssl = ssl_values
         .get(d.ssl_index)
-        .and_then(|v| db::SslMode::parse(v))
-        .unwrap_or(db::SslMode::Prefer);
-    db::DataSource {
-        id: d.editing.unwrap_or(0),
-        name,
-        kind,
-        host,
-        port,
-        database,
-        user,
-        ssl_mode,
-        trust_cert: d.trust_cert,
-        save_password: d.save_password,
-        url,
-    }
-}
-
-fn dialog_args(d: &DbDialog) -> Vec<(&'static str, ArgValue)> {
-    let src = dialog_source(d);
-    // Embedded providers keep their file in `host`; the command schema
-    // expects it under `path`.
-    let (location_field, location) = if src.kind.is_embedded() {
-        ("path", src.host.clone())
-    } else {
-        ("host", src.host.clone())
-    };
+        .cloned()
+        .unwrap_or_else(|| "prefer".to_string());
     let mut args = vec![
-        ("name", ArgValue::String(src.name)),
-        ("provider", ArgValue::String(src.kind.as_str().to_string())),
-        (location_field, ArgValue::String(location)),
-        ("port", ArgValue::Integer(src.port as i64)),
-        ("database", ArgValue::String(src.database)),
-        ("user", ArgValue::String(src.user)),
-        ("save-password", ArgValue::Boolean(src.save_password)),
+        ("name", ArgValue::String(name)),
         (
-            "ssl-mode",
-            ArgValue::String(src.ssl_mode.as_str().to_string()),
+            "provider",
+            ArgValue::String(descriptor.id.as_str().to_string()),
         ),
-        ("trust-cert", ArgValue::Boolean(src.trust_cert)),
+        (
+            if embedded { "path" } else { "host" },
+            ArgValue::String(host),
+        ),
+        ("port", ArgValue::Integer(port)),
+        ("database", ArgValue::String(database)),
+        ("user", ArgValue::String(user)),
+        ("save-password", ArgValue::Boolean(d.save_password)),
+        ("ssl-mode", ArgValue::String(ssl)),
+        ("trust-cert", ArgValue::Boolean(d.trust_cert)),
     ];
-    if let Some(url) = src.url {
+    if let Some(url) = url {
         args.push(("url", ArgValue::String(url)));
     }
     if !d.password.is_empty() {
@@ -747,7 +740,7 @@ fn test_dialog_connection(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
         return;
     };
     d.testing = true;
-    let probe_source = dialog_source(d);
+    let probe = probe_config(d);
     let password = s.db_dialog.as_ref().and_then(|d| {
         if !d.password.is_empty() {
             Some(d.password.clone())
@@ -767,14 +760,18 @@ fn test_dialog_connection(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
         Some(bg) => {
             let sender = bg.sender.clone();
             bg.spawn_blocking(move || {
-                let result = db::test_connection(&probe_source, password.as_deref());
+                let result = probe.and_then(|(provider, config)| {
+                    probe_connection(&provider, &config, password.as_deref())
+                });
                 logging::LogErr::log_warn(sender.send(kernel::runtime::BackgroundEvent::Db(
                     kernel::db::DbEvent::TestDone { token, result },
                 )));
             });
         }
         None => {
-            let result = db::test_connection(&probe_source, password.as_deref());
+            let result = probe.map_err(|e| e).and_then(|(provider, config)| {
+                probe_connection(&provider, &config, password.as_deref())
+            });
             s.editor.db.last_test = Some(result);
             if let Some(d) = &mut s.db_dialog {
                 d.testing = false;
@@ -782,6 +779,52 @@ fn test_dialog_connection(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
         }
     }
     let _ = weak;
+}
+
+/// The dialog's connection config, mapped through the provider schema
+/// exactly like the source commands do.
+fn probe_config(d: &DbDialog) -> Result<(String, db::provider::ConnectionConfig), String> {
+    let provider = crate::actions::db::providers()
+        .get(d.kind_index)
+        .map(|p| p.id.as_str().to_string())
+        .unwrap_or_else(|| "sqlite".to_string());
+    let values: Vec<(&'static str, String)> = dialog_args(d)
+        .into_iter()
+        .map(|(k, v)| (k, arg_text(v)))
+        .collect();
+    let params = db::provider::params_from_values(&provider, &values)?;
+    Ok((
+        provider.clone(),
+        db::provider::ConnectionConfig {
+            source_id: d.editing.unwrap_or(0),
+            provider: db::provider::ProviderId::new(provider),
+            params,
+        },
+    ))
+}
+
+fn probe_connection(
+    provider: &str,
+    config: &db::provider::ConnectionConfig,
+    password: Option<&str>,
+) -> Result<String, String> {
+    let factory = db::provider::sql_registry()
+        .get(provider)
+        .ok_or_else(|| format!("unknown provider {provider}"))?;
+    let mut credentials = db::provider::Credentials::new();
+    if let Some(pw) = password.filter(|p| !p.is_empty()) {
+        credentials = credentials.with("password", pw);
+    }
+    Ok(factory.open(config, &credentials)?.label().to_string())
+}
+
+fn arg_text(v: ArgValue) -> String {
+    match v {
+        ArgValue::String(s) | ArgValue::Path(s) | ArgValue::KeySequence(s) => s,
+        ArgValue::Integer(i) => i.to_string(),
+        ArgValue::Boolean(b) => b.to_string(),
+        _ => String::new(),
+    }
 }
 
 fn save_dialog(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
@@ -808,7 +851,7 @@ fn save_dialog(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
             kernel::state::persist::save_settings(&s.editor);
             // The usual flow is add → explore: connect right away.
             let id =
-                editing.unwrap_or_else(|| s.editor.db.sources.last().map(|s| s.id).unwrap_or(0));
+                editing.unwrap_or_else(|| s.editor.db.sources.last().map(|s| s.id()).unwrap_or(0));
             s.editor.db.active = Some(id);
             s.db_open = true;
             if !s.editor.db.is_connected(id) {

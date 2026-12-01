@@ -6,11 +6,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::command::args::{ArgSpec, ArgType, ArgValue};
-use crate::db::DbEvent;
+use crate::db::{DbEvent, SourceEntry};
 use crate::runtime::BackgroundEvent;
 use crate::state::Editor;
 use crate::state::secrets;
-use db::DataSource;
+use db::model::{CatalogNode, NodeId, NodeKind};
+use db::provider::{Credentials, SessionHandle};
 
 fn conn_specs(with_name: bool) -> Vec<ArgSpec> {
     let mut specs = Vec::new();
@@ -53,11 +54,10 @@ pub(super) fn register(editor: &mut Editor) {
         "Register a data source (name, kind, host/port/database/user, …)",
         conn_specs(true),
         |editor, args| {
-            let mut source = source_from_args(editor, args, None, true)?;
+            let source = source_entry_from_args(editor, args, None, true)?;
             let password = string_arg(args, "password").map(|s| s.to_string());
             let id = editor.db.add_source(source.clone());
             editor.db.active = Some(id);
-            source.id = id;
             store_password(editor, id, password, source.save_password);
             editor.show_message(
                 crate::state::MessageKind::Info,
@@ -80,10 +80,9 @@ pub(super) fn register(editor: &mut Editor) {
         update_specs,
         |editor, args| {
             let id = source_id(editor, args)?;
-            let mut updated = source_from_args(editor, args, Some(id), true)?;
-            updated.id = id;
+            let updated = source_entry_from_args(editor, args, Some(id), true)?;
             // Changing the connection facts invalidates the live session.
-            editor.db.connections.remove(&id);
+            editor.db.sessions.remove(&id);
             editor.db.trees.remove(&id);
             editor.db.catalogs.remove(&id);
             let password = string_arg(args, "password").map(|s| s.to_string());
@@ -170,7 +169,7 @@ pub(super) fn register(editor: &mut Editor) {
         )],
         |editor, args| {
             let id = source_id(editor, args)?;
-            editor.db.connections.remove(&id);
+            editor.db.sessions.remove(&id);
             editor.db.trees.remove(&id);
             editor.db.catalogs.remove(&id);
             editor.db.loading.retain(|(s, _)| *s != id);
@@ -184,7 +183,7 @@ pub(super) fn register(editor: &mut Editor) {
         "Probe a connection without registering it; the result lands via DbEvent",
         conn_specs(false),
         |editor, args| {
-            let probe = source_from_args(editor, args, None, false)?;
+            let probe = source_entry_from_args(editor, args, None, false)?;
             let password = string_arg(args, "password")
                 .filter(|s| !s.is_empty())
                 .map(|s| s.to_string());
@@ -193,14 +192,18 @@ pub(super) fn register(editor: &mut Editor) {
                 Some(bg) => {
                     let sender = bg.sender.clone();
                     bg.spawn_blocking(move || {
-                        let result = db::test_connection(&probe, password.as_deref());
+                        let result =
+                            probe_connection(&probe, password.as_deref().unwrap_or_default());
                         logging::LogErr::log_warn(
                             sender.send(BackgroundEvent::Db(DbEvent::TestDone { token, result })),
                         );
                     });
                 }
                 None => {
-                    editor.db.last_test = Some(db::test_connection(&probe, password.as_deref()));
+                    editor.db.last_test = Some(probe_connection(
+                        &probe,
+                        password.as_deref().unwrap_or_default(),
+                    ));
                 }
             }
             Ok(())
@@ -210,60 +213,77 @@ pub(super) fn register(editor: &mut Editor) {
 
 /// Dispatch a connect on the background pool, fetching the root tree level
 /// in the same task so the explorer has something to show on landing.
-pub(super) fn connect_dispatch(editor: &mut Editor, source: DataSource, password: Option<String>) {
+pub(super) fn connect_dispatch(editor: &mut Editor, entry: SourceEntry, password: Option<String>) {
+    let provider = entry.provider().to_string();
+    let source_id = entry.id();
+    let config = entry.config.clone();
+    let mut credentials = Credentials::new();
+    if let Some(pw) = password.filter(|p| !p.is_empty()) {
+        credentials = credentials.with("password", pw);
+    }
     match editor.background.as_ref() {
         Some(bg) => {
             let sender = bg.sender.clone();
-            bg.spawn_blocking(move || match db::connect(&source, password.as_deref()) {
-                Ok(conn) => {
-                    let conn = Arc::new(conn);
-                    let steps = introspect_cascade(&conn, &db::NodeRef::Root);
-                    logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(
-                        DbEvent::Connected {
-                            source_id: source.id,
-                            connection: Some(Arc::clone(&conn)),
-                            error: None,
-                        },
-                    )));
-                    for (path, children) in steps {
+            bg.spawn_blocking(move || {
+                let opened = crate::db::registry()
+                    .get(&provider)
+                    .ok_or_else(|| format!("unknown provider {provider}"))
+                    .and_then(|factory| factory.open(&config, &credentials));
+                match opened {
+                    Ok(session) => {
+                        let session = std::sync::Arc::new(session);
+                        let steps = introspect_cascade(&session, None);
                         logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(
-                            DbEvent::Introspected {
-                                source_id: source.id,
-                                path,
-                                children,
+                            DbEvent::Connected {
+                                source_id,
+                                session: Some(Arc::clone(&session)),
+                                error: None,
+                            },
+                        )));
+                        for (path, children) in steps {
+                            logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(
+                                DbEvent::Introspected {
+                                    source_id,
+                                    path,
+                                    children,
+                                },
+                            )));
+                        }
+                    }
+                    Err(e) => {
+                        logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(
+                            DbEvent::Connected {
+                                source_id,
+                                session: None,
+                                error: Some(e),
                             },
                         )));
                     }
-                }
-                Err(e) => {
-                    logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(
-                        DbEvent::Connected {
-                            source_id: source.id,
-                            connection: None,
-                            error: Some(e),
-                        },
-                    )));
                 }
             });
         }
         None => {
             // No background pool: connect inline so tests can drive it.
-            editor.db.loading.remove(&(source.id, "/".to_string()));
-            match db::connect(&source, password.as_deref()) {
-                Ok(conn) => {
-                    let conn = Arc::new(conn);
-                    let steps = introspect_cascade(&conn, &db::NodeRef::Root);
-                    editor.db.connections.insert(source.id, Arc::clone(&conn));
+            editor.db.loading.remove(&(source_id, "/".to_string()));
+            let opened = crate::db::registry()
+                .get(&provider)
+                .ok_or_else(|| format!("unknown provider {provider}"))
+                .and_then(|factory| factory.open(&config, &credentials));
+            match opened {
+                Ok(session) => {
+                    let session = Arc::new(session);
+                    let steps = introspect_cascade(&session, None);
+                    editor.db.sessions.insert(source_id, Arc::clone(&session));
                     editor.db.last_error = None;
                     for (path, children) in steps {
-                        editor.db.apply_introspected(source.id, &path, children);
+                        editor.db.apply_introspected(source_id, &path, children);
                     }
-                    crate::db::dispatch_catalog(editor, source.id);
+                    crate::db::dispatch_catalog(editor, source_id);
                 }
                 Err(e) => {
                     editor
                         .db
-                        .tree_mut(source.id)
+                        .tree_mut(source_id)
                         .apply_children("/", Vec::new(), Some(e.clone()));
                     editor.db.last_error = Some(e);
                 }
@@ -273,27 +293,28 @@ pub(super) fn connect_dispatch(editor: &mut Editor, source: DataSource, password
     }
 }
 
-/// Re-run an introspection against the live connection (background when a
+/// Re-run an introspection against the live session (background when a
 /// pool exists).  Shared by expand, refresh-node, and refresh-source.
 pub(super) fn introspect_dispatch(
     editor: &mut Editor,
     source_id: u64,
     path: &str,
 ) -> Result<(), String> {
-    let conn = editor
+    let session = editor
         .db
-        .connections
+        .sessions
         .get(&source_id)
         .cloned()
         .ok_or_else(|| "source is not connected".to_string())?;
     editor.db.loading.insert((source_id, path.to_string()));
+    let kind = node_kind(&editor.db.tree(source_id), path);
     let path = path.to_string();
     match editor.background.as_ref() {
         Some(bg) => {
             let sender = bg.sender.clone();
             bg.spawn_blocking(move || {
-                let node = db::NodeRef::parse(&path).unwrap_or(db::NodeRef::Root);
-                for (step_path, children) in introspect_cascade(&conn, &node) {
+                let start = step_from(&path, kind);
+                for (step_path, children) in introspect_cascade(&session, start) {
                     logging::LogErr::log_warn(sender.send(BackgroundEvent::Db(
                         DbEvent::Introspected {
                             source_id,
@@ -305,9 +326,9 @@ pub(super) fn introspect_dispatch(
             });
         }
         None => {
-            let node = db::NodeRef::parse(&path).unwrap_or(db::NodeRef::Root);
+            let start = step_from(&path, kind);
             editor.db.loading.remove(&(source_id, path));
-            for (step_path, children) in introspect_cascade(&conn, &node) {
+            for (step_path, children) in introspect_cascade(&session, start) {
                 editor
                     .db
                     .apply_introspected(source_id, &step_path, children);
@@ -318,57 +339,77 @@ pub(super) fn introspect_dispatch(
     Ok(())
 }
 
+/// One cascade step: the node to introspect, as far as its kind is known.
+/// The root is `None`.
+type Step = Option<(NodeId, NodeKind)>;
+
+fn step_from(path: &str, kind: Option<NodeKind>) -> Step {
+    let kind = kind?;
+    else_option(kind, path)
+}
+
+fn else_option(kind: NodeKind, path: &str) -> Step {
+    if path == "/" {
+        return None;
+    }
+    Some((NodeId::new(path.to_string()), kind))
+}
+
+/// The cached kind of one node id, from its parent's children.
+fn node_kind(tree: &crate::db::IntrospectTree, path: &str) -> Option<NodeKind> {
+    if path == "/" {
+        return None;
+    }
+    tree.nodes
+        .values()
+        .flat_map(|n| n.children.iter())
+        .find(|c| c.id.as_str() == path)
+        .map(|c| c.kind.clone())
+}
+
+/// Walk the natural hierarchy downward from `start`: database, then the
+/// familiar schema, then its record-group folder — sending each level as
+/// it lands so the explorer paints progressively.
 fn introspect_cascade(
-    conn: &db::Connection,
-    start: &db::NodeRef,
-) -> Vec<(String, Result<Vec<db::Child>, String>)> {
+    session: &SessionHandle,
+    start: Step,
+) -> Vec<(String, Result<Vec<CatalogNode>, String>)> {
+    let Some(catalog) = session.capabilities().catalog.as_ref() else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
-    let mut current = Some(start.clone());
-    while let Some(node) = current.take() {
-        let key = node.key();
-        let res = conn.introspect(&node);
-        let next = match (&node, &res) {
-            (db::NodeRef::Root, Ok(children)) => children.iter().find_map(|c| match c {
-                db::Child::Database { name, .. } => Some(db::NodeRef::Database(name.clone())),
-                _ => None,
-            }),
-            (db::NodeRef::Database(db_name), Ok(children)) => {
-                let schemas: Vec<&str> = children
-                    .iter()
-                    .filter_map(|c| match c {
-                        db::Child::Schema { name } => Some(name.as_str()),
-                        _ => None,
-                    })
-                    .collect();
-                let pick = schemas
-                    .iter()
-                    .copied()
-                    .find(|s| matches!(*s, "public" | "main" | "dbo"))
-                    .or_else(|| (schemas.len() == 1).then(|| schemas[0]));
-                pick.map(|s| db::NodeRef::Schema {
-                    database: db_name.clone(),
-                    schema: s.to_string(),
-                })
-            }
-            (db::NodeRef::Schema { database, schema }, Ok(children)) => children
+    let mut current = start;
+    loop {
+        let key = current
+            .as_ref()
+            .map(|(id, _)| id.as_str().to_string())
+            .unwrap_or_else(|| "/".to_string());
+        let res = catalog.children(current.as_ref().map(|(id, _)| id));
+        let next = match (&current, &res) {
+            (None, Ok(children)) => children
                 .iter()
-                .any(|c| {
-                    matches!(
-                        c,
-                        db::Child::Folder {
-                            kind: db::FolderKind::Tables
-                        }
-                    )
-                })
-                .then(|| db::NodeRef::Folder {
-                    database: database.clone(),
-                    schema: schema.clone(),
-                    kind: db::FolderKind::Tables,
-                }),
+                .find(|c| c.kind == NodeKind::Database)
+                .map(|c| (c.id.clone(), c.kind.clone())),
+            (Some((_, kind)), Ok(children)) if *kind == NodeKind::Database => {
+                let preferred = |label: &str| matches!(label, "public" | "main" | "dbo");
+                children
+                    .iter()
+                    .filter(|c| c.kind == NodeKind::Schema)
+                    .find(|c| preferred(&c.label))
+                    .or_else(|| (children.len() == 1).then(|| &children[0]))
+                    .map(|c| (c.id.clone(), c.kind.clone()))
+            }
+            (Some((_, kind)), Ok(children)) if *kind == NodeKind::Schema => children
+                .iter()
+                .find(|c| c.kind == NodeKind::Group && c.label == "Tables")
+                .map(|c| (c.id.clone(), c.kind.clone())),
             _ => None,
         };
         out.push((key, res));
-        current = next;
+        match next {
+            Some(step) => current = Some(step),
+            None => break,
+        }
     }
     out
 }
@@ -398,16 +439,16 @@ fn bool_arg(args: &HashMap<String, ArgValue>, key: &str) -> bool {
     args.get(key).and_then(|a| a.as_bool()).unwrap_or(false)
 }
 
-/// Build a `DataSource` from the connection form's arguments.  `id` is the
-/// existing source when updating, `None` when probing/creating.  Field
-/// values map through the provider's declared schema — the kernel holds
-/// no per-provider defaults of its own.
-fn source_from_args(
+/// Build a configured source from the connection form's arguments.  `id`
+/// is the existing source when updating, `None` when probing/creating.
+/// Field values map through the provider's declared schema — the kernel
+/// holds no per-provider defaults of its own.
+fn source_entry_from_args(
     editor: &mut Editor,
     args: &HashMap<String, ArgValue>,
     id: Option<u64>,
     require_name: bool,
-) -> Result<DataSource, String> {
+) -> Result<SourceEntry, String> {
     let name = string_arg(args, "name").map(|s| s.trim().to_string());
     let name = match (id, name) {
         (Some(_), Some(n)) if !n.is_empty() => n,
@@ -425,7 +466,7 @@ fn source_from_args(
         .filter(|s| !s.is_empty())
         .or_else(|| {
             id.and_then(|id| editor.db.source(id))
-                .map(|s| s.kind.as_str().to_string())
+                .map(|s| s.provider().to_string())
         })
         .unwrap_or_else(|| "sqlite".to_string());
     let mut values: Vec<(&str, String)> = Vec::with_capacity(8);
@@ -454,15 +495,31 @@ fn source_from_args(
         values.push(("port", port));
     }
     let params = db::provider::params_from_values(&provider, &values)?;
-    let config = db::provider::ConnectionConfig {
-        source_id: id.unwrap_or(0),
-        provider: db::provider::ProviderId::new(provider),
-        params,
-    };
-    let mut source = db::provider::sql_data_source(config.provider.as_str(), &config)?;
-    source.name = name;
-    source.save_password = bool_arg(args, "save-password");
-    Ok(source)
+    Ok(SourceEntry {
+        config: db::provider::ConnectionConfig {
+            source_id: id.unwrap_or(0),
+            provider: db::provider::ProviderId::new(provider),
+            params,
+        },
+        name,
+        save_password: bool_arg(args, "save-password"),
+    })
+}
+
+/// Open a session for the entry without registering it — the connect
+/// form's Test button.  Returns the server label on success.
+fn probe_connection(entry: &SourceEntry, password: &str) -> Result<String, String> {
+    let factory = crate::db::registry()
+        .get(entry.provider())
+        .ok_or_else(|| format!("unknown provider {}", entry.provider()))?;
+    let mut credentials = Credentials::new();
+    if !password.is_empty() {
+        credentials = credentials.with("password", password);
+    }
+    Ok(factory
+        .open(&entry.config, &credentials)?
+        .label()
+        .to_string())
 }
 
 /// Saved passwords go to the secrets file; unsaved ones stay session-only

@@ -20,6 +20,8 @@ pub mod meta {
     pub const UNIQUE: &str = "unique";
     pub const COLUMNS: &str = "columns";
     pub const REFERENCE: &str = "reference";
+    /// The minted node id of a relation's referenced resource.
+    pub const TARGET_NODE: &str = "target-node";
     pub const SIGNATURE: &str = "signature";
     pub const PROCEDURE: &str = "procedure";
 }
@@ -84,19 +86,32 @@ pub(super) fn child_node(parent_key: &str, child: Child) -> Option<CatalogNode> 
             )
             .with_metadata(NodeMetadata::from_pairs(metadata))
         }
-        Child::ForeignKey { meta } => CatalogNode::new(
-            child_key(parent_key, &format!("foreign-keys/{}", meta.name)),
-            NodeKind::Custom(Arc::from("foreign-key")),
-            meta.name,
-            leaf,
-        )
-        .with_metadata(NodeMetadata::from_pairs([
-            (meta::COLUMNS.to_string(), meta.columns.join(", ")),
-            (
-                meta::REFERENCE.to_string(),
-                format!("{}.{}", meta.ref_schema, meta.ref_table),
-            ),
-        ])),
+        Child::ForeignKey { meta } => {
+            // Mint the referenced resource's node in the same id space:
+            // "/db/schema/tables/users" + fk → its referenced table.
+            let segments: Vec<&str> = parent_key.split('/').filter(|p| !p.is_empty()).collect();
+            let db = segments.first().copied().unwrap_or("");
+            let schema = if meta.ref_schema.is_empty() {
+                segments.get(1).copied().unwrap_or("")
+            } else {
+                meta.ref_schema.as_str()
+            };
+            let target = format!("/{db}/{schema}/tables/{}", meta.ref_table);
+            CatalogNode::new(
+                child_key(parent_key, &format!("foreign-keys/{}", meta.name)),
+                NodeKind::Custom(Arc::from("foreign-key")),
+                meta.name,
+                leaf,
+            )
+            .with_metadata(NodeMetadata::from_pairs([
+                (meta::COLUMNS.to_string(), meta.columns.join(", ")),
+                (
+                    meta::REFERENCE.to_string(),
+                    format!("{}.{}", meta.ref_schema, meta.ref_table),
+                ),
+                (meta::TARGET_NODE.to_string(), target),
+            ]))
+        }
         Child::Sequence { meta } => CatalogNode::new(
             child_key(parent_key, &meta.name),
             NodeKind::Sequence,
