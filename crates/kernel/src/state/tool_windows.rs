@@ -12,6 +12,7 @@ pub enum ToolWindowSide {
     Left,
     Right,
     Bottom,
+    Floating,
 }
 
 impl ToolWindowSide {
@@ -19,6 +20,7 @@ impl ToolWindowSide {
         match s.to_ascii_lowercase().as_str() {
             "left" => Self::Left,
             "right" => Self::Right,
+            "floating" => Self::Floating,
             _ => Self::Bottom,
         }
     }
@@ -28,7 +30,49 @@ impl ToolWindowSide {
             Self::Left => "left",
             Self::Right => "right",
             Self::Bottom => "bottom",
+            Self::Floating => "floating",
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolWindowAction {
+    pub id: String,
+    pub label: String,
+    pub command: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeNode {
+    pub label: String,
+    pub detail: String,
+    pub path: Option<String>,
+    pub line: Option<usize>,
+    pub children: Vec<TreeNode>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableRow {
+    pub cells: Vec<String>,
+    pub path: Option<String>,
+    pub line: Option<usize>,
+}
+
+/// Unified declarative content model shared by built-in and plugin tool windows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PanelContent {
+    List(Vec<ToolWindowItem>),
+    Tree(Vec<TreeNode>),
+    Table {
+        columns: Vec<String>,
+        rows: Vec<TableRow>,
+    },
+    Stream(Vec<String>),
+}
+
+impl Default for PanelContent {
+    fn default() -> Self {
+        Self::List(Vec::new())
     }
 }
 
@@ -48,6 +92,8 @@ pub struct ToolWindowSpec {
     pub icon: String,
     pub side: ToolWindowSide,
     pub items: Vec<ToolWindowItem>,
+    pub content: PanelContent,
+    pub actions: Vec<ToolWindowAction>,
     pub owner: Option<String>,
     pub visible: bool,
 }
@@ -70,10 +116,10 @@ impl ToolWindowRegistry {
         if !self.panels.contains_key(&id) {
             self.order.push(id.clone());
         }
-        let existing_items = self
+        let (existing_items, existing_content, existing_actions) = self
             .panels
             .get(&id)
-            .map(|p| p.items.clone())
+            .map(|p| (p.items.clone(), p.content.clone(), p.actions.clone()))
             .unwrap_or_default();
         self.panels.insert(
             id.clone(),
@@ -83,6 +129,8 @@ impl ToolWindowRegistry {
                 icon,
                 side,
                 items: existing_items,
+                content: existing_content,
+                actions: existing_actions,
                 owner,
                 visible: false,
             },
@@ -114,7 +162,38 @@ impl ToolWindowRegistry {
 
     pub fn set_items(&mut self, id: &str, items: Vec<ToolWindowItem>) -> bool {
         if let Some(panel) = self.panels.get_mut(id) {
+            panel.content = PanelContent::List(items.clone());
             panel.items = items;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_content(&mut self, id: &str, content: PanelContent) -> bool {
+        if let Some(panel) = self.panels.get_mut(id) {
+            if let PanelContent::List(ref items) = content {
+                panel.items = items.clone();
+            }
+            panel.content = content;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_actions(&mut self, id: &str, actions: Vec<ToolWindowAction>) -> bool {
+        if let Some(panel) = self.panels.get_mut(id) {
+            panel.actions = actions;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_dock(&mut self, id: &str, side: ToolWindowSide) -> bool {
+        if let Some(panel) = self.panels.get_mut(id) {
+            panel.side = side;
             true
         } else {
             false

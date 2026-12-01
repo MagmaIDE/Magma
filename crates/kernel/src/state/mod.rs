@@ -16,6 +16,7 @@ pub mod gutter;
 pub mod icons_theme;
 pub mod io;
 pub mod minimap;
+pub mod navigation;
 pub mod options;
 pub mod notifications;
 pub mod offers;
