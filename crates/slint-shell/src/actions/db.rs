@@ -570,7 +570,12 @@ fn grid_action(weak: &slint::Weak<AppWindow>, s: &mut AppState, action: &str) {
         "follow-fk" => run_s(s, "db-follow-fk", &[]),
         "prev" => run_s(s, "db-grid-page", &[("delta", ArgValue::Integer(-1))]),
         "next" => run_s(s, "db-grid-page", &[("delta", ArgValue::Integer(1))]),
-        _ => {}
+        "viewer" => run_s(s, "db-toggle-viewer", &[]),
+        other => {
+            if let Some(mode) = other.strip_prefix("view:") {
+                run_s(s, "db-set-view-mode", &[("mode", ArgValue::String(mode.into()))]);
+            }
+        }
     }
     let _ = weak;
 }

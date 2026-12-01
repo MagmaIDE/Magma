@@ -214,6 +214,8 @@ pub(super) fn dispatch_script(
         job,
         error: None,
         structure: false,
+        view_mode: db::model::ViewMode::Table,
+        viewer_open: false,
     });
     editor.db.active_tab = Some(tab_id);
 

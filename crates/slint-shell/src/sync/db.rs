@@ -65,6 +65,11 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     app.set_db_selected_col(sel_col);
     app.set_db_can_prev_page(projection::db_can_prev_page(ed));
     app.set_db_can_next_page(projection::db_can_next_page(ed));
+    app.set_db_view_mode(projection::db_grid::views::view_mode(ed).into());
+    app.set_db_text_view(projection::db_grid::views::text_view(ed).into());
+    app.set_db_viewer_open(projection::db_grid::views::viewer_open(ed));
+    app.set_db_viewer_header(projection::db_grid::views::viewer_header(ed).into());
+    app.set_db_viewer_body(projection::db_grid::views::viewer_body(ed).into());
     app.set_db_filter_text(
         ed.db
             .active_tab()

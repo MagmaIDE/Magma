@@ -90,6 +90,11 @@ export component DatabaseDataView inherits Rectangle {
     in property <int> selected-col: -1;
     in property <bool> can-prev-page: false;
     in property <bool> can-next-page: false;
+    in property <string> view-mode: "table";
+    in property <string> text-view: "";
+    in property <bool> viewer-open: false;
+    in property <string> viewer-header: "";
+    in property <string> viewer-body: "";
 
     callback tab-selected(int);
     callback tab-closed(int);
@@ -251,6 +256,59 @@ export component DatabaseDataView inherits Rectangle {
                         root.grid-action("structure");
                     }
                 }
+                StripDivider { }
+                for mode in [
+                    { id: "table", label: "Grid" },
+                    { id: "document", label: "Doc" },
+                    { id: "kv", label: "KV" },
+                    { id: "json", label: "JSON" },
+                    { id: "hex", label: "Hex" },
+                ] : Rectangle {
+                    width: mode-lbl.preferred-width + 10px;
+                    height: 20px;
+                    border-radius: 3px;
+                    background: root.view-mode == mode.id
+                        ? Theme.accent.transparentize(0.82)
+                        : mode-touch.has-hover ? Theme.fill : transparent;
+                    mode-lbl := Text {
+                        text: mode.label;
+                        color: root.view-mode == mode.id ? Theme.accent : Theme.text-secondary;
+                        font-size: 10px;
+                        font-weight: root.view-mode == mode.id ? 600 : 400;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    mode-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.discard-editing();
+                            root.grid-action("view:" + mode.id);
+                        }
+                    }
+                }
+                StripDivider { }
+                Rectangle {
+                    width: viewer-lbl.preferred-width + 10px;
+                    height: 20px;
+                    border-radius: 3px;
+                    background: root.viewer-open
+                        ? Theme.accent.transparentize(0.82)
+                        : viewer-touch.has-hover ? Theme.fill : transparent;
+                    viewer-lbl := Text {
+                        text: "Value";
+                        color: root.viewer-open ? Theme.accent : Theme.text-secondary;
+                        font-size: 10px;
+                        font-weight: root.viewer-open ? 600 : 400;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    viewer-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.grid-action("viewer");
+                        }
+                    }
+                }
 
                 Rectangle { horizontal-stretch: 1; }
 
@@ -355,8 +413,29 @@ export component DatabaseDataView inherits Rectangle {
             if root.columns.length > 0 && (root.rows.length > 0 || !root.busy) : VerticalLayout {
                 spacing: 0px;
 
+                if root.view-mode != "table" : ScrollView {
+                    vertical-stretch: 1;
+                    Rectangle {
+                        background: Theme.surface;
+                        Text {
+                            x: 10px;
+                            y: 8px;
+                            width: parent.width - 20px;
+                            text: root.text-view;
+                            color: Theme.text-primary;
+                            font-size: 11px;
+                            font-family: Theme.font-mono;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
                 // Header, horizontally bound to the body.
-                Rectangle {
+                if root.view-mode == "table" : VerticalLayout {
+                    spacing: 0px;
+                    vertical-stretch: 1;
+
+                    Rectangle {
                     height: 26px;
                     background: Theme.chrome;
 
@@ -487,7 +566,7 @@ export component DatabaseDataView inherits Rectangle {
                                         clicked => {
                                             if root.can-edit && row.status != "deleted" && (row.status == "inserted" || (root.selected-row == row-no && root.selected-col == col-idx)) {
                                                 root.grid-select(row-no, col-idx);
-                                                root.start-editing(row-no, col-idx, cell.text, cell.kind == "null");
+                                                root.start-editing(row-no, col-idx, cell.full-text, cell.kind == "null");
                                             } else {
                                                 root.commit-editing();
                                                 root.grid-select(row-no, col-idx);
@@ -496,7 +575,7 @@ export component DatabaseDataView inherits Rectangle {
                                         double-clicked => {
                                             if root.can-edit && row.status != "deleted" {
                                                 root.grid-select(row-no, col-idx);
-                                                root.start-editing(row-no, col-idx, cell.text, cell.kind == "null");
+                                                root.start-editing(row-no, col-idx, cell.full-text, cell.kind == "null");
                                             } else if cell.fk {
                                                 root.commit-editing();
                                                 root.grid-select(row-no, col-idx);
@@ -560,6 +639,50 @@ export component DatabaseDataView inherits Rectangle {
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+                }
+
+                // Lossless value viewer drawer for the selected cell
+                if root.viewer-open : Rectangle {
+                    height: 150px;
+                    background: Theme.surface;
+
+                    Rectangle { height: 1px; y: 0; background: Theme.border; }
+
+                    VerticalLayout {
+                        spacing: 0px;
+                        Rectangle {
+                            height: 24px;
+                            background: Theme.chrome;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 8px;
+                                Text {
+                                    text: root.viewer-header;
+                                    color: Theme.text-secondary;
+                                    font-size: 10px;
+                                    font-family: Theme.font-mono;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                            }
+                            Rectangle { height: 1px; y: parent.height - 1px; background: Theme.border; }
+                        }
+                        ScrollView {
+                            vertical-stretch: 1;
+                            Text {
+                                x: 10px;
+                                y: 6px;
+                                width: parent.width - 20px;
+                                text: root.viewer-body;
+                                color: Theme.text-primary;
+                                font-size: 11px;
+                                font-family: Theme.font-mono;
+                                wrap: word-wrap;
                             }
                         }
                     }

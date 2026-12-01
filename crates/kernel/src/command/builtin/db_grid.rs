@@ -143,6 +143,7 @@ pub(super) fn register(editor: &mut Editor) {
             if tab.row_identity(row).is_none() {
                 return Err("row has no identity; it cannot be edited".to_string());
             }
+            let parsed = DataValue::parse_for_type(&value, &records.fields[col].data_type)?;
             let Some(tab) = editor.db.tab_mut(tab_id) else {
                 return Ok(());
             };
@@ -150,9 +151,7 @@ pub(super) fn register(editor: &mut Editor) {
             tab.staged
                 .cells
                 .retain(|(r, c, _)| !(*r == row && *c == col));
-            tab.staged
-                .cells
-                .push((row, col, DataValue::parse_guess(&value)));
+            tab.staged.cells.push((row, col, parsed));
             editor.frame_dirty = true;
             Ok(())
         },
@@ -223,14 +222,13 @@ pub(super) fn register(editor: &mut Editor) {
             if col >= records.fields.len() {
                 return Err("column out of range".to_string());
             }
+            let parsed = DataValue::parse_for_type(&value, &records.fields[col].data_type)?;
             let insert_row_idx = records.rows.len();
             // One staged cell per field of the insert row.
             tab.staged
                 .cells
                 .retain(|(r, c, _)| !(*r == insert_row_idx && *c == col));
-            tab.staged
-                .cells
-                .push((insert_row_idx, col, DataValue::parse_guess(&value)));
+            tab.staged.cells.push((insert_row_idx, col, parsed));
             editor.frame_dirty = true;
             Ok(())
         },

@@ -1,6 +1,6 @@
 //! Open data tabs: record browsers and query results with staged edits.
 
-use db::model::{DataValue, NodeId, RecordSet, ResourceDescriptor};
+use db::model::{DataValue, NodeId, RecordSet, ResourceDescriptor, ViewMode};
 use db::provider::{Filter, Predicate, StatementResult};
 
 /// Grid edits staged against the fetched page, addressed by row/column so
@@ -81,6 +81,10 @@ pub struct DataTab {
     /// True when a record tab displays its structure (fields, identity,
     /// relations) instead of its rows.
     pub structure: bool,
+    /// Active presentation mode (table, document, kv, json, hex).
+    pub view_mode: ViewMode,
+    /// True when the lossless value viewer drawer is open for the selected cell.
+    pub viewer_open: bool,
 }
 
 #[derive(Debug, Clone)]

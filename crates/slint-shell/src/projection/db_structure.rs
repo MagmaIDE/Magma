@@ -152,6 +152,7 @@ pub(super) fn status(detail: &ResourceDescriptor) -> (String, bool) {
 fn cell(text: &str, kind: &str, fk: bool) -> DbCell {
     DbCell {
         text: text.into(),
+        full_text: text.into(),
         kind: kind.into(),
         edited: false,
         fk,

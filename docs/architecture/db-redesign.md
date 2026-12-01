@@ -321,6 +321,14 @@ and SQLite reports column `decl_type()` via `column_decltype`. Wire-format
 round-trip tests run offline and `contract_live_tests.rs` validates exotic OIDs
 against live servers when `MAGMA_TEST_PG_URL` is set.
 
+**M8 complete:** `DataValue::parse_for_type` provides DataType-directed cell
+editing (text columns keep `"null"`, `"true"`, `"3"` verbatim; non-text columns
+validate and parse typed values; `db-grid-set-null` stages explicit NULLs), and
+`DbCell::full_text` prevents truncated cells from committing `…`. `ViewMode`
+(`Table`, `Document`, `KeyValue`, `Json`, `Hex`) and the collapsible lossless
+value viewer drawer are wired across `db::model::view`, `kernel` (`db-set-view-mode`,
+`db-toggle-viewer`), and `slint-shell` (`DatabaseDataView`).
+
 Milestone numbering maps to the task brief's phases; the only reorder is
 presentation (M8) after the SQL migration (M6–M7), because the grid flip is
 the riskiest consumer change and must not block provider work.

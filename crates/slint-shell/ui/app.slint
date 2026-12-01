@@ -138,6 +138,11 @@ export component AppWindow inherits Window {
     in property <int> db-selected-col: -1;
     in property <bool> db-can-prev-page: false;
     in property <bool> db-can-next-page: false;
+    in property <string> db-view-mode: "table";
+    in property <string> db-text-view: "";
+    in property <bool> db-viewer-open: false;
+    in property <string> db-viewer-header: "";
+    in property <string> db-viewer-body: "";
     // Connection dialog
     in property <bool> db-dialog-visible: false;
     in property <string> db-dialog-title: "Add Data Source";
@@ -1254,6 +1259,11 @@ export component AppWindow inherits Window {
                     selected-col: root.db-selected-col;
                     can-prev-page: root.db-can-prev-page;
                     can-next-page: root.db-can-next-page;
+                    view-mode: root.db-view-mode;
+                    text-view: root.db-text-view;
+                    viewer-open: root.db-viewer-open;
+                    viewer-header: root.db-viewer-header;
+                    viewer-body: root.db-viewer-body;
                     tab-selected(i) => { root.db-tab-selected(i); }
                     tab-closed(i) => { root.db-tab-closed(i); }
                     sort-clicked(c) => { root.db-sort-clicked(c); }

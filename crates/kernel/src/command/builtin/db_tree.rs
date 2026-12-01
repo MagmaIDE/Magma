@@ -322,6 +322,8 @@ pub(super) fn open_record_tab(
         job,
         error: None,
         structure,
+        view_mode: db::model::ViewMode::Table,
+        viewer_open: false,
     });
     editor.db.active_tab = Some(tab_id);
     fetch_table_page(editor, tab_id);

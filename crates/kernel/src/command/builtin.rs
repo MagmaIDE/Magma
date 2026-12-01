@@ -10,6 +10,7 @@ mod db_grid;
 mod db_navigate;
 mod db_sources;
 mod db_tree;
+mod db_views;
 mod debug_cmds;
 mod diagnostics_cmds;
 mod editing;
@@ -61,6 +62,7 @@ pub fn register_builtin_commands(editor: &mut Editor) {
     db_sources::register(editor);
     db_tree::register(editor);
     db_grid::register(editor);
+    db_views::register(editor);
     db_navigate::register(editor);
     db_console::register(editor);
     misc::register(editor);

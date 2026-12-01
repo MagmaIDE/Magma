@@ -1,6 +1,9 @@
 //! Data-editor projections: tabs, grid model, and the status line.
 //! Everything reads the kernel's `DbState`; nothing here mutates it.
 
+#[path = "db_views.rs"]
+pub(crate) mod views;
+
 use slint::{ModelRc, VecModel};
 
 use crate::{DbCell, DbGridColumn, DbGridRow, DbTabInfo};
@@ -121,6 +124,7 @@ pub fn db_rows(ed: &Editor) -> Vec<DbGridRow> {
                     let fk = relation_field(col);
                     DbCell {
                         text: effective.render().into(),
+                        full_text: effective.full_text().into(),
                         kind: effective.kind().into(),
                         edited: staged.is_some(),
                         fk,
@@ -147,12 +151,14 @@ pub fn db_rows(ed: &Editor) -> Vec<DbGridRow> {
                     match staged {
                         Some(v) => DbCell {
                             text: v.render().into(),
+                            full_text: v.full_text().into(),
                             kind: "inserted".into(),
                             edited: false,
                             fk: false,
                         },
                         None => DbCell {
                             text: "".into(),
+                            full_text: "".into(),
                             kind: "inserted".into(),
                             edited: false,
                             fk: false,
@@ -179,6 +185,7 @@ pub fn db_rows(ed: &Editor) -> Vec<DbGridRow> {
             .enumerate()
             .map(|(col, v)| DbCell {
                 text: v.render().into(),
+                full_text: v.full_text().into(),
                 kind: v.kind().into(),
                 edited: false,
                 fk: relation_field(col),
