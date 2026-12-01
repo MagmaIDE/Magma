@@ -13,11 +13,13 @@
 //! and `ts_schedule` submits parses to the background lane.
 
 pub mod engine;
+pub mod inspection;
 pub mod language_registry;
 pub mod lsp;
 pub mod lsp_provider;
 pub mod project_graph;
 pub mod provider;
+pub mod snapshot;
 pub mod symbol_index;
 pub mod treesitter_provider;
 pub mod ts_injections;
@@ -27,7 +29,13 @@ pub mod ts_registry;
 pub mod lsp_proto;
 
 pub use engine::SemanticEngine;
+pub use inspection::{
+    Inspection, InspectionFinding, InspectionProfile, InspectionRegistry, InspectionSeverity,
+};
 pub use language_registry::{LanguageInfo, LanguageRegistry};
+pub use snapshot::{
+    AnalysisHost, AnalysisSnapshot, FactSource, FileSnapshot, RevisionedFact, WorkspaceSnapshot,
+};
 pub use lsp::{Event, EventSink, LspHandle, LspRegistry};
 pub use lsp_provider::LspLanguageProvider;
 pub use project_graph::{FileNode, ProjectGraph};
