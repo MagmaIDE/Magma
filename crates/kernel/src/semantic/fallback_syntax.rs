@@ -22,6 +22,7 @@ use crate::text_engine::Buffer;
 use crate::text_engine::transaction::EditTransaction;
 
 const LAYER: &str = "syntax";
+const MAX_FULL_RESCAN_BYTES: usize = 512 * 1024;
 
 pub struct BufferCache {
     revision: u64,
@@ -142,7 +143,8 @@ pub fn force_highlight(ed: &mut Editor, key: usize) {
     let (revision, ranges) = {
         let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
         let revision = buf.revision();
-        let text = buf.slice(0, buf.len());
+        let scan_end = buf.len().min(MAX_FULL_RESCAN_BYTES);
+        let text = buf.slice(0, scan_end);
         let Some(rules) = ed.fallback_syntax.rules.get(&lang) else {
             return;
         };
@@ -210,7 +212,8 @@ pub fn on_transaction(ed: &mut Editor, key: usize, txn: &EditTransaction) {
         {
             Some(cache) => incremental_ranges(&buf, cache, txn, rules),
             None => {
-                let text = buf.slice(0, buf.len());
+                let scan_end = buf.len().min(MAX_FULL_RESCAN_BYTES);
+                let text = buf.slice(0, scan_end);
                 scan(&text, rules)
             }
         }

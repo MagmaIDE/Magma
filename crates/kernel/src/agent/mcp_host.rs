@@ -47,6 +47,21 @@ impl McpHost {
         errors
     }
 
+    /// Connect any configured servers not yet connected.  No-op when no
+    /// servers are configured or all are already connected.
+    pub fn ensure_connected(&mut self) -> Vec<String> {
+        if self.configs.is_empty() || self.clients.len() >= self.configs.len() {
+            return Vec::new();
+        }
+        self.connect_all()
+    }
+
+    /// Ensure configured MCP servers are connected and return their schemas.
+    pub fn connected_tool_schemas(&mut self) -> Vec<Value> {
+        let _ = self.ensure_connected();
+        self.tool_schemas()
+    }
+
     /// Tear down all connected MCP servers and clear discovered tools.
     pub fn disconnect_all(&mut self) {
         self.clients.clear();

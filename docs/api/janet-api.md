@@ -1652,6 +1652,11 @@ Remove the breakpoint at `(file, line)`.  The `:breakpoints` provider updates au
 Set the DAP hit condition on the breakpoints at `(file, line)`; an empty
 string clears it.  Notifies the active session so the adapter re-evaluates.
 
+### `(debug/set-logpoint file line message)` → nil
+
+Set the DAP `logMessage` (logpoint) on the breakpoints at `(file, line)`; an
+empty string clears it.  Notifies the active session so the adapter re-syncs.
+
 ### `(debug/evaluate expr &opt frame-id)` → nil
 
 Evaluate the expression `expr` in the context of frame `frame-id` (defaults to 0).  The result arrives asynchronously via the `debug-evaluate-result` event as `{:session-id :result}`.

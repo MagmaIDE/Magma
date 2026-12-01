@@ -339,7 +339,11 @@ pub fn open_root(editor: &mut crate::state::Editor, path: &str) -> Result<(), St
     editor.session_restore_pending = 0;
     editor.index.clear_pending();
     editor.semantic.clear_workspace_state();
-    editor.mcp.load_from_root(std::path::Path::new(path));
+    if editor.mcp.load_from_root(std::path::Path::new(path)) > 0 {
+        for err in editor.mcp.ensure_connected() {
+            editor.notifications.post("warn", "MCP".into(), err);
+        }
+    }
     let generation = editor.project_manager.project.generation.wrapping_add(1);
     editor.project_manager.project = Project {
         root: Some(pb),

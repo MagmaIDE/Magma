@@ -176,12 +176,26 @@ fn dispatch_command(
     };
 
     // Any named command ends the typing session: a typed run is one undo
-    // step until an explicit action interrupts it.
+    // step until an explicit action interrupts it.  Check the focused buffer
+    // first so the common case stays O(1) instead of scanning every buffer.
     if crate::text_engine::Buffer::any_open_undo_session() {
-        for (_, arc) in editor.buffers.iter() {
+        if let Some(focused) = editor
+            .view_tree
+            .focused_window()
+            .and_then(|wid| editor.view_tree.buffer(wid))
+            && let Some(arc) = editor.buffers.get(focused)
+        {
             let mut buf = arc.lock().unwrap_or_else(|e| e.into_inner());
             if buf.has_open_undo_session() {
                 buf.close_undo_session();
+            }
+        }
+        if crate::text_engine::Buffer::any_open_undo_session() {
+            for (_, arc) in editor.buffers.iter() {
+                let mut buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+                if buf.has_open_undo_session() {
+                    buf.close_undo_session();
+                }
             }
         }
     }

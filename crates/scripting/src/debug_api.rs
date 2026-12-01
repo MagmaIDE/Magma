@@ -213,6 +213,21 @@ unsafe extern "C-unwind" fn c_debug_set_breakpoint_condition(argc: i32, argv: *m
     })
 }
 
+/// (debug/set-logpoint file line message) → nil
+unsafe extern "C-unwind" fn c_debug_set_logpoint(argc: i32, argv: *mut Janet) -> Janet {
+    with_editor(|ed| {
+        let file = unsafe { conv::get_str(argc, argv, 0) }.unwrap_or_default();
+        let line = unsafe { conv::get_int(argc, argv, 1) }.unwrap_or(0) as usize;
+        let msg = unsafe { conv::get_str(argc, argv, 2) }.unwrap_or_default();
+        if file.is_empty() {
+            return conv::nil();
+        }
+        let log_message = if msg.is_empty() { None } else { Some(msg) };
+        kernel::debug::set_breakpoint_log_message(ed, &file, line, log_message);
+        conv::nil()
+    })
+}
+
 /// (debug/remove-breakpoint file line) → nil
 unsafe extern "C-unwind" fn c_debug_remove_breakpoint(argc: i32, argv: *mut Janet) -> Janet {
     with_editor(|ed| {
@@ -450,6 +465,11 @@ pub fn register() -> Vec<JanetReg> {
             name: c"debug/set-breakpoint-condition".as_ptr() as *const _,
             cfun: Some(c_debug_set_breakpoint_condition as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
             documentation: c"Set or clear (empty string) the hit condition on breakpoints at a file/line".as_ptr() as *const _,
+        },
+        JanetReg {
+            name: c"debug/set-logpoint".as_ptr() as *const _,
+            cfun: Some(c_debug_set_logpoint),
+            documentation: c"(debug/set-logpoint file line message) → nil — set or clear (empty string) the DAP logMessage on breakpoints at a file/line".as_ptr() as *const _,
         },
         JanetReg {
             name: c"debug/remove-breakpoint".as_ptr() as *const _,
