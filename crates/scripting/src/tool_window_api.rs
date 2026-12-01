@@ -5,12 +5,13 @@
 //!   (ui/tool-window-list)                             → array of tables
 
 use super::conv;
-use super::extension_api::{ExecContext, check_capability, current_context, record_if_plugin};
+use super::extension_api::{check_capability, execute_host, record_if_plugin};
 use super::with_editor;
 use evil_janet::*;
 use kernel::extension::Capability;
+use kernel::plugin_host::HostRequest;
 use kernel::state::contributions::Contribution;
-use kernel::state::tool_windows::{ToolWindowItem, ToolWindowSide};
+use kernel::state::tool_windows::{PanelContent, ToolWindowItem, ToolWindowSide};
 
 unsafe fn janet_to_str(val: Janet) -> Option<String> {
     unsafe {
@@ -62,9 +63,6 @@ unsafe fn janet_seq_items(val: Janet) -> Vec<Janet> {
 
 /// `(ui/register-tool-window id title side &opt icon)` → `:ok`
 unsafe extern "C-unwind" fn c_ui_register_tool_window(argc: i32, argv: *mut Janet) -> Janet {
-    if !check_capability(&Capability::EditorAccess) {
-        conv::signal_err("ui/register-tool-window requires the EditorAccess capability");
-    }
     with_editor(|ed| unsafe {
         let Some(id) = conv::get_str(argc, argv, 0) else {
             conv::signal_err("ui/register-tool-window requires id")
@@ -74,14 +72,18 @@ unsafe extern "C-unwind" fn c_ui_register_tool_window(argc: i32, argv: *mut Jane
         };
         let side_str = conv::get_str(argc, argv, 2).unwrap_or_else(|| "bottom".to_string());
         let icon = conv::get_str(argc, argv, 3).unwrap_or_default();
-        let owner = match current_context() {
-            ExecContext::Extension(name) => Some(name),
-            _ => None,
-        };
-        ed.tool_windows
-            .register(id.clone(), title, ToolWindowSide::parse(&side_str), icon, owner);
+        if let Err(e) = execute_host(
+            ed,
+            HostRequest::RegisterToolWindow {
+                id: id.clone(),
+                title,
+                side: ToolWindowSide::parse(&side_str),
+                icon,
+            },
+        ) {
+            conv::signal_err(&format!("ui/register-tool-window: {e}"));
+        }
         record_if_plugin(ed, Contribution::ToolWindow(id));
-        ed.frame_dirty = true;
         conv::keyword("ok")
     })
 }
@@ -106,9 +108,6 @@ unsafe extern "C-unwind" fn c_ui_unregister_tool_window(argc: i32, argv: *mut Ja
 /// `(ui/tool-window-set-items id items)` → integer
 /// Each item is `[label &opt detail path line command]`.
 unsafe extern "C-unwind" fn c_ui_tool_window_set_items(argc: i32, argv: *mut Janet) -> Janet {
-    if !check_capability(&Capability::EditorAccess) {
-        conv::signal_err("ui/tool-window-set-items requires the EditorAccess capability");
-    }
     with_editor(|ed| unsafe {
         let Some(id) = conv::get_str(argc, argv, 0) else {
             conv::signal_err("ui/tool-window-set-items requires id")
@@ -140,11 +139,16 @@ unsafe extern "C-unwind" fn c_ui_tool_window_set_items(argc: i32, argv: *mut Jan
             });
         }
         let count = items.len();
-        if ed.tool_windows.set_items(&id, items) {
-            ed.frame_dirty = true;
-            conv::integer(count as i32)
-        } else {
-            conv::integer(0)
+        match execute_host(
+            ed,
+            HostRequest::UpdateToolWindow {
+                id,
+                content: PanelContent::List(items),
+            },
+        ) {
+            Ok(_) => conv::integer(count as i32),
+            Err(kernel::plugin_host::HostError::NotFound(_)) => conv::integer(0),
+            Err(e) => conv::signal_err(&format!("ui/tool-window-set-items: {e}")),
         }
     })
 }

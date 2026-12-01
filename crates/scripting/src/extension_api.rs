@@ -48,7 +48,6 @@ pub(crate) fn current_caller() -> kernel::plugin_host::PluginCaller {
 
 /// Dispatch a capability-checked [`kernel::plugin_host::HostRequest`] through
 /// the kernel's [`kernel::plugin_host::PluginHost`] broker.
-#[allow(dead_code)]
 pub(crate) fn execute_host(
     host: &mut dyn kernel::plugin_host::PluginHost,
     req: kernel::plugin_host::HostRequest,

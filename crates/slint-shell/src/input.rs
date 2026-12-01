@@ -6,8 +6,24 @@
 //! private-use code points, so bare modifiers and unmapped named keys are
 //! filtered instead of being inserted as text.
 
-use kernel::keymap::{KeyChord, KeyCode, Modifiers};
+use kernel::keymap::{KeyChord, KeyCode, KeymapScheme, Modifiers};
 use slint::platform::Key;
+
+/// Translate a Slint key event into a canonical key string under the given
+/// [`KeymapScheme`], preserving distinct physical modifiers for JetBrains/native
+/// schemes.
+#[allow(dead_code)]
+pub fn translate_key_for_scheme(
+    text: &str,
+    ctrl: bool,
+    shift: bool,
+    alt: bool,
+    meta: bool,
+    scheme: KeymapScheme,
+) -> Option<String> {
+    let chord = translate_key_chord(text, ctrl, shift, alt, meta)?;
+    Some(scheme.normalize(chord).to_canonical_string())
+}
 
 /// Translate a Slint key event into a structured [`KeyChord`] preserving all
 /// four physical modifiers (`Ctrl`, `Shift`, `Alt`, `Super`) distinctly.
