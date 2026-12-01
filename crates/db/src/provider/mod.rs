@@ -2,10 +2,14 @@
 //! capability traits, and adapters that implement them over concrete
 //! engines.
 
+pub mod bson_wire;
 pub mod capabilities;
 pub mod http_def;
 pub mod http_runtime;
 pub mod language;
+pub mod mongo_provider;
+pub mod redis_provider;
+pub mod redis_wire;
 pub mod registry;
 pub mod request;
 pub mod session;
@@ -22,6 +26,8 @@ pub use http_def::{
 };
 pub use http_runtime::HttpProviderFactory;
 pub use language::{CompletionKind, LanguageDescriptor, SQL_LANGUAGE, StatementSplitter};
+pub use mongo_provider::{MONGO_LANGUAGE, MongoProviderFactory};
+pub use redis_provider::{REDIS_LANGUAGE, RedisProviderFactory};
 pub use registry::{
     ConnectionConfig, ConnectionParams, Credentials, FormField, FormKind, ProviderCategory,
     ProviderDescriptor, ProviderFactory, ProviderId, ProviderRegistry, global_registry,

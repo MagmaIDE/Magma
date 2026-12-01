@@ -280,6 +280,8 @@ static GLOBAL_REGISTRY: std::sync::LazyLock<std::sync::RwLock<ProviderRegistry>>
     std::sync::LazyLock::new(|| {
         let mut reg = ProviderRegistry::new();
         super::sql_provider::register_sql_providers(&mut reg);
+        let _ = reg.register(Box::new(super::mongo_provider::MongoProviderFactory::new()));
+        let _ = reg.register(Box::new(super::redis_provider::RedisProviderFactory::new()));
         std::sync::RwLock::new(reg)
     });
 

@@ -12,8 +12,8 @@
 use db::model::{DataValue, NodeKind};
 use db::provider::{
     CatalogCapability, ConnectionConfig, ConnectionParams, Credentials, MutationBatch, MutationOp,
-    QueryExecutor, QueryRequest, ReadRequest, RecordMutator, RecordReader, SessionHandle,
-    sql_registry,
+    ProviderFactory, QueryExecutor, QueryRequest, ReadRequest, RecordMutator, RecordReader,
+    SessionHandle, sql_registry,
 };
 
 fn config_from_env(provider: &str, var: &str) -> Option<ConnectionConfig> {
@@ -256,4 +256,60 @@ fn mssql_live_contract() {
         "MAGMA_TEST_MSSQL_USER",
         "MAGMA_TEST_MSSQL_PASSWORD",
     );
+}
+
+#[test]
+fn mongodb_live_contract() {
+    let Some(url) = std::env::var("MAGMA_TEST_MONGO_URL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+    else {
+        return;
+    };
+    let factory = db::provider::MongoProviderFactory::new();
+    let config = ConnectionConfig {
+        source_id: 0,
+        provider: db::provider::ProviderId::new("mongodb"),
+        params: ConnectionParams::from_pairs([("url", url)]),
+    };
+    let Ok(session) = factory.open(&config, &Credentials::new()) else {
+        return;
+    };
+    let dbs = catalog(&session).children(None).expect("listDatabases");
+    assert!(!dbs.is_empty());
+}
+
+#[test]
+fn redis_live_contract() {
+    let Some(url) = std::env::var("MAGMA_TEST_REDIS_URL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+    else {
+        return;
+    };
+    let factory = db::provider::RedisProviderFactory::new();
+    let config = ConnectionConfig {
+        source_id: 0,
+        provider: db::provider::ProviderId::new("redis"),
+        params: ConnectionParams::from_pairs([("url", url)]),
+    };
+    let Ok(session) = factory.open(&config, &Credentials::new()) else {
+        return;
+    };
+    let keyspaces = catalog(&session).children(None).expect("keyspaces");
+    assert_eq!(keyspaces.len(), 1);
+    let key = scratch("redis_k");
+    let mut batch = MutationBatch::new(keyspaces[0].id.clone());
+    batch.push(MutationOp::Insert {
+        values: vec![
+            ("key".into(), DataValue::text(&key)),
+            ("value".into(), DataValue::text("hello")),
+        ],
+    });
+    mutator(&session).apply(&batch).expect("SET");
+    let mut del = MutationBatch::new(keyspaces[0].id.clone());
+    del.push(MutationOp::Delete {
+        identity: db::model::RecordIdentity::single("key", DataValue::text(&key)),
+    });
+    mutator(&session).apply(&del).expect("DEL");
 }

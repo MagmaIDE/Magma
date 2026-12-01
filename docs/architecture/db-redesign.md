@@ -336,6 +336,14 @@ capability verification. `db/provider-register`, `db/provider-unregister`, and
 `db/provider-list` are exposed to Janet behind `Capability::Network`, documented
 in `docs/api/janet-api.md`, and verified in `db_provider_janet_tests.rs`.
 
+**M10 complete:** Native MongoDB (`bson_wire.rs`, `mongo_provider.rs`) and Redis
+(`redis_wire.rs`, `redis_provider.rs`) providers implement `CatalogCapability`,
+`RecordReader` (with native cursor / `SCAN` `ContinuationToken`s), `RecordMutator`
+(addressed by `_id` / `key`), and `QueryExecutor` (`mongodb` / `redis` languages)
+directly over BSON/`OP_MSG` and RESP2 with zero SQL emulation and zero external
+SDK leakage. Wire-protocol round-trip tests run offline and live-server harnesses
+(`MAGMA_TEST_MONGO_URL`, `MAGMA_TEST_REDIS_URL`) live in `contract_live_tests.rs`.
+
 Milestone numbering maps to the task brief's phases; the only reorder is
 presentation (M8) after the SQL migration (M6–M7), because the grid flip is
 the riskiest consumer change and must not block provider work.
