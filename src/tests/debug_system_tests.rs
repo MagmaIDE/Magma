@@ -585,12 +585,11 @@ fn conditional_breakpoints_serialize_the_condition() {
     }
     let _ = id;
     let json = mgr.set_breakpoints_args("a.rs");
-    // serde_json maps serialize keys alphabetically; DAP parses by key, so
-    // only the field presence and escaping matter.
-    assert!(
-        json.contains(r#"{"condition":"i > 3 && name == \"x\"","line":7}"#),
-        "the condition must be a DAP SourceBreakpoint field with JSON escaping: {json}"
-    );
+    let parsed: serde_json::Value =
+        serde_json::from_str(&json).expect("set_breakpoints_args must produce valid JSON");
+    let bp = &parsed["breakpoints"][0];
+    assert_eq!(bp["line"], 7);
+    assert_eq!(bp["condition"], r#"i > 3 && name == "x""#);
 }
 
 #[test]

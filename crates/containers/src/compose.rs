@@ -170,14 +170,14 @@ pub fn parse_compose_yaml(content: &str, source_file: &str) -> (Option<String>, 
                 services.push(svc);
             }
             active_field = None;
-            if let Some((key, _)) = split_yaml_kv(line) {
-                if !key.starts_with("x-") {
-                    current = Some(ComposeService {
-                        name: unquote(key),
-                        source_file: source_file.to_string(),
-                        ..Default::default()
-                    });
-                }
+            if let Some((key, _)) = split_yaml_kv(line)
+                && !key.starts_with("x-")
+            {
+                current = Some(ComposeService {
+                    name: unquote(key),
+                    source_file: source_file.to_string(),
+                    ..Default::default()
+                });
             }
             continue;
         }
@@ -325,10 +325,10 @@ pub fn match_container<'a>(
     service: &ComposeService,
     containers: &'a [ContainerInfo],
 ) -> Option<&'a ContainerInfo> {
-    if let Some(ref cname) = service.container_name {
-        if let Some(c) = containers.iter().find(|c| c.name == *cname) {
-            return Some(c);
-        }
+    if let Some(ref cname) = service.container_name
+        && let Some(c) = containers.iter().find(|c| c.name == *cname)
+    {
+        return Some(c);
     }
     containers.iter().find(|c| {
         let svc_match = c.compose_service.as_deref() == Some(service.name.as_str());

@@ -245,10 +245,11 @@ fn jstr(v: &Value, key: &str) -> String {
 
 fn label_value(labels: &str, key: &str) -> Option<String> {
     for part in labels.split(',') {
-        if let Some((k, v)) = part.split_once('=') {
-            if k.trim() == key && !v.is_empty() {
-                return Some(v.to_string());
-            }
+        if let Some((k, v)) = part.split_once('=')
+            && k.trim() == key
+            && !v.is_empty()
+        {
+            return Some(v.to_string());
         }
     }
     None

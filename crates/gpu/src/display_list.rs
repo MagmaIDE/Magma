@@ -133,14 +133,12 @@ impl DisplayList {
 
     pub fn push_inline_widget(
         &mut self,
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
+        rect: [f32; 4],
         kind: InlineWidgetKind,
         fg: [f32; 4],
         bg: [f32; 4],
     ) {
+        let [x, y, w, h] = rect;
         self.items.push(DisplayItem::InlineWidget {
             x,
             y,
@@ -300,10 +298,7 @@ mod tests {
             ],
         );
         dl.push_inline_widget(
-            30.0,
-            20.0,
-            40.0,
-            16.0,
+            [30.0, 20.0, 40.0, 16.0],
             InlineWidgetKind::InlayHint(": u32".into()),
             [0.6, 0.6, 0.6, 1.0],
             [0.1, 0.1, 0.1, 1.0],

@@ -435,7 +435,7 @@ fn dump_glyph_cells() {
         for y in 0..40 {
             let mut line = String::new();
             for x in 0..20 {
-                let a = pixels[((y * 120 + idx * 20 + x) * 4 + 3) as usize];
+                let a = pixels[(y * 120 + idx * 20 + x) * 4 + 3];
                 line.push(match a {
                     0 => ' ',
                     1..=85 => '.',
