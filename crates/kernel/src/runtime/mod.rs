@@ -312,10 +312,90 @@ pub enum BackgroundEvent {
     },
 }
 
+impl BackgroundEvent {
+    /// Classify which UI surfaces this event can affect so the renderer can
+    /// skip text-surface repaints for chrome- or tool-window-only updates.
+    pub fn dirty_mask(&self) -> crate::render::damage::DirtyMask {
+        use crate::render::damage::DirtyMask;
+        match self {
+            BackgroundEvent::TsTreeReady { .. }
+            | BackgroundEvent::BufferReloaded { .. }
+            | BackgroundEvent::FileReadResult { .. } => {
+                DirtyMask::EDITOR_CONTENT | DirtyMask::GUTTER | DirtyMask::MINIMAP
+            }
+            BackgroundEvent::Lsp(_) => {
+                DirtyMask::GUTTER
+                    | DirtyMask::OVERLAYS
+                    | DirtyMask::CHROME_STATUS
+                    | DirtyMask::TOOL_WINDOWS
+            }
+            BackgroundEvent::SaveWritten { .. }
+            | BackgroundEvent::AutoSaveWritten { .. }
+            | BackgroundEvent::FileWriteResult { .. } => {
+                DirtyMask::CHROME_TABS | DirtyMask::CHROME_STATUS
+            }
+            BackgroundEvent::SaveFailed { .. } | BackgroundEvent::InstallFinished { .. } => {
+                DirtyMask::CHROME_STATUS | DirtyMask::TOOL_WINDOWS
+            }
+            BackgroundEvent::FileChanged { .. } => {
+                DirtyMask::CHROME_TABS | DirtyMask::TOOL_WINDOWS
+            }
+            BackgroundEvent::AutoSaveTick | BackgroundEvent::BufferWords { .. } => DirtyMask::NONE,
+            BackgroundEvent::SessionBufferLoaded { .. }
+            | BackgroundEvent::SessionRestoreDone { .. } => DirtyMask::ALL,
+            BackgroundEvent::WorkProgress { .. }
+            | BackgroundEvent::WorkCompleted { .. }
+            | BackgroundEvent::WorkFailed { .. }
+            | BackgroundEvent::Task(_)
+            | BackgroundEvent::TasksDetected { .. }
+            | BackgroundEvent::TaskReady { .. }
+            | BackgroundEvent::Dap(_)
+            | BackgroundEvent::TerminalOutput { .. }
+            | BackgroundEvent::TerminalExited { .. }
+            | BackgroundEvent::ProcessOutput { .. }
+            | BackgroundEvent::ProcessExited { .. }
+            | BackgroundEvent::Vc(_)
+            | BackgroundEvent::Templates(_)
+            | BackgroundEvent::Index(_)
+            | BackgroundEvent::Project(_)
+            | BackgroundEvent::Db(_)
+            | BackgroundEvent::Containers(_)
+            | BackgroundEvent::AgentThought { .. }
+            | BackgroundEvent::AgentAction { .. }
+            | BackgroundEvent::AgentStepResult { .. }
+            | BackgroundEvent::AgentStreamDelta { .. }
+            | BackgroundEvent::AgentThinkingDelta { .. }
+            | BackgroundEvent::AgentToolDone { .. }
+            | BackgroundEvent::AgentLlmReply { .. }
+            | BackgroundEvent::AgentResult { .. }
+            | BackgroundEvent::AgentError { .. }
+            | BackgroundEvent::AgentAuthInstruction { .. }
+            | BackgroundEvent::AgentAuthResult { .. }
+            | BackgroundEvent::AgentModels { .. } => {
+                DirtyMask::TOOL_WINDOWS | DirtyMask::CHROME_STATUS
+            }
+            BackgroundEvent::HttpResponse { .. }
+            | BackgroundEvent::HttpError { .. }
+            | BackgroundEvent::TcpConnected { .. }
+            | BackgroundEvent::TcpData { .. }
+            | BackgroundEvent::TcpClosed { .. }
+            | BackgroundEvent::TcpError { .. }
+            | BackgroundEvent::TcpClientConnected { .. }
+            | BackgroundEvent::TcpClientData { .. }
+            | BackgroundEvent::TcpClientDisconnected { .. } => DirtyMask::CHROME_STATUS,
+            BackgroundEvent::Custom(..) => DirtyMask::ALL,
+        }
+    }
+}
+
 /// Process a background event on the main thread, dispatching it to the
 /// event bus via the per-subsystem handlers.
 pub fn process_background_event(ed: &mut Editor, event: BackgroundEvent) {
-    ed.frame_dirty = true;
+    let dirty = event.dirty_mask();
+    ed.invalidation.mark(dirty);
+    if !dirty.is_empty() {
+        ed.frame_dirty = true;
+    }
     handlers::dispatch(ed, event);
 }
 

@@ -1,6 +1,7 @@
 //! Rendering — the `Surface` character-grid pipeline the frontend paints from.
 
 pub use surface;
+pub mod damage;
 pub mod frame;
 pub mod host;
 pub use host::{FrameHost, PaneMetrics, RenderHost, ViewportHost};

@@ -234,6 +234,7 @@ pub struct Editor {
     /// frame that observes it repaints and clears it.  Replaces polling all
     /// buffers for a render signature (rework.md §7).
     pub frame_dirty: bool,
+    pub invalidation: crate::render::damage::InvalidationState,
     /// Incremental tree-sitter parse trees, keyed by buffer slab
     /// (docs/core-redesign.md §7.2).  Each state records the document
     /// revision its tree was parsed at.
@@ -414,6 +415,7 @@ impl Editor {
             cursor_shape: "beam".to_string(),
             hover: None,
             frame_dirty: true,
+            invalidation: crate::render::damage::InvalidationState::full(),
             ts_trees: std::collections::HashMap::new(),
             ts_languages: std::collections::HashMap::new(),
             ts_injections: crate::semantic::ts_injections::InjectionRegistry::default(),
