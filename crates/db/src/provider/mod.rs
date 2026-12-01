@@ -8,6 +8,7 @@ pub mod http_def;
 pub mod http_runtime;
 pub mod language;
 pub mod mongo_provider;
+pub mod odbc_provider;
 pub mod redis_provider;
 pub mod redis_wire;
 pub mod registry;
@@ -27,6 +28,10 @@ pub use http_def::{
 pub use http_runtime::HttpProviderFactory;
 pub use language::{CompletionKind, LanguageDescriptor, SQL_LANGUAGE, StatementSplitter};
 pub use mongo_provider::{MONGO_LANGUAGE, MongoProviderFactory};
+pub use odbc_provider::{
+    OdbcAvailability, OdbcProviderFactory, build_connection_string, escape_odbc_value,
+    probe_driver_manager,
+};
 pub use redis_provider::{REDIS_LANGUAGE, RedisProviderFactory};
 pub use registry::{
     ConnectionConfig, ConnectionParams, Credentials, FormField, FormKind, ProviderCategory,

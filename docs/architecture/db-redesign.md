@@ -344,6 +344,12 @@ directly over BSON/`OP_MSG` and RESP2 with zero SQL emulation and zero external
 SDK leakage. Wire-protocol round-trip tests run offline and live-server harnesses
 (`MAGMA_TEST_MONGO_URL`, `MAGMA_TEST_REDIS_URL`) live in `contract_live_tests.rs`.
 
+**M11 complete:** Platform packaging investigation landed in
+`docs/architecture/odbc-packaging.md` (macOS/Linux/Windows linking matrix and
+runtime-`dlopen` recommendation), alongside the zero-link-dependency
+`OdbcProviderFactory`, safe brace-quoted connection-string builder, and host
+driver-manager probe in `crates/db/src/provider/odbc_provider.rs`.
+
 Milestone numbering maps to the task brief's phases; the only reorder is
 presentation (M8) after the SQL migration (M6–M7), because the grid flip is
 the riskiest consumer change and must not block provider work.
