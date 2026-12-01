@@ -7,6 +7,7 @@
 mod breakpoint_anchors;
 mod decor_view;
 pub mod buffer;
+pub mod budget;
 pub mod decoration;
 pub mod diagnostic;
 pub mod marks;

@@ -7,14 +7,11 @@
 //! sync through `changes_since` (tree-sitter, the Janet change API) or the
 //! buffer's pending-change pump.
 
+use super::budget::HistoryBudget;
 use super::line_index::LineIndex;
 use super::revision::Revision;
 use super::rope::Rope;
 use super::transaction::{CommittedEdit, EditTransaction, TransactionBuilder, TransactionError};
-
-/// Transactions retained for incremental consumers.  Past this window,
-/// `changes_since` reports `None` and consumers must re-sync from scratch.
-const MAX_HISTORY: usize = 4096;
 
 #[derive(Debug)]
 pub struct Document {
@@ -23,15 +20,27 @@ pub struct Document {
     /// Committed history, ascending, bounded to the incremental-consumer
     /// window.  Undo data lives in `UndoHistory`, not here.
     history: Vec<EditTransaction>,
+    history_budget: HistoryBudget,
+    history_bytes: usize,
 }
 
 impl Document {
     pub fn new() -> Self {
+        Self::with_history_budget(HistoryBudget::DOCUMENT_DEFAULT)
+    }
+
+    pub fn with_history_budget(history_budget: HistoryBudget) -> Self {
         Document {
             rope: Rope::new(),
             revision: Revision::first(),
             history: Vec::new(),
+            history_budget,
+            history_bytes: 0,
         }
+    }
+
+    pub fn history_bytes(&self) -> usize {
+        self.history_bytes
     }
 
     pub fn from_string(content: &str) -> Self {
@@ -165,9 +174,22 @@ impl Document {
             edits: committed,
             origin,
         };
+        self.history_bytes = self.history_bytes.saturating_add(txn.payload_bytes());
         self.history.push(txn.clone());
-        if self.history.len() > MAX_HISTORY {
-            self.history.drain(0..self.history.len() - MAX_HISTORY);
+        let mut evict = 0;
+        let mut remaining_bytes = self.history_bytes;
+        let mut remaining_len = self.history.len();
+        while self
+            .history_budget
+            .should_evict(remaining_len, remaining_bytes)
+        {
+            remaining_bytes = remaining_bytes.saturating_sub(self.history[evict].payload_bytes());
+            remaining_len -= 1;
+            evict += 1;
+        }
+        if evict > 0 {
+            self.history.drain(0..evict);
+            self.history_bytes = remaining_bytes;
         }
         Ok(Some(txn))
     }

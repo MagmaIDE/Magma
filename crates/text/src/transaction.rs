@@ -172,4 +172,11 @@ impl EditTransaction {
         let edits: Vec<Edit> = self.edits.iter().map(|ce| ce.edit.clone()).collect();
         super::anchor::transform_anchor_through_edits(anchor, &edits)
     }
+
+    pub fn payload_bytes(&self) -> usize {
+        self.edits
+            .iter()
+            .map(|ce| ce.edit.inserted_text.len() + ce.old_text.len())
+            .sum()
+    }
 }

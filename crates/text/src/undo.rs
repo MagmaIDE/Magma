@@ -12,9 +12,8 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use super::budget::HistoryBudget;
 use super::transaction::{EditTransaction, TransactionOrigin};
-
-const MAX_ENTRIES: usize = 10_000;
 
 #[derive(Debug, Clone)]
 pub struct UndoEntry {
@@ -24,11 +23,14 @@ pub struct UndoEntry {
     pub cursor_before: usize,
     /// Cursor offset after the transaction was applied.
     pub cursor_after: usize,
+    payload_bytes: usize,
 }
 
 #[derive(Debug)]
 pub struct UndoHistory {
     entries: VecDeque<UndoEntry>,
+    budget: HistoryBudget,
+    total_bytes: usize,
     /// Index of the newest applied entry; -1 = none.
     cursor: isize,
     open_group: Option<u64>,
@@ -51,8 +53,14 @@ impl Default for UndoHistory {
 
 impl UndoHistory {
     pub fn new() -> Self {
+        Self::with_budget(HistoryBudget::UNDO_DEFAULT)
+    }
+
+    pub fn with_budget(budget: HistoryBudget) -> Self {
         UndoHistory {
             entries: VecDeque::new(),
+            budget,
+            total_bytes: 0,
             cursor: -1,
             open_group: None,
             next_group: 0,
@@ -61,6 +69,10 @@ impl UndoHistory {
             saved_cursor: Some(-1),
             rev_cursors: HashMap::new(),
         }
+    }
+
+    pub fn total_bytes(&self) -> usize {
+        self.total_bytes
     }
 
     pub fn can_undo(&self) -> bool {
@@ -99,7 +111,9 @@ impl UndoHistory {
         }
         let keep = (self.cursor + 1) as usize;
         if keep < self.entries.len() {
-            self.entries.truncate(keep);
+            for evicted in self.entries.drain(keep..) {
+                self.total_bytes = self.total_bytes.saturating_sub(evicted.payload_bytes);
+            }
             let keep_i = keep as isize;
             if let Some(s) = self.saved_cursor
                 && s >= keep_i
@@ -115,14 +129,22 @@ impl UndoHistory {
                 self.next_group
             }
         };
+        let payload_bytes = txn.payload_bytes();
+        self.total_bytes = self.total_bytes.saturating_add(payload_bytes);
         self.entries.push_back(UndoEntry {
             txn,
             group,
             cursor_before,
             cursor_after,
+            payload_bytes,
         });
-        if self.entries.len() > MAX_ENTRIES {
-            self.entries.pop_front();
+        while self
+            .budget
+            .should_evict(self.entries.len(), self.total_bytes)
+        {
+            if let Some(evicted) = self.entries.pop_front() {
+                self.total_bytes = self.total_bytes.saturating_sub(evicted.payload_bytes);
+            }
             // The oldest entry is gone; the saved position shifts with it.
             // If the saved entry itself was evicted, that state is no longer
             // undo-reachable and can never compare clean again.
