@@ -1,6 +1,6 @@
 //! Janet API for UI customisation: theme loading and per-buffer header lines.
 
-use super::{conv, with_editor};
+use super::{conv, with_editor, with_editor_try};
 use evil_janet::*;
 use kernel::extension::Capability;
 
@@ -49,10 +49,9 @@ unsafe extern "C-unwind" fn c_load_theme(argc: i32, argv: *mut Janet) -> Janet {
 /// Set the text drawn above the buffer content area.  Pass `nil`
 /// to clear the header line.
 unsafe extern "C-unwind" fn c_buffer_set_header_line(argc: i32, argv: *mut Janet) -> Janet {
-    with_editor(|ed| {
-        let Some(buf_key) = (unsafe { conv::get_int(argc, argv, 0) }) else {
-            conv::signal_err("buffer/set-header-line requires a buffer key")
-        };
+    with_editor_try(|ed| {
+        let buf_key = (unsafe { conv::get_int(argc, argv, 0) })
+            .ok_or_else(|| "buffer/set-header-line requires a buffer key".to_string())?;
         if let Some(arc) = ed.buffers.get_mut(buf_key as usize) {
             let mut buf = arc.lock().unwrap_or_else(|e| e.into_inner());
             if argc > 1 && unsafe { janet_checktype(*argv.add(1), JanetType_JANET_NIL) } != 0 {
@@ -61,7 +60,7 @@ unsafe extern "C-unwind" fn c_buffer_set_header_line(argc: i32, argv: *mut Janet
                 buf.header_line = unsafe { conv::get_str(argc, argv, 1) };
             }
         }
-        conv::nil()
+        Ok(conv::nil())
     })
 }
 

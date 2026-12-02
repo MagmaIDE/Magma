@@ -1,7 +1,7 @@
 //! Janet API — option: list, get, set, get-local, set-local.
 
 use super::conv;
-use super::with_editor;
+use super::{with_editor, with_editor_try};
 use evil_janet::*;
 use kernel::extension::Capability;
 
@@ -31,15 +31,12 @@ unsafe extern "C-unwind" fn c_option_set(argc: i32, argv: *mut Janet) -> Janet {
     if !super::extension_api::check_capability(&Capability::EditorAccess) {
         conv::signal_err("option/set: missing :editor-access capability");
     }
-    with_editor(|ed| unsafe {
-        let Some(name) = conv::get_str(argc, argv, 0) else {
-            conv::signal_err("option/set requires a name")
-        };
-        let Some(value) = conv::get_str(argc, argv, 1) else {
-            conv::signal_err("option/set requires a value")
-        };
+    with_editor_try(|ed| unsafe {
+        let name = conv::get_str(argc, argv, 0).ok_or_else(|| "option/set requires a name".to_string())?;
+        let value =
+            conv::get_str(argc, argv, 1).ok_or_else(|| "option/set requires a value".to_string())?;
         ed.options.insert(name, value);
-        conv::nil()
+        Ok(conv::nil())
     })
 }
 
@@ -66,13 +63,11 @@ unsafe extern "C-unwind" fn c_option_set_local(argc: i32, argv: *mut Janet) -> J
     if !super::extension_api::check_capability(&Capability::EditorAccess) {
         conv::signal_err("option/set-local: missing :editor-access capability");
     }
-    with_editor(|ed| unsafe {
-        let Some(key) = conv::get_str(argc, argv, 0) else {
-            conv::signal_err("option/set-local requires a key")
-        };
-        let Some(value) = conv::get_str(argc, argv, 1) else {
-            conv::signal_err("option/set-local requires a value")
-        };
+    with_editor_try(|ed| unsafe {
+        let key =
+            conv::get_str(argc, argv, 0).ok_or_else(|| "option/set-local requires a key".to_string())?;
+        let value = conv::get_str(argc, argv, 1)
+            .ok_or_else(|| "option/set-local requires a value".to_string())?;
         let buf_id = kernel::input::focused_buffer_id(ed);
         if let Some(arc) = ed.buffers.get_mut(buf_id) {
             arc.lock()
@@ -80,7 +75,7 @@ unsafe extern "C-unwind" fn c_option_set_local(argc: i32, argv: *mut Janet) -> J
                 .local_options
                 .insert(key, value);
         }
-        conv::nil()
+        Ok(conv::nil())
     })
 }
 

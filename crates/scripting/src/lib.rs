@@ -263,7 +263,6 @@ pub(crate) fn with_editor<F: FnOnce(&mut kernel::state::Editor) -> evil_janet::J
 /// Fallible variant of `with_editor` that drops all Rust stack frames (and
 /// any held guards such as `MutexGuard`) before calling `janet_signalv`.
 #[cfg(feature = "janet")]
-#[allow(dead_code)]
 pub(crate) fn with_editor_try<
     F: FnOnce(&mut kernel::state::Editor) -> Result<evil_janet::Janet, String>,
 >(

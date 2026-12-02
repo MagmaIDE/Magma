@@ -3,36 +3,32 @@
 use evil_janet::*;
 
 use super::conv;
-use super::with_editor;
+use super::{with_editor, with_editor_try};
 
 /// `(lsp/attach-buffer buf-id language-id)` → `:ok`
 ///
 /// Attach an additional language server to a buffer so multiple servers
 /// (e.g. `tsserver` + `tailwindcss` + `eslint`) can serve one file.
 unsafe extern "C-unwind" fn c_lsp_attach_buffer(argc: i32, argv: *mut Janet) -> Janet {
-    with_editor(|ed| unsafe {
-        let Some(buf_id) = conv::get_int(argc, argv, 0) else {
-            conv::signal_err("lsp/attach-buffer: buf-id required");
-        };
-        let Some(lang) = conv::get_str(argc, argv, 1) else {
-            conv::signal_err("lsp/attach-buffer: language-id required");
-        };
+    with_editor_try(|ed| unsafe {
+        let buf_id =
+            conv::get_int(argc, argv, 0).ok_or_else(|| "lsp/attach-buffer: buf-id required".to_string())?;
+        let lang = conv::get_str(argc, argv, 1)
+            .ok_or_else(|| "lsp/attach-buffer: language-id required".to_string())?;
         ed.lsp.attach_buffer_language(buf_id as usize, &lang);
-        conv::keyword("ok")
+        Ok(conv::keyword("ok"))
     })
 }
 
 /// `(lsp/detach-buffer buf-id language-id)` → `:ok`
 unsafe extern "C-unwind" fn c_lsp_detach_buffer(argc: i32, argv: *mut Janet) -> Janet {
-    with_editor(|ed| unsafe {
-        let Some(buf_id) = conv::get_int(argc, argv, 0) else {
-            conv::signal_err("lsp/detach-buffer: buf-id required");
-        };
-        let Some(lang) = conv::get_str(argc, argv, 1) else {
-            conv::signal_err("lsp/detach-buffer: language-id required");
-        };
+    with_editor_try(|ed| unsafe {
+        let buf_id =
+            conv::get_int(argc, argv, 0).ok_or_else(|| "lsp/detach-buffer: buf-id required".to_string())?;
+        let lang = conv::get_str(argc, argv, 1)
+            .ok_or_else(|| "lsp/detach-buffer: language-id required".to_string())?;
         ed.lsp.detach_buffer_language(buf_id as usize, &lang);
-        conv::keyword("ok")
+        Ok(conv::keyword("ok"))
     })
 }
 
@@ -53,15 +49,13 @@ unsafe extern "C-unwind" fn c_lsp_buffer_servers(argc: i32, argv: *mut Janet) ->
 
 /// `(ts/register-injection host-language query-string)` → `:ok`
 unsafe extern "C-unwind" fn c_ts_register_injection(argc: i32, argv: *mut Janet) -> Janet {
-    with_editor(|ed| unsafe {
-        let Some(lang) = conv::get_str(argc, argv, 0) else {
-            conv::signal_err("ts/register-injection: host-language required");
-        };
-        let Some(query) = conv::get_str(argc, argv, 1) else {
-            conv::signal_err("ts/register-injection: query required");
-        };
+    with_editor_try(|ed| unsafe {
+        let lang = conv::get_str(argc, argv, 0)
+            .ok_or_else(|| "ts/register-injection: host-language required".to_string())?;
+        let query = conv::get_str(argc, argv, 1)
+            .ok_or_else(|| "ts/register-injection: query required".to_string())?;
         ed.integrations.ts_injections.register(&lang, query);
-        conv::keyword("ok")
+        Ok(conv::keyword("ok"))
     })
 }
 

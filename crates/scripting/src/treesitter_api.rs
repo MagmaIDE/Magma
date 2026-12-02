@@ -6,7 +6,7 @@
 //! TreesitterLanguageProvider can share it without a layering violation.
 
 use super::conv;
-use super::with_editor;
+use super::{with_editor, with_editor_try};
 use evil_janet::*;
 use kernel::semantic::ts_registry;
 
@@ -70,20 +70,18 @@ unsafe extern "C-unwind" fn c_ts_query(argc: i32, argv: *mut Janet) -> Janet {
 ///
 /// (ts/load-grammar path name) → true or signals error
 unsafe extern "C-unwind" fn c_ts_load_grammar(argc: i32, argv: *mut Janet) -> Janet {
-    with_editor(|_ed| unsafe {
-        let Some(path_str) = conv::get_str(argc, argv, 0) else {
-            conv::signal_err("ts/load-grammar requires a path")
-        };
-        let Some(name) = conv::get_str(argc, argv, 1) else {
-            conv::signal_err("ts/load-grammar requires a language name")
-        };
+    with_editor_try(|_ed| unsafe {
+        let path_str =
+            conv::get_str(argc, argv, 0).ok_or_else(|| "ts/load-grammar requires a path".to_string())?;
+        let name = conv::get_str(argc, argv, 1)
+            .ok_or_else(|| "ts/load-grammar requires a language name".to_string())?;
 
         match ts_registry::load_grammar_from_lib(&path_str, &name, None) {
             Ok(lang) => {
                 ts_registry::register_language(&name, lang);
-                conv::boolean(true)
+                Ok(conv::boolean(true))
             }
-            Err(e) => conv::signal_err(&format!("ts/load-grammar: {}", e)),
+            Err(e) => Err(format!("ts/load-grammar: {}", e)),
         }
     })
 }
