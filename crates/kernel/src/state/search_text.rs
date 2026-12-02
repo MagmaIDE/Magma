@@ -177,6 +177,28 @@ fn entry_to_hit(entry: &QuickfixEntry, root: Option<&Path>) -> SearchHit {
     }
 }
 
+fn candidate_project_files(ed: &Editor, root: &Path, q_lower: &str) -> Vec<String> {
+    let wi = ed.workspace_index();
+    if wi.trigrams.file_count() > 0
+        && let Some(ids) = wi.candidate_files(q_lower)
+    {
+        let vfs = &ed.project_manager.project.vfs;
+        let mut out: Vec<String> = ids
+            .into_iter()
+            .filter_map(|fid| vfs.path_of(fid))
+            .map(|p| {
+                Path::new(p)
+                    .strip_prefix(root)
+                    .map(|r| r.to_string_lossy().into_owned())
+                    .unwrap_or_else(|_| p.to_string())
+            })
+            .collect();
+        out.sort();
+        return out;
+    }
+    ed.project_manager.project.files.clone()
+}
+
 /// Collect text hits from open buffers immediately and dispatch project-file
 /// scanning onto the background pool when one is attached.
 pub fn collect_text_hits(ed: &mut Editor, query: &str) -> Vec<SearchHit> {
@@ -235,7 +257,7 @@ pub fn collect_text_hits(ed: &mut Editor, query: &str) -> Vec<SearchHit> {
             }
         };
         if let Some(generation) = needs_spawn {
-            let files = ed.project_manager.project.files.clone();
+            let files = candidate_project_files(ed, &root, &q_lower);
             let sender = bg.sender.clone();
             let root_bg = root.clone();
             bg.spawn_on(Lane::Indexing, Some("search-everywhere-text"), move || {
@@ -254,7 +276,7 @@ pub fn collect_text_hits(ed: &mut Editor, query: &str) -> Vec<SearchHit> {
             text_hits.push(entry_to_hit(entry, Some(&root)));
         }
     } else {
-        let files = ed.project_manager.project.files.clone();
+        let files = candidate_project_files(ed, &root, &q_lower);
         let entries = scan_disk_files(&root, &files, &searched_paths, &q_lower, remaining);
         for entry in &entries {
             text_hits.push(entry_to_hit(entry, Some(&root)));
@@ -313,6 +335,33 @@ mod tests {
 
         let stale_applied = SearchEverywhereTextService::apply_results(&mut ed, gen1 - 1, vec![]);
         assert!(!stale_applied);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn trigram_index_prefilters_candidate_files() {
+        let dir = std::env::temp_dir().join(format!("magma_se_tri_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(dir.join("hit.rs"), "fn needle_trigram_fn() {}\n").unwrap();
+        std::fs::write(dir.join("miss.rs"), "fn unrelated_other() {}\n").unwrap();
+
+        let mut ed = Editor::new(Box::new(DiskFileSystem));
+        ed.project_manager.project.root = Some(dir.clone());
+        ed.project_manager.project.files = vec!["hit.rs".into(), "miss.rs".into()];
+        let (f1, _) = ed.project_manager.project.vfs.intern("hit.rs");
+        let (f2, _) = ed.project_manager.project.vfs.intern("miss.rs");
+        ed.workspace_index_mut()
+            .index_file(f1, "hit.rs", "fn needle_trigram_fn() {}\n");
+        ed.workspace_index_mut()
+            .index_file(f2, "miss.rs", "fn unrelated_other() {}\n");
+
+        let candidates = candidate_project_files(&ed, &dir, "needle_trigram");
+        assert_eq!(candidates, vec!["hit.rs".to_string()]);
+
+        let hits = search_everywhere(&mut ed, "needle_trigram", SearchScope::Text, 10);
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].detail.contains("hit.rs:1"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

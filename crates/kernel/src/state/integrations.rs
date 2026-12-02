@@ -25,6 +25,7 @@ pub struct IntegrationsState {
     /// transaction per buffer, tagged by `revision_after` so LSP incremental
     /// sync reads typed spans directly instead of reparsing event strings.
     pub last_edit_spans: std::collections::HashMap<usize, (u64, Vec<(usize, usize, usize)>)>,
+    pub workspace_index: crate::index::WorkspaceIndex,
 }
 
 impl crate::state::Editor {
@@ -89,5 +90,12 @@ impl crate::state::Editor {
     }
     pub fn containers_mut(&mut self) -> &mut crate::containers::ContainersState {
         &mut self.containers
+    }
+
+    pub fn workspace_index(&self) -> &crate::index::WorkspaceIndex {
+        &self.integrations.workspace_index
+    }
+    pub fn workspace_index_mut(&mut self) -> &mut crate::index::WorkspaceIndex {
+        &mut self.integrations.workspace_index
     }
 }
