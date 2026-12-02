@@ -498,6 +498,10 @@ mod window_api;
 #[cfg(feature = "janet")]
 mod workspace_api;
 #[cfg(feature = "janet")]
+pub mod watchdog;
+#[cfg(feature = "janet")]
+pub use watchdog::eval_budgeted;
+#[cfg(feature = "janet")]
 mod workspace_model_api;
 
 #[cfg(feature = "janet")]

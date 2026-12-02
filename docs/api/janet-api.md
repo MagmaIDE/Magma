@@ -2687,3 +2687,7 @@ Resolve the module-scoped language server route for `path` and `lang`.
 
 Run registered local inspections on buffer `buf-id`, publish results to the analysis snapshot, and return the resulting diagnostics.
 
+
+### `(vm/eval-budgeted code ms)` → string
+
+Evaluates a Janet code string under a wall-clock execution budget in milliseconds, interrupting runaway loops cleanly.

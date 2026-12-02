@@ -129,6 +129,7 @@ pub fn init_vm() {
     let all_regs = {
         let mut regs = Vec::new();
         regs.extend(super::keymap_api::register());
+        regs.extend(super::watchdog::register());
         regs.extend(super::buffer_text_api::register());
         regs.extend(super::buffer_query_api::register());
         regs.extend(super::buffer_api::register());
