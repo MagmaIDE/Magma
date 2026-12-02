@@ -122,6 +122,18 @@ impl EventBus {
         self.hooks.retain(|h| h.id != id);
     }
 
+    /// Merge subscriptions, hooks, and queued events accumulated on a
+    /// temporary bus back into `self` after scoped dispatch.
+    pub fn absorb(&mut self, other: EventBus) {
+        for (name, subs) in other.subscribers {
+            self.subscribers.entry(name).or_default().extend(subs);
+        }
+        self.hooks.extend(other.hooks);
+        self.pending.extend(other.pending);
+        self.next_sub_id = self.next_sub_id.max(other.next_sub_id);
+        self.next_hook_id = self.next_hook_id.max(other.next_hook_id);
+    }
+
     /// Queue an event for later dispatch via `drain_and_dispatch`.
     /// An emit of an event name that is already being dispatched is
     /// dropped: it can only be a handler's self-recursion.  An emit that

@@ -90,11 +90,7 @@
     (def buf-id (scan-number (get ev :buffer-id)))
     (def lang-id (get *buffer-languages* buf-id))
     (when (and lang-id buf-id)
-      (def uri (buffer-uri buf-id))
-      (def rev (get ev :revision-after))
-      (lsp/notify lang-id "textDocument/didChange"
-        (string/format "{\"textDocument\":{\"uri\":\"%s\",\"version\":%s},\"contentChanges\":[%s]}"
-          uri (or rev "0") (content-changes lang-id buf-id (get ev :edits))))
+      (lsp/did-change lang-id buf-id)
       # Fresh tokens for the fresh text.  The client supersedes an older
       # in-flight request for the same buffer, so this stays safe to fire
       # on every change; servers debounce on their side.

@@ -110,14 +110,47 @@ unsafe extern "C-unwind" fn c_lsp_semantic_tokens(argc: i32, argv: *mut Janet) -
     })
 }
 
-/// (lsp/did-change buffer-id) → nil
-/// Full-text sync with the real document version; coalescing happens on the
-/// caller side (the Janet plugin debounces buffer-changed).
+/// (lsp/did-change language-id [buffer-id]) → nil
+/// Sends incremental range changes directly from structured transaction spans
+/// when the server negotiated sync kind 2, otherwise falls back to full-text.
 unsafe extern "C-unwind" fn c_lsp_did_change(argc: i32, argv: *mut Janet) -> Janet {
     with_editor(|ed| unsafe {
-        with_server_and_doc(ed, argc, argv, |server, _buf_key, arc, uri| {
+        let spans_by_buf = ed.integrations.last_edit_spans.clone();
+        with_server_and_doc(ed, argc, argv, |server, buf_key, arc, uri| {
             let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
-            server.did_change(&uri, &buf.slice(0, buf.len()), buf.revision());
+            let revision = buf.revision();
+            if server.sync_kind() == Some(2)
+                && let Some((span_rev, spans)) = spans_by_buf.get(&buf_key)
+                && *span_rev == revision
+                && !spans.is_empty()
+            {
+                let changes: Vec<serde_json::Value> = spans
+                    .iter()
+                    .rev()
+                    .map(|&(st, oe, ne)| {
+                        let (l1, c1) = buf.lsp_position(st);
+                        let (l2, c2) = buf.lsp_position(ne);
+                        let text = buf.slice(st, ne);
+                        serde_json::json!({
+                            "range": {
+                                "start": { "line": l1, "character": c1 },
+                                "end": { "line": l2, "character": c2 }
+                            },
+                            "rangeLength": oe.saturating_sub(st),
+                            "text": text
+                        })
+                    })
+                    .collect();
+                server.notify(
+                    "textDocument/didChange",
+                    serde_json::json!({
+                        "textDocument": { "uri": uri, "version": revision },
+                        "contentChanges": changes
+                    }),
+                );
+                return;
+            }
+            server.did_change(&uri, &buf.slice(0, buf.len()), revision);
         });
         conv::nil()
     })

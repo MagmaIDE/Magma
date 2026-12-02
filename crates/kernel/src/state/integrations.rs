@@ -21,6 +21,10 @@ pub struct IntegrationsState {
     pub inlay: InlayState,
     pub tests: TestExplorerState,
     pub frameworks: FrameworkRegistry,
+    /// Structured `(start, old_end, new_end)` byte spans from the latest
+    /// transaction per buffer, tagged by `revision_after` so LSP incremental
+    /// sync reads typed spans directly instead of reparsing event strings.
+    pub last_edit_spans: std::collections::HashMap<usize, (u64, Vec<(usize, usize, usize)>)>,
 }
 
 impl crate::state::Editor {

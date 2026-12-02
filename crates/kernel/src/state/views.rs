@@ -165,19 +165,25 @@ impl Editor {
         }
         let mut ts_dirty: Vec<usize> = Vec::new();
         for (key, txn) in notes {
-            let edits = txn
+            let spans: Vec<(usize, usize, usize)> = txn
                 .edits
                 .iter()
                 .map(|ce| {
-                    format!(
-                        "{}:{}:{}",
+                    (
                         ce.edit.start(),
                         ce.edit.end(),
-                        ce.edit.start() + ce.edit.inserted_len()
+                        ce.edit.start() + ce.edit.inserted_len(),
                     )
                 })
+                .collect();
+            let edits = spans
+                .iter()
+                .map(|(st, oe, ne)| format!("{st}:{oe}:{ne}"))
                 .collect::<Vec<_>>()
                 .join(",");
+            self.integrations
+                .last_edit_spans
+                .insert(key, (txn.revision_after.0, spans));
             if self.ts_languages.contains_key(&key) {
                 ts_dirty.push(key);
             }
