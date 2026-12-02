@@ -108,3 +108,4 @@ mod task_event_tests;
 mod task_output_parser_tests;
 mod vc_event_tests;
 mod viewport_scroll_tests;
+mod workspace_model_tests;

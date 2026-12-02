@@ -15,7 +15,13 @@ use std::path::PathBuf;
 
 use crate::run_config::RunConfigManager;
 
-pub use project::{Event, detect, framework, gitignore, targets, toolchain};
+pub use project::{
+    ContentRoot, DefaultProjectImporter, DepScope, DepTarget, Event, Facet, FileId, FileMeta,
+    LibraryEntity, LibraryId, ModuleDep, ModuleEntity, ModuleId, ProjectImporter, RootKind,
+    SearchScope, ToolchainEntity, ToolchainId, Vfs, VfsChange, WorkspaceDiff, WorkspaceModel,
+    WorkspaceSnapshot, detect, framework, gitignore, importer, scope, targets, toolchain, vfs,
+    workspace_model,
+};
 pub mod file_ops;
 pub mod search;
 pub mod tree;
@@ -117,6 +123,8 @@ pub struct Project {
     pub language: String,
     pub modules: Vec<Module>,
     pub dependencies: Vec<Dependency>,
+    pub vfs: project::Vfs,
+    pub workspace_model: project::WorkspaceModel,
 }
 
 // ── ProjectManager ────────────────────────────────────────────────────────────
@@ -138,13 +146,12 @@ pub struct ProjectManager {
 }
 
 impl ProjectManager {
-    /// Detect the project language from marker files at `root` (table in
-    /// `detect.rs`, first match wins) and seed the project's run
-    /// configurations (saved configs when present, detection defaults
-    /// otherwise).
     pub fn detect(&mut self, root: &str) {
         let path = std::path::Path::new(root);
+        let ws = project::DefaultProjectImporter.import(path, &[]);
+        self.project.workspace_model.replace(ws);
         let Some(language) = detect::detect_language(path) else {
+            self.sync_active_to_registry();
             return;
         };
 

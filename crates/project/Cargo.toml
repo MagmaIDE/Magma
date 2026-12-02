@@ -6,5 +6,6 @@ description = "Project detection, .gitignore matching, and toolchain discovery f
 
 [dependencies]
 run_config = { path = "../run_config" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tool_diag = { path = "../tool_diag" }

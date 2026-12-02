@@ -25,6 +25,10 @@ fn apply_walk_batch(
         proj.applied_walk_id = walk_id;
         proj.files.clear();
         proj.files_hash.clear();
+        proj.vfs.clear();
+    }
+    for f in files {
+        proj.vfs.intern(f);
     }
     proj.files.extend(files.iter().cloned());
     proj.files_hash.extend(files.iter().cloned());

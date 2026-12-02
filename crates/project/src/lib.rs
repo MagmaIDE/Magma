@@ -10,7 +10,19 @@ pub mod detect;
 pub mod event;
 pub mod framework;
 pub mod gitignore;
+pub mod importer;
+pub mod scope;
 pub mod targets;
 pub mod toolchain;
+pub mod vfs;
+pub mod workspace_model;
 
 pub use event::Event;
+pub use importer::{DefaultProjectImporter, ProjectImporter};
+pub use scope::SearchScope;
+pub use vfs::{FileId, FileMeta, Vfs, VfsChange};
+pub use workspace_model::{
+    ContentRoot, DepScope, DepTarget, Facet, LibraryEntity, LibraryId, ModuleDep, ModuleEntity,
+    ModuleId, RootKind, ToolchainEntity, ToolchainId, WorkspaceDiff, WorkspaceModel,
+    WorkspaceSnapshot,
+};
