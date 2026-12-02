@@ -60,7 +60,7 @@ unsafe extern "C-unwind" fn c_ts_register_injection(argc: i32, argv: *mut Janet)
         let Some(query) = conv::get_str(argc, argv, 1) else {
             conv::signal_err("ts/register-injection: query required");
         };
-        ed.ts_injections.register(&lang, query);
+        ed.integrations.ts_injections.register(&lang, query);
         conv::keyword("ok")
     })
 }
@@ -83,7 +83,7 @@ unsafe extern "C-unwind" fn c_ts_injections(argc: i32, argv: *mut Janet) -> Jane
             let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
             buf.slice(0, buf.len()).to_string()
         };
-        let ranges = ed.ts_injections.extract(&host_lang, &text);
+        let ranges = ed.integrations.ts_injections.extract(&host_lang, &text);
         let arr = janet_array(ranges.len() as i32);
         for r in ranges {
             let tbl = janet_table(3);

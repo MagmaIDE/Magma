@@ -20,7 +20,7 @@ unsafe extern "C-unwind" fn c_status_set_segment(argc: i32, argv: *mut Janet) ->
         let text = conv::get_str(argc, argv, 1).unwrap_or_default();
         let kind = conv::get_str(argc, argv, 2).unwrap_or_else(|| "info".to_string());
         kernel::state::status_segment::set(
-            &mut ed.status_segments,
+            &mut ed.chrome.status_segments,
             kernel::state::status_segment::StatusSegment { id, text, kind },
         );
         conv::keyword("ok")

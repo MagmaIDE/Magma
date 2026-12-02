@@ -188,9 +188,9 @@ pub fn dispatch_key(ed: &mut crate::state::Editor, key: &str) {
     }
 
     // ── Quick-fix picker keys ───────────────────────────────────────
-    if ed.quickfix_menu.is_some() {
+    if ed.chrome.quickfix_menu.is_some() {
         // A menu left over from a buffer switch closes on any key.
-        let stale = ed.quickfix_menu.as_ref().map(|m| m.buf_key) != Some(focused_buffer_id(ed));
+        let stale = ed.chrome.quickfix_menu.as_ref().map(|m| m.buf_key) != Some(focused_buffer_id(ed));
         let handled = match key {
             "down" if !stale => {
                 crate::state::overlay::quickfix_menu_next(ed);

@@ -7,6 +7,7 @@ pub mod secrets;
 pub mod settings;
 pub mod views;
 pub use font;
+pub mod chrome;
 pub mod completion;
 pub mod cursor;
 pub mod design;
@@ -244,8 +245,6 @@ pub struct Editor {
     /// revision its tree was parsed at.
     pub ts_trees: std::collections::HashMap<usize, crate::semantic::ts_registry::TsTreeState>,
     pub ts_languages: std::collections::HashMap<usize, String>,
-    /// Tree-sitter language injection queries (`injections.scm`), keyed by host language.
-    pub ts_injections: crate::semantic::ts_injections::InjectionRegistry,
     pub saved_layouts:
         std::collections::HashMap<String, (Vec<crate::render::view_tree::Pane>, usize)>,
     pub mark_ring: Vec<(String, usize)>,
@@ -267,11 +266,6 @@ pub struct Editor {
     pub last_task_result: Option<crate::task::TaskResult>,
     pub task_history: crate::task::TaskHistory,
     pub last_task_generation: u64,
-    /// Buffers still queued for the async session restore of the active
-    /// project; the GUI's progress strip drains it as buffers land.
-    pub session_restore_pending: usize,
-    /// Quick-fix picker over server code actions (None while closed).
-    pub quickfix_menu: Option<crate::state::overlay::QuickfixMenu>,
 
     // ── Sub-structs ─────────────────────────────────────────────────
     pub snippet: SnippetState,
@@ -309,24 +303,13 @@ pub struct Editor {
     /// Plugin-registered picker sources and the current source's entries.
     pub picker_sources: picker::PickerSourceRegistry,
     pub picker_state: picker::PickerState,
-    /// Live language-server progress reports, token → message.  The
-    /// progress strip shows one pill per in-flight server task.
-    pub lsp_progress: std::collections::HashMap<String, String>,
     /// Dismissable failure/warning cards the frontend stacks as toasts.
     pub notifications: notifications::NotificationCenter,
-    /// Questions awaiting the user's decision (install a server, enable a
-    /// plugin) — shown as a modal, resolved by an `offer-resolved` command.
-    pub offers: offers::OfferQueue,
-    /// Open buffers with unsaved edits whose files changed on disk — shown as
-    /// a modal letting the user load from disk or keep Magma's version.
-    pub file_conflicts: Vec<crate::storage::reload::FileConflict>,
-    /// Plugin-contributed status-bar segments, keyed by id.  The bar's
-    /// fixed pills are chrome; anything a plugin wants visible lives here.
-    pub status_segments: Vec<status_segment::StatusSegment>,
+    /// Owned UI-chrome and transient modal state (status segments, LSP
+    /// progress, offers, reload conflicts, session restore, quick-fix menu).
+    pub chrome: chrome::ChromeState,
     /// Plugin-contributed project templates (New Project wizard).
     pub templates: crate::templates::TemplateRegistry,
-    /// In-flight project generations and their last result.
-    pub template_jobs: crate::templates::TemplateJobs,
     /// Plugin-registered toolchains / project-type detectors.
     pub toolchains: crate::toolchains::ToolchainRegistry,
     /// Custom non-text viewer registry and active preview sessions.
@@ -417,7 +400,6 @@ impl Editor {
             invalidation: crate::render::damage::InvalidationState::full(),
             ts_trees: std::collections::HashMap::new(),
             ts_languages: std::collections::HashMap::new(),
-            ts_injections: crate::semantic::ts_injections::InjectionRegistry::default(),
             saved_layouts: std::collections::HashMap::new(),
             mark_ring: Vec::new(),
             font_changed: false,
@@ -434,8 +416,6 @@ impl Editor {
             task_history: crate::task::TaskHistory::default(),
             last_task_generation: 0,
             quickfix_epoch: 0,
-            session_restore_pending: 0,
-            quickfix_menu: None,
             module_paths: {
                 let home = std::env::var("HOME").unwrap_or_default();
                 if home.is_empty() {
@@ -469,13 +449,9 @@ impl Editor {
             plugin_contributions: contributions::ContributionJournal::default(),
             picker_sources: picker::PickerSourceRegistry::default(),
             picker_state: picker::PickerState::default(),
-            lsp_progress: std::collections::HashMap::new(),
             notifications: notifications::NotificationCenter::default(),
-            offers: offers::OfferQueue::default(),
-            file_conflicts: Vec::new(),
-            status_segments: Vec::new(),
+            chrome: chrome::ChromeState::default(),
             templates: crate::templates::TemplateRegistry::default(),
-            template_jobs: crate::templates::TemplateJobs::default(),
             toolchains: crate::toolchains::ToolchainRegistry::default(),
             previews: preview::PreviewRegistry::default(),
             themes: themes::ThemeRegistry::default(),

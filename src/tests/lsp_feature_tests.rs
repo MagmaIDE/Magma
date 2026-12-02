@@ -368,7 +368,7 @@ fn code_actions_response_opens_the_picker() {
             revision: rev,
         }));
 
-    let menu = ed.quickfix_menu.as_ref().expect("picker opened");
+    let menu = ed.chrome.quickfix_menu.as_ref().expect("picker opened");
     assert_eq!(menu.buf_key, key);
     assert_eq!(menu.items.len(), 2);
     assert_eq!(menu.items[0].title, "Qualify `x`");
@@ -394,12 +394,12 @@ fn picker_accept_applies_the_workspace_edit() {
         "changes":{"/tmp/qf_action.rs":[{"range":{
             "start":{"line":0,"character":0},"end":{"line":0,"character":10}},
             "newText":"let y = 2;"}]}}}]"#);
-    ed.quickfix_menu = Some(QuickfixMenu { buf_key: key, items: actions, idx: 0 });
+    ed.chrome.quickfix_menu = Some(QuickfixMenu { buf_key: key, items: actions, idx: 0 });
 
     dispatch_key(&mut ed, "down"); // no-op wrap on a 1-item menu
     dispatch_key(&mut ed, "return");
 
-    assert!(ed.quickfix_menu.is_none(), "accept closes the picker");
+    assert!(ed.chrome.quickfix_menu.is_none(), "accept closes the picker");
     let text = ed.buffers.get(key).unwrap().lock().unwrap().slice(0, 20);
     assert_eq!(text, "let y = 2;", "the workspace edit was applied");
 }
@@ -445,7 +445,7 @@ fn stale_code_actions_never_open_the_picker() {
             buf_key: Some(key),
             revision: 999_999,
         }));
-    assert!(ed.quickfix_menu.is_none(), "superseded responses are dropped");
+    assert!(ed.chrome.quickfix_menu.is_none(), "superseded responses are dropped");
 }
 
 // ── Cancellation errors are not failures ─────────────────────────────────

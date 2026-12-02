@@ -20,10 +20,10 @@ pub struct FileConflict {
 /// `true` when newly queued (so callers only log/notify once across rapid
 /// watcher bursts).
 pub fn queue_conflict(ed: &mut Editor, buf_key: usize, name: String, path: String) -> bool {
-    if ed.file_conflicts.iter().any(|c| c.buf_key == buf_key) {
+    if ed.chrome.file_conflicts.iter().any(|c| c.buf_key == buf_key) {
         return false;
     }
-    ed.file_conflicts.push(FileConflict {
+    ed.chrome.file_conflicts.push(FileConflict {
         buf_key,
         name: name.clone(),
         path,
@@ -40,17 +40,17 @@ pub fn queue_conflict(ed: &mut Editor, buf_key: usize, name: String, path: Strin
 
 /// Drop any pending external-change conflict for `buf_key`.
 pub fn clear_conflict(ed: &mut Editor, buf_key: usize) {
-    ed.file_conflicts.retain(|c| c.buf_key != buf_key);
+    ed.chrome.file_conflicts.retain(|c| c.buf_key != buf_key);
 }
 
 /// Resolve a conflict by loading the current disk contents into `buf_key`
 /// (preserving cursor line/column, recorded as a single undoable step).
 pub fn resolve_conflict_reload(ed: &mut Editor, buf_key: usize) {
     let conflict = ed
-        .file_conflicts
+        .chrome.file_conflicts
         .iter()
         .position(|c| c.buf_key == buf_key)
-        .map(|i| ed.file_conflicts.remove(i));
+        .map(|i| ed.chrome.file_conflicts.remove(i));
     let path = conflict.map(|c| c.path).or_else(|| {
         ed.buffers
             .get(buf_key)
@@ -66,10 +66,10 @@ pub fn resolve_conflict_reload(ed: &mut Editor, buf_key: usize) {
 /// Resolve a conflict by keeping Magma's in-memory edits untouched.
 pub fn resolve_conflict_keep(ed: &mut Editor, buf_key: usize) {
     let name = ed
-        .file_conflicts
+        .chrome.file_conflicts
         .iter()
         .position(|c| c.buf_key == buf_key)
-        .map(|i| ed.file_conflicts.remove(i).name);
+        .map(|i| ed.chrome.file_conflicts.remove(i).name);
     if let Some(name) = name {
         ed.show_message(
             crate::state::MessageKind::Info,

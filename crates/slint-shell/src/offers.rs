@@ -12,7 +12,7 @@ use crate::{AppState, AppWindow};
 pub(crate) fn resolve_command(weak: &slint::Weak<AppWindow>, s: &mut AppState, command: &str) {
     let accepted = command == "offer:accept";
     // One offer per modal: pop what is showing, then answer it.
-    let offer = s.editor.offers.take();
+    let offer = s.editor.chrome.offers.take();
     if let Some(offer) = offer {
         let answer = if accepted { "yes" } else { "no" };
         let line = format!("offer-resolved {} {} {answer}", offer.kind, offer.id);

@@ -50,7 +50,7 @@ pub fn register(editor: &mut Editor) {
             let dest = crate::command::builtin::project_cmds::expand_tilde(&dest);
             let dest_path = std::path::PathBuf::from(&dest);
 
-            if ed.template_jobs.is_generating() {
+            if ed.integrations.template_jobs.is_generating() {
                 return Err("a project is already being created".into());
             }
             // The project name doubles as the project_name template input.
@@ -87,10 +87,10 @@ pub fn register(editor: &mut Editor) {
             }
 
             let (request_id, cancel) =
-                ed.template_jobs
+                ed.integrations.template_jobs
                     .begin(&template.id, &name, dest_path.clone(), open);
             let Some(bg) = ed.background.clone() else {
-                ed.template_jobs.generating = None;
+                ed.integrations.template_jobs.generating = None;
                 return Err("no background runtime available".into());
             };
             let sender = bg.sender.clone();
@@ -121,7 +121,7 @@ pub fn register(editor: &mut Editor) {
         "Cancel the in-flight project generation",
         vec![],
         |ed, _args| {
-            if ed.template_jobs.cancel() {
+            if ed.integrations.template_jobs.cancel() {
                 Ok(())
             } else {
                 Err("no project generation in flight".into())

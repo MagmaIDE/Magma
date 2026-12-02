@@ -112,13 +112,13 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     // ── Quickfix menu sync ──────────────────────────────────────────────────
     {
         let show = ed
-            .quickfix_menu
+            .chrome.quickfix_menu
             .as_ref()
             .map(|m| !m.items.is_empty())
             .unwrap_or(false);
         app.set_quickfix_visible(show);
         if show {
-            let menu = ed.quickfix_menu.as_ref().unwrap();
+            let menu = ed.chrome.quickfix_menu.as_ref().unwrap();
             let items: Vec<slint::SharedString> = menu
                 .items
                 .iter()

@@ -183,7 +183,7 @@ pub fn pane_message(ed: &Editor) -> String {
     }
     // While the async open is still delivering, the empty pane is a state in
     // progress, not a dead end — say so instead of suggesting the dialog.
-    if ed.project_manager.project.indexing || ed.session_restore_pending > 0 {
+    if ed.project_manager.project.indexing || ed.chrome.session_restore_pending > 0 {
         "Opening project…".to_string()
     } else {
         "No buffer open. Use File › Open Folder…".to_string()
@@ -208,10 +208,10 @@ pub fn progress_tasks(ed: &Editor) -> Vec<ProgressTask> {
             detail: format!("{pending} left").into(),
         });
     }
-    if ed.session_restore_pending > 0 {
+    if ed.chrome.session_restore_pending > 0 {
         tasks.push(ProgressTask {
             label: "Restoring session".into(),
-            detail: format!("{} buffers", ed.session_restore_pending).into(),
+            detail: format!("{} buffers", ed.chrome.session_restore_pending).into(),
         });
     }
     if proj.detecting_tasks {
@@ -220,13 +220,13 @@ pub fn progress_tasks(ed: &Editor) -> Vec<ProgressTask> {
             detail: "".into(),
         });
     }
-    if let Some(job) = &ed.template_jobs.generating {
+    if let Some(job) = &ed.integrations.template_jobs.generating {
         tasks.push(ProgressTask {
             label: "Creating project".into(),
             detail: job.name.as_str().into(),
         });
     }
-    for (token, message) in &ed.lsp_progress {
+    for (token, message) in &ed.chrome.lsp_progress {
         tasks.push(ProgressTask {
             label: format!("LSP: {token}").into(),
             detail: message.as_str().into(),

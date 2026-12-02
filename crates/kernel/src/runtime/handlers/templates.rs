@@ -26,16 +26,16 @@ fn handle_generated(
     // A stale job id means a cancel raced a completion; either way the slot
     // only clears for the job that owns it.
     if ed
-        .template_jobs
+        .integrations.template_jobs
         .generating
         .as_ref()
         .is_some_and(|job| job.request_id == request_id)
     {
-        ed.template_jobs.generating = None;
+        ed.integrations.template_jobs.generating = None;
     }
     match result {
         Ok(summary) => {
-            ed.template_jobs.last_result = Some(Ok(summary.clone()));
+            ed.integrations.template_jobs.last_result = Some(Ok(summary.clone()));
             info!(
                 "project created: {} from template {} ({} files)",
                 summary.dest.display(),
@@ -64,7 +64,7 @@ fn handle_generated(
             }
         }
         Err(e) => {
-            ed.template_jobs.last_result = Some(Err(e.clone()));
+            ed.integrations.template_jobs.last_result = Some(Err(e.clone()));
             ed.show_message(MessageKind::Error, &e);
         }
     }

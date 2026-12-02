@@ -112,12 +112,12 @@ fn status_segments_upsert_and_remove_by_id() {
     janet_test!(ed, {
         scripting::eval(r#"(status/set-segment "zz-a" "one" "info")"#);
         scripting::eval(r#"(status/set-segment "zz-b" "two" "warn")"#);
-        assert_eq!(ed.status_segments.len(), 2);
+        assert_eq!(ed.chrome.status_segments.len(), 2);
         scripting::eval(r#"(status/set-segment "zz-a" "uno" "error")"#);
-        assert_eq!(ed.status_segments.len(), 2, "update, not append");
-        assert_eq!(ed.status_segments[0].text, "uno");
-        assert_eq!(ed.status_segments[0].kind, "error");
+        assert_eq!(ed.chrome.status_segments.len(), 2, "update, not append");
+        assert_eq!(ed.chrome.status_segments[0].text, "uno");
+        assert_eq!(ed.chrome.status_segments[0].kind, "error");
         scripting::eval(r#"(status/set-segment "zz-a" "")"#);
-        assert_eq!(ed.status_segments.len(), 1, "empty text removes the pill");
+        assert_eq!(ed.chrome.status_segments.len(), 1, "empty text removes the pill");
     });
 }

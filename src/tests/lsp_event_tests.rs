@@ -167,7 +167,7 @@ fn lsp_progress_populates_and_clears_the_strip() {
         }),
     );
     assert_eq!(
-        ed.lsp_progress
+        ed.chrome.lsp_progress
             .get("rustAnalyser/workspaceLoading")
             .map(|s| s.as_str()),
         Some("indexing"),
@@ -182,7 +182,7 @@ fn lsp_progress_populates_and_clears_the_strip() {
         }),
     );
     assert!(
-        !ed.lsp_progress
+        !ed.chrome.lsp_progress
             .contains_key("rustAnalyser/workspaceLoading"),
         "the completion report clears the pill"
     );

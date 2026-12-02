@@ -343,7 +343,7 @@ pub fn open_root(editor: &mut crate::state::Editor, path: &str) -> Result<(), St
     // the new one's progress surface, and the outgoing generation's
     // outstanding extraction slots are invalidated with it — their records
     // would be dropped as stale.
-    editor.session_restore_pending = 0;
+    editor.chrome.session_restore_pending = 0;
     editor.index.clear_pending();
     editor.semantic.clear_workspace_state();
     if editor.mcp_mut().load_from_root(std::path::Path::new(path)) > 0 {

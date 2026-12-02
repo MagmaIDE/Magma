@@ -435,11 +435,11 @@ fn the_session_restore_counter_drains_as_buffers_land() {
     let (mut ed, _bg, mut rx) = crate::tests::helpers::editor_with_background();
     open_project(&mut ed, root.to_string_lossy().as_ref());
     assert_eq!(
-        ed.session_restore_pending, 2,
+        ed.chrome.session_restore_pending, 2,
         "the strip sees the restore queue depth immediately"
     );
 
-    pump_until(&mut ed, &mut rx, |ed| ed.session_restore_pending == 0);
+    pump_until(&mut ed, &mut rx, |ed| ed.chrome.session_restore_pending == 0);
     assert!(
         !buffer_paths(&ed).is_empty(),
         "the drained queue actually opened the buffers"
@@ -464,17 +464,17 @@ fn a_restore_from_a_superseded_project_never_leaks_into_the_counter() {
 
     let (mut ed, _bg, mut rx) = crate::tests::helpers::editor_with_background();
     open_project(&mut ed, p1.to_string_lossy().as_ref());
-    assert_eq!(ed.session_restore_pending, 1);
+    assert_eq!(ed.chrome.session_restore_pending, 1);
     // Switching projects resets the surface to the new project's truth.
     open_project(&mut ed, p2.to_string_lossy().as_ref());
-    assert_eq!(ed.session_restore_pending, 0);
+    assert_eq!(ed.chrome.session_restore_pending, 0);
 
     // p1's queued read lands late: stale, so the counter stays put.
     while let Ok(ev) = rx.try_recv() {
         process_background_event(&mut ed, ev);
     }
     assert_eq!(
-        ed.session_restore_pending, 0,
+        ed.chrome.session_restore_pending, 0,
         "a stale restore must not raise the active project's progress"
     );
     assert!(
@@ -541,7 +541,7 @@ fn the_settled_project_reports_no_progress() {
         !ed.project_manager.project.files.is_empty()
             && !ed.project_manager.project.indexing
             && ed.index.stats().pending == 0
-            && ed.session_restore_pending == 0
+            && ed.chrome.session_restore_pending == 0
             && !ed.project_manager.project.detecting_tasks
     });
 

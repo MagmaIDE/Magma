@@ -135,7 +135,7 @@ unsafe extern "C-unwind" fn c_offer_post(argc: i32, argv: *mut Janet) -> Janet {
     let title = unsafe { conv::get_str(argc, argv, 2) }.unwrap_or_default();
     let body = unsafe { conv::get_str(argc, argv, 3) }.unwrap_or_default();
     with_editor(|ed| {
-        ed.offers.post(kernel::state::offers::Offer {
+        ed.chrome.offers.post(kernel::state::offers::Offer {
             kind: kind.clone(),
             id: id.clone(),
             title,
@@ -151,7 +151,7 @@ unsafe extern "C-unwind" fn c_offer_post(argc: i32, argv: *mut Janet) -> Janet {
 unsafe extern "C-unwind" fn c_offer_pending(argc: i32, argv: *mut Janet) -> Janet {
     let kind = unsafe { conv::get_str(argc, argv, 0) }.unwrap_or_default();
     let id = unsafe { conv::get_str(argc, argv, 1) }.unwrap_or_default();
-    with_editor(|ed| conv::boolean(ed.offers.is_pending(&kind, &id)))
+    with_editor(|ed| conv::boolean(ed.chrome.offers.is_pending(&kind, &id)))
 }
 
 /// `(offer/take kind id)` → `:ok` or nil
@@ -164,10 +164,10 @@ unsafe extern "C-unwind" fn c_offer_take(argc: i32, argv: *mut Janet) -> Janet {
     let id = unsafe { conv::get_str(argc, argv, 1) }.unwrap_or_default();
     with_editor(|ed| {
         let matches = ed
-            .offers
+            .chrome.offers
             .front()
             .is_some_and(|o| o.kind == kind && o.id == id);
-        if matches && ed.offers.take().is_some() {
+        if matches && ed.chrome.offers.take().is_some() {
             conv::keyword("ok")
         } else {
             conv::nil()

@@ -48,7 +48,7 @@ pub fn open(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
     if s.new_project.visible {
         return;
     }
-    lifecycle::reset_for_open(&mut s.new_project, &mut s.editor.template_jobs);
+    lifecycle::reset_for_open(&mut s.new_project, &mut s.editor.integrations.template_jobs);
     let dest = s
         .editor
         .project_manager
@@ -219,7 +219,7 @@ pub fn sync(app: &AppWindow, s: &mut AppState) {
         Some(_) => validate(&name, &dest, &s.new_project.vars),
     };
 
-    let generating = editor.template_jobs.is_generating();
+    let generating = editor.integrations.template_jobs.is_generating();
     let reason = if generating { String::new() } else { reason };
 
     let items: Vec<TemplateItem> = filtered
@@ -251,5 +251,5 @@ pub fn sync(app: &AppWindow, s: &mut AppState) {
     app.set_new_project_note(s.new_project.note.clone().into());
     app.set_new_project_generating(generating);
 
-    lifecycle::resolve_generation(&mut s.new_project, &mut editor.template_jobs);
+    lifecycle::resolve_generation(&mut s.new_project, &mut editor.integrations.template_jobs);
 }

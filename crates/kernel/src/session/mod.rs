@@ -176,7 +176,7 @@ pub fn restore_async(ed: &mut Editor, root: &std::path::Path) {
     };
     let generation = ed.project_manager.project.generation;
     let sender = bg.sender.clone();
-    ed.session_restore_pending = state.buffers.len();
+    ed.chrome.session_restore_pending = state.buffers.len();
     let focused = state.focused.clone();
     debug!(
         "session: {} recorded buffers queued for background restore",

@@ -9,8 +9,10 @@ use crate::inlay_hints::InlayState;
 use crate::plugin_ipc::PluginProcessHost;
 use crate::project::framework::FrameworkRegistry;
 use crate::semantic::edit_apply::PendingRefactor;
+use crate::semantic::ts_injections::InjectionRegistry;
 use crate::state::devtools::TestExplorerState;
 use crate::state::usages::UsagesState;
+use crate::templates::TemplateJobs;
 
 #[derive(Default)]
 pub struct IntegrationsState {
@@ -21,6 +23,8 @@ pub struct IntegrationsState {
     pub inlay: InlayState,
     pub tests: TestExplorerState,
     pub frameworks: FrameworkRegistry,
+    pub ts_injections: InjectionRegistry,
+    pub template_jobs: TemplateJobs,
     /// Structured `(start, old_end, new_end)` byte spans from the latest
     /// transaction per buffer, tagged by `revision_after` so LSP incremental
     /// sync reads typed spans directly instead of reparsing event strings.
@@ -97,5 +101,19 @@ impl crate::state::Editor {
     }
     pub fn workspace_index_mut(&mut self) -> &mut crate::index::WorkspaceIndex {
         &mut self.integrations.workspace_index
+    }
+
+    pub fn ts_injections(&self) -> &InjectionRegistry {
+        &self.integrations.ts_injections
+    }
+    pub fn ts_injections_mut(&mut self) -> &mut InjectionRegistry {
+        &mut self.integrations.ts_injections
+    }
+
+    pub fn template_jobs(&self) -> &TemplateJobs {
+        &self.integrations.template_jobs
+    }
+    pub fn template_jobs_mut(&mut self) -> &mut TemplateJobs {
+        &mut self.integrations.template_jobs
     }
 }

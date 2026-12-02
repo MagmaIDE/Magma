@@ -654,7 +654,7 @@ fn new_project_requires_registered_template() {
     let out = scratch("cmd_missing_out");
     let err = run_new_project(&mut ed, &out.to_string_lossy(), "{}").unwrap_err();
     assert!(err.contains("unknown template"));
-    assert!(!ed.template_jobs.is_generating());
+    assert!(!ed.integrations.template_jobs.is_generating());
     std::fs::remove_dir_all(&out).ok();
 }
 
@@ -688,7 +688,7 @@ fn new_project_validates_inputs_before_spawning() {
     ed.templates.register(t).unwrap();
     let err = run_new_project(&mut ed, &out.to_string_lossy(), "{}").unwrap_err();
     assert!(err.contains("missing required input"));
-    assert!(!ed.template_jobs.is_generating());
+    assert!(!ed.integrations.template_jobs.is_generating());
     std::fs::remove_dir_all(&out).ok();
     std::fs::remove_dir_all(&src).ok();
 }
@@ -702,7 +702,7 @@ fn new_project_without_background_runtime_resets_the_job_slot() {
     ed_register_template(&mut ed, &src);
     run_new_project(&mut ed, &out.to_string_lossy(), "{}").unwrap_err();
     assert!(
-        !ed.template_jobs.is_generating(),
+        !ed.integrations.template_jobs.is_generating(),
         "failed begin must not wedge the wizard"
     );
     std::fs::remove_dir_all(&out).ok();
@@ -723,7 +723,7 @@ fn new_project_runs_in_background_and_completes() {
 
     let project_dir = out.join("proj");
     run_new_project(&mut ed, &project_dir.to_string_lossy(), "{}").unwrap();
-    assert!(ed.template_jobs.is_generating());
+    assert!(ed.integrations.template_jobs.is_generating());
 
     // Drain like the GUI frame timer does, dispatching each event so the
     // Generated handler runs (open-on-success opens the project).
@@ -752,7 +752,7 @@ fn new_project_runs_in_background_and_completes() {
         Some(project_dir.as_path()),
         "open-on-success must open the generated project"
     );
-    assert!(!ed.template_jobs.is_generating());
+    assert!(!ed.integrations.template_jobs.is_generating());
     std::fs::remove_dir_all(&out).ok();
     std::fs::remove_dir_all(&src).ok();
 }
@@ -767,7 +767,7 @@ fn new_project_cancel_reports_cancelled() {
     let (bg, _rx) = crate::kernel::runtime::spawn_background();
     ed.background = Some(bg);
     run_new_project(&mut ed, &out.to_string_lossy(), "{}").unwrap();
-    assert!(ed.template_jobs.cancel());
+    assert!(ed.integrations.template_jobs.cancel());
     // The flag reaches the background closure; the Generated event carries
     // the cancellation error.  Waiting is pool-timing dependent, so only
     // the flag mechanics are asserted here.

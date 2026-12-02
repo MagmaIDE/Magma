@@ -112,7 +112,7 @@ pub fn parse_code_actions(json: &str) -> Vec<CodeAction> {
 
 /// Quickfix-menu operations shared by the input layer and tests.
 pub fn quickfix_menu_next(ed: &mut crate::state::Editor) {
-    if let Some(menu) = ed.quickfix_menu.as_mut()
+    if let Some(menu) = ed.chrome.quickfix_menu.as_mut()
         && !menu.items.is_empty()
     {
         menu.idx = (menu.idx + 1) % menu.items.len();
@@ -120,7 +120,7 @@ pub fn quickfix_menu_next(ed: &mut crate::state::Editor) {
 }
 
 pub fn quickfix_menu_prev(ed: &mut crate::state::Editor) {
-    if let Some(menu) = ed.quickfix_menu.as_mut()
+    if let Some(menu) = ed.chrome.quickfix_menu.as_mut()
         && !menu.items.is_empty()
     {
         menu.idx = if menu.idx == 0 {
@@ -133,7 +133,7 @@ pub fn quickfix_menu_prev(ed: &mut crate::state::Editor) {
 
 /// Apply the selected action's workspace edit and close the menu.
 pub fn quickfix_menu_accept(ed: &mut crate::state::Editor) {
-    let Some(menu) = ed.quickfix_menu.take() else {
+    let Some(menu) = ed.chrome.quickfix_menu.take() else {
         return;
     };
     let Some(action) = menu.items.get(menu.idx) else {
@@ -156,5 +156,5 @@ pub fn quickfix_menu_accept(ed: &mut crate::state::Editor) {
 }
 
 pub fn quickfix_menu_close(ed: &mut crate::state::Editor) {
-    ed.quickfix_menu = None;
+    ed.chrome.quickfix_menu = None;
 }

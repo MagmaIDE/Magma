@@ -222,7 +222,7 @@ fn generate_project_from_plugin_template_end_to_end() {
         kernel::command::execute_command(&mut ed, "new-project", &args)
             .expect("new-project command");
         assert!(
-            ed.template_jobs.is_generating(),
+            ed.integrations.template_jobs.is_generating(),
             "generation should be in flight"
         );
 
@@ -248,7 +248,7 @@ fn generate_project_from_plugin_template_end_to_end() {
         }
         if !opened {
             let result = ed
-                .template_jobs
+                .integrations.template_jobs
                 .last_result
                 .as_ref()
                 .map(|r| match r {

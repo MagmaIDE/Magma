@@ -21,7 +21,7 @@ mod tests {
                 ed.lsp.languages_for_buffer(buf_id),
                 vec!["typescript", "tailwindcss"]
             );
-            assert!(ed.ts_injections.query_for("custom").is_some());
+            assert!(ed.integrations.ts_injections.query_for("custom").is_some());
 
             scripting::eval(&format!(
                 r#"(do

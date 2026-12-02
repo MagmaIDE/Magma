@@ -286,7 +286,7 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     }
     {
         let segments: Vec<crate::StatusSegment> = ed
-            .status_segments
+            .chrome.status_segments
             .iter()
             .map(|s| crate::StatusSegment {
                 id: s.id.clone().into(),
@@ -299,7 +299,7 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     }
     let has_buffer = projection::focused_key(ed).is_some_and(|k| ed.buffers.get(k).is_some());
     app.set_editor_has_buffer(has_buffer);
-    app.set_editor_loading(ed.project_manager.project.indexing || ed.session_restore_pending > 0);
+    app.set_editor_loading(ed.project_manager.project.indexing || ed.chrome.session_restore_pending > 0);
     app.set_pane_message(projection::pane_message(ed).as_str().into());
 
     app.set_bottom_tool(state.bottom);
@@ -401,14 +401,14 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     build_tools::sync(&app, state);
     containers::sync(&app, state);
     run_config::sync(&app, state);
-    state.editor.file_conflicts.retain(|c| {
+    state.editor.chrome.file_conflicts.retain(|c| {
         state
             .editor
             .buffers
             .get(c.buf_key)
             .is_some_and(|arc| arc.lock().unwrap_or_else(|e| e.into_inner()).modified())
     });
-    if let Some(conflict) = state.editor.file_conflicts.first() {
+    if let Some(conflict) = state.editor.chrome.file_conflicts.first() {
         app.set_file_conflict_visible(true);
         app.set_file_conflict_name(conflict.name.as_str().into());
         app.set_file_conflict_path(conflict.path.as_str().into());

@@ -313,7 +313,7 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
                 .focused_window()
                 .and_then(|wid| ed.view_tree.buffer(wid));
             if !parsed.is_empty() && focused == buf_key {
-                ed.quickfix_menu = Some(overlay::QuickfixMenu {
+                ed.chrome.quickfix_menu = Some(overlay::QuickfixMenu {
                     buf_key: buf_key.unwrap_or(0),
                     items: parsed,
                     idx: 0,
@@ -420,9 +420,9 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
             // The progress strip projects this alongside indexing and
             // session restore; an empty message is the completion report.
             if message.is_empty() {
-                ed.lsp_progress.remove(&token);
+                ed.chrome.lsp_progress.remove(&token);
             } else {
-                ed.lsp_progress.insert(token.clone(), message.clone());
+                ed.chrome.lsp_progress.insert(token.clone(), message.clone());
             }
             ed.events.emit_typed(
                 keys::events::LSP_PROGRESS,

@@ -114,7 +114,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     // ── Install offers ─────────────────────────────────────────────────
     // One pending offer projects as a modal; the answer routes back
     // through `offer:accept` / `offer:decline`.
-    let offer = ed.offers.front();
+    let offer = ed.chrome.offers.front();
     app.set_offer_visible(offer.is_some());
     if let Some(offer) = offer {
         app.set_offer_title(offer.title.as_str().into());

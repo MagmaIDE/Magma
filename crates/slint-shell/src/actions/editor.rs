@@ -45,11 +45,11 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             // template selection, everything else stays out of the buffer.
             if s.new_project.visible {
                 match key.as_str() {
-                    "esc" if !s.editor.template_jobs.is_generating() => {
+                    "esc" if !s.editor.integrations.template_jobs.is_generating() => {
                         crate::new_project::close(&mut s);
                     }
                     "return" | "enter"
-                        if s.new_project.can_create && !s.editor.template_jobs.is_generating() =>
+                        if s.new_project.can_create && !s.editor.integrations.template_jobs.is_generating() =>
                     {
                         crate::new_project::command(&weak, &mut s, "new-project:create");
                         return;
@@ -91,7 +91,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 return;
             }
             // An install offer is modal too: Return accepts, Escape declines.
-            if !s.editor.offers.is_empty() {
+            if !s.editor.chrome.offers.is_empty() {
                 match key.as_str() {
                     "return" => crate::offers::resolve_command(&weak, &mut s, "offer:accept"),
                     "esc" => crate::offers::resolve_command(&weak, &mut s, "offer:decline"),
@@ -409,7 +409,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                     crate::offers::resolve_command(&weak, &mut s, c);
                 }
                 "conflict:reload" => {
-                    if let Some(conflict) = s.editor.file_conflicts.first().cloned() {
+                    if let Some(conflict) = s.editor.chrome.file_conflicts.first().cloned() {
                         kernel::storage::reload::resolve_conflict_reload(
                             &mut s.editor,
                             conflict.buf_key,
@@ -417,7 +417,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                     }
                 }
                 "conflict:keep" => {
-                    if let Some(conflict) = s.editor.file_conflicts.first().cloned() {
+                    if let Some(conflict) = s.editor.chrome.file_conflicts.first().cloned() {
                         kernel::storage::reload::resolve_conflict_keep(
                             &mut s.editor,
                             conflict.buf_key,
