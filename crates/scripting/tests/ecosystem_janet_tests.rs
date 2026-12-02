@@ -1,44 +1,7 @@
 #[macro_use]
 mod helpers;
 
-// ── editor/module-path ────────────────────────────────────────────────────────
-
-#[test]
-fn module_path_returns_array() {
-    let _lock = helpers::acquire_janet_lock();
-    let mut ed = helpers::make_editor_with_buffer("hello\n");
-    scripting::init(&mut ed);
-    let _editor_scope = scripting::EditorScope::new(&mut ed);
-    let r = scripting::eval("(array? (module/path))");
-    assert_eq!(r, "ok");
-}
-
-#[test]
-fn module_path_add_appends_path() {
-    let _lock = helpers::acquire_janet_lock();
-    let mut ed = helpers::make_editor_with_buffer("hello\n");
-    scripting::init(&mut ed);
-    let _editor_scope = scripting::EditorScope::new(&mut ed);
-    let before = ed.module_paths.len();
-    let r = scripting::eval(r#"(module/path-add "/tmp/test-plugins")"#);
-    assert_eq!(r, "ok");
-    assert_eq!(ed.module_paths.len(), before + 1);
-    assert!(ed.module_paths.contains(&"/tmp/test-plugins".to_string()));
-}
-
-#[test]
-fn module_path_add_is_idempotent() {
-    let _lock = helpers::acquire_janet_lock();
-    let mut ed = helpers::make_editor_with_buffer("hello\n");
-    scripting::init(&mut ed);
-    let _editor_scope = scripting::EditorScope::new(&mut ed);
-    scripting::eval(r#"(module/path-add "/tmp/dedup")"#);
-    let after_first = ed.module_paths.len();
-    scripting::eval(r#"(module/path-add "/tmp/dedup")"#);
-    assert_eq!(ed.module_paths.len(), after_first);
-}
-
-// ── keymap/list-layer ─────────────────────────────────────────────────────────
+// ── keymap/list ───────────────────────────────────────────────────────────────
 
 #[test]
 fn keymap_list_layer_returns_array() {
@@ -46,7 +9,7 @@ fn keymap_list_layer_returns_array() {
     let mut ed = helpers::make_editor_with_buffer("hello\n");
     scripting::init(&mut ed);
     let _editor_scope = scripting::EditorScope::new(&mut ed);
-    let r = scripting::eval("(array? (keymap/list-layer \"vim\"))");
+    let r = scripting::eval("(array? (keymap/list \"vim\"))");
     assert_eq!(r, "ok");
 }
 
@@ -58,7 +21,7 @@ fn keymap_list_layer_contains_set_binding() {
     let _editor_scope = scripting::EditorScope::new(&mut ed);
     scripting::eval(r#"(keymap/set "ctrl-x" "save-buffer" "testlayer")"#);
     let r = scripting::eval(
-        r#"(def bs (keymap/list-layer "testlayer")) (def found (find (fn [p] (= (p 0) "ctrl-x")) bs)) (not (nil? found))"#,
+        r#"(def bs (keymap/list "testlayer")) (def found (find (fn [p] (= (p 0) "ctrl-x")) bs)) (not (nil? found))"#,
     );
     assert_eq!(r, "ok");
     let bindings = ed.keymaps.list_layer("testlayer");
@@ -75,7 +38,7 @@ fn keymap_list_layer_empty_for_unknown_layer() {
     let mut ed = helpers::make_editor_with_buffer("hello\n");
     scripting::init(&mut ed);
     let _editor_scope = scripting::EditorScope::new(&mut ed);
-    let r = scripting::eval("(= 0 (length (keymap/list-layer \"nonexistent-layer\")))");
+    let r = scripting::eval("(= 0 (length (keymap/list \"nonexistent-layer\")))");
     assert_eq!(r, "ok");
 }
 
@@ -123,80 +86,4 @@ fn quickfix_get_returns_all_entries() {
     assert_eq!(ed.search.results.len(), 2);
     assert_eq!(ed.search.results[0].filename, "x.rs");
     assert_eq!(ed.search.results[1].filename, "y.rs");
-}
-
-// ── editor/mark-ring-push / pop ───────────────────────────────────────────────
-
-#[test]
-fn mark_ring_push_adds_entry() {
-    let _lock = helpers::acquire_janet_lock();
-    let mut ed = helpers::make_editor_with_buffer("hello\n");
-    scripting::init(&mut ed);
-    let _editor_scope = scripting::EditorScope::new(&mut ed);
-    let r = scripting::eval(r#"(mark-ring/push "src/main.rs" 42)"#);
-    assert_eq!(r, "ok");
-    assert_eq!(ed.mark_ring.len(), 1);
-    assert_eq!(ed.mark_ring[0].0, "src/main.rs");
-    assert_eq!(ed.mark_ring[0].1, 42);
-}
-
-#[test]
-fn mark_ring_len_reflects_pushes() {
-    let _lock = helpers::acquire_janet_lock();
-    let mut ed = helpers::make_editor_with_buffer("hello\n");
-    scripting::init(&mut ed);
-    let _editor_scope = scripting::EditorScope::new(&mut ed);
-    scripting::eval(r#"(mark-ring/push "a.rs" 0)"#);
-    scripting::eval(r#"(mark-ring/push "b.rs" 10)"#);
-    let r = scripting::eval("(= 2 (mark-ring/len))");
-    assert_eq!(r, "ok");
-    assert_eq!(ed.mark_ring.len(), 2);
-}
-
-#[test]
-fn mark_ring_pop_returns_last_pushed() {
-    let _lock = helpers::acquire_janet_lock();
-    let mut ed = helpers::make_editor_with_buffer("hello\n");
-    scripting::init(&mut ed);
-    let _editor_scope = scripting::EditorScope::new(&mut ed);
-    scripting::eval(r#"(mark-ring/push "a.rs" 0)"#);
-    scripting::eval(r#"(mark-ring/push "b.rs" 99)"#);
-    let r = scripting::eval(r#"(def e (mark-ring/pop)) (= (e :path) "b.rs")"#);
-    assert_eq!(r, "ok");
-    assert_eq!(ed.mark_ring.len(), 1);
-    assert_eq!(ed.mark_ring[0].0, "a.rs");
-}
-
-#[test]
-fn mark_ring_pop_returns_nil_when_empty() {
-    let _lock = helpers::acquire_janet_lock();
-    let mut ed = helpers::make_editor_with_buffer("hello\n");
-    scripting::init(&mut ed);
-    let _editor_scope = scripting::EditorScope::new(&mut ed);
-    let r = scripting::eval("(nil? (mark-ring/pop))");
-    assert_eq!(r, "ok");
-}
-
-#[test]
-fn mark_ring_peek_does_not_remove() {
-    let _lock = helpers::acquire_janet_lock();
-    let mut ed = helpers::make_editor_with_buffer("hello\n");
-    scripting::init(&mut ed);
-    let _editor_scope = scripting::EditorScope::new(&mut ed);
-    scripting::eval(r#"(mark-ring/push "z.rs" 7)"#);
-    scripting::eval(r#"(mark-ring/peek)"#);
-    assert_eq!(ed.mark_ring.len(), 1);
-    assert_eq!(ed.mark_ring[0].0, "z.rs");
-}
-
-// ── magma-require deduplication ───────────────────────────────────────────────
-
-#[test]
-fn magma_require_loads_module_once() {
-    let _lock = helpers::acquire_janet_lock();
-    let mut ed = helpers::make_editor_with_buffer("hello\n");
-    scripting::init(&mut ed);
-    let _editor_scope = scripting::EditorScope::new(&mut ed);
-    let r = scripting::eval(r#"(magma-require "nonexistent-plugin-xyz")"#);
-    assert_eq!(r, "ok");
 }

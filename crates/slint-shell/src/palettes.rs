@@ -3,7 +3,7 @@
 //! Every other theme lives in the Janet theme plugins (plugins/<family>/);
 //! these two stay compiled in because the editor must render before any
 //! plugin loads and in builds without the Janet runtime at all.  The full
-//! definitions moved to plugins/magma/main.janet — keep the two in sync.
+//! definitions live in builtins/init.janet — keep the two in sync.
 
 use crate::theme::{Palette, Syntax, TerminalPalette};
 

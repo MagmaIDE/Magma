@@ -233,6 +233,10 @@ pub fn init_vm() {
         include_str!("../../../builtins/project_tree_keybindings.janet"),
     );
     load_builtin(
+        "builtins/theme.janet",
+        include_str!("../../../builtins/theme.janet"),
+    );
+    load_builtin(
         "builtins/init.janet",
         include_str!("../../../builtins/init.janet"),
     );
@@ -245,20 +249,12 @@ pub fn init_vm() {
         include_str!("../../../builtins/major_modes.janet"),
     );
     load_builtin(
-        "builtins/plugin_loader.janet",
-        include_str!("../../../builtins/plugin_loader.janet"),
-    );
-    load_builtin(
         "builtins/syntax_langs.janet",
         include_str!("../../../builtins/syntax_langs.janet"),
     );
     load_builtin(
         "builtins/syntax_lang_ext.janet",
         include_str!("../../../builtins/syntax_lang_ext.janet"),
-    );
-    load_builtin(
-        "builtins/special_buffers.janet",
-        include_str!("../../../builtins/special_buffers.janet"),
     );
     // Before lsp_attach.janet and task.janet: both reference their
     // helpers, and Janet compiles referenced symbols at file-load time.
@@ -287,14 +283,6 @@ pub fn init_vm() {
         include_str!("../../../builtins/plugins/lsp_attach.janet"),
     );
     load_builtin(
-        "builtins/plugins/tags_gen.janet",
-        include_str!("../../../builtins/plugins/tags_gen.janet"),
-    );
-    load_builtin(
-        "builtins/plugins/tags_nav.janet",
-        include_str!("../../../builtins/plugins/tags_nav.janet"),
-    );
-    load_builtin(
         "builtins/project.janet",
         include_str!("../../../builtins/project.janet"),
     );
@@ -317,18 +305,6 @@ pub fn init_vm() {
     load_builtin(
         "builtins/picker_sources.janet",
         include_str!("../../../builtins/picker_sources.janet"),
-    );
-    load_builtin(
-        "builtins/window.janet",
-        include_str!("../../../builtins/window.janet"),
-    );
-    load_builtin(
-        "builtins/grep.janet",
-        include_str!("../../../builtins/grep.janet"),
-    );
-    load_builtin(
-        "builtins/fonts.janet",
-        include_str!("../../../builtins/fonts.janet"),
     );
     load_builtin(
         "builtins/icons_default.janet",
@@ -355,14 +331,6 @@ pub fn init_vm() {
         include_str!("../../../builtins/gutter.janet"),
     );
     load_builtin(
-        "builtins/plugins/breakpoints.janet",
-        include_str!("../../../builtins/plugins/breakpoints.janet"),
-    );
-    load_builtin(
-        "builtins/plugins/vcs_gutter.janet",
-        include_str!("../../../builtins/plugins/vcs_gutter.janet"),
-    );
-    load_builtin(
         "builtins/plugins/run_gutter.janet",
         include_str!("../../../builtins/plugins/run_gutter.janet"),
     );
@@ -379,10 +347,6 @@ pub fn init_vm() {
         include_str!("../../../builtins/workspace.janet"),
     );
     load_builtin(
-        "builtins/extension.janet",
-        include_str!("../../../builtins/extension.janet"),
-    );
-    load_builtin(
         "builtins/language.janet",
         include_str!("../../../builtins/language.janet"),
     );
@@ -395,10 +359,6 @@ pub fn init_vm() {
     load_builtin(
         "builtins/template.janet",
         include_str!("../../../builtins/template.janet"),
-    );
-    load_builtin(
-        "builtins/theme.janet",
-        include_str!("../../../builtins/theme.janet"),
     );
     load_builtin(
         "builtins/plugin_templates.janet",
@@ -423,10 +383,6 @@ pub fn init_vm() {
     load_builtin(
         "builtins/plugin_languages.janet",
         include_str!("../../../builtins/plugin_languages.janet"),
-    );
-    load_builtin(
-        "builtins/plugin_verbs.janet",
-        include_str!("../../../builtins/plugin_verbs.janet"),
     );
 
     // Discover plugins from the working directory (the bundled plugins/

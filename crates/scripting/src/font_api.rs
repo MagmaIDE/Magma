@@ -126,51 +126,6 @@ unsafe extern "C-unwind" fn c_editor_set_font_fallback(argc: i32, argv: *mut Jan
     })
 }
 
-/// (editor/set-font-context context {:family … :size …}) → nil
-unsafe extern "C-unwind" fn c_editor_set_font_context(argc: i32, argv: *mut Janet) -> Janet {
-    with_editor(|ed| unsafe {
-        let Some(ctx_name) = conv::get_str(argc, argv, 0) else {
-            conv::signal_err("editor/set-font-context requires a context name")
-        };
-        if argc < 2 {
-            conv::signal_err("editor/set-font-context requires a config table")
-        }
-        let ds = *argv.add(1);
-        let family = {
-            let fv = janet_in(ds, conv::keyword("family"));
-            if janet_checktype(fv, JanetType_JANET_STRING) != 0
-                || janet_checktype(fv, JanetType_JANET_KEYWORD) != 0
-            {
-                let ptr = janet_unwrap_string(fv);
-                if ptr.is_null() {
-                    None
-                } else {
-                    Some(
-                        std::ffi::CStr::from_ptr(ptr as *const std::ffi::c_char)
-                            .to_string_lossy()
-                            .into_owned(),
-                    )
-                }
-            } else {
-                None
-            }
-        };
-        let size = {
-            let sv = janet_in(ds, conv::keyword("size"));
-            if janet_checktype(sv, JanetType_JANET_NUMBER) != 0 {
-                Some(janet_unwrap_number(sv) as f32)
-            } else {
-                None
-            }
-        };
-        ed.font_config
-            .context_overrides
-            .insert(ctx_name, kernel::state::ContextFont { family, size });
-        emit_font_changed(ed);
-        conv::nil()
-    })
-}
-
 /// (editor/set-ligatures bool) → nil
 unsafe extern "C-unwind" fn c_editor_set_ligatures(argc: i32, argv: *mut Janet) -> Janet {
     with_editor(|ed| unsafe {
@@ -314,14 +269,6 @@ pub fn register() -> Vec<JanetReg> {
                 c_editor_set_font_fallback as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
             ),
             documentation: c"Set the ordered fallback font alias list".as_ptr() as *const _,
-        },
-        JanetReg {
-            name: c"font/set-context".as_ptr() as *const _,
-            cfun: Some(
-                c_editor_set_font_context as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
-            ),
-            documentation: c"Set per-context font override (:prose, :code, :status, …)".as_ptr()
-                as *const _,
         },
         JanetReg {
             name: c"font/set-ligatures".as_ptr() as *const _,

@@ -37,16 +37,4 @@ mod tests {
         ed.registers.insert("\"".to_string(), "hello".to_string());
         assert_eq!(ed.registers.get("\"").map(|s| s.as_str()), Some("hello"));
     }
-
-    #[test]
-    fn mark_ring_starts_empty() {
-        let ed = helpers::make_editor();
-        assert!(ed.mark_ring.is_empty());
-    }
-
-    #[test]
-    fn module_paths_is_a_vec() {
-        let ed = helpers::make_editor();
-        let _ = ed.module_paths.len(); // confirms it's accessible
-    }
 }

@@ -66,7 +66,7 @@ pub use crate::project::{
 pub use completion::CompletionState;
 pub use cursor::{ExtraCursor, MultiCursorState};
 pub use editing::EditingState;
-pub use font::{ContextFont, FontConfig};
+pub use font::FontConfig;
 pub use gutter::{FoldIcons, GutterCell, GutterRegistry};
 pub use io::IoState;
 pub use mode::{EditorMode, SearchDirection, Selection};
@@ -247,8 +247,6 @@ pub struct Editor {
     pub ts_languages: std::collections::HashMap<usize, String>,
     pub saved_layouts:
         std::collections::HashMap<String, (Vec<crate::render::view_tree::Pane>, usize)>,
-    pub mark_ring: Vec<(String, usize)>,
-    pub module_paths: Vec<String>,
     pub font_changed: bool,
     pub font_config: FontConfig,
     pub overlays: Vec<Overlay>,
@@ -401,7 +399,6 @@ impl Editor {
             ts_trees: std::collections::HashMap::new(),
             ts_languages: std::collections::HashMap::new(),
             saved_layouts: std::collections::HashMap::new(),
-            mark_ring: Vec::new(),
             font_changed: false,
             font_config: FontConfig::default(),
             overlays: Vec::new(),
@@ -416,14 +413,6 @@ impl Editor {
             task_history: crate::task::TaskHistory::default(),
             last_task_generation: 0,
             quickfix_epoch: 0,
-            module_paths: {
-                let home = std::env::var("HOME").unwrap_or_default();
-                if home.is_empty() {
-                    vec![]
-                } else {
-                    vec![format!("{}/.config/magma/plugins", home)]
-                }
-            },
             runtime: None,
             snippet: SnippetState::default(),
             multi_cursor: MultiCursorState::default(),

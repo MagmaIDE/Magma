@@ -116,15 +116,6 @@ fn font_set_size_and_size() {
     });
 }
 
-#[test]
-fn font_invalidate_marks_atlas_dirty() {
-    janet_test!(ed, {
-        ed.font_changed = false;
-        scripting::eval("(font/invalidate)");
-        assert!(ed.font_changed);
-    });
-}
-
 // ── overlay/ ─────────────────────────────────────────────────────────────
 
 #[test]
@@ -134,44 +125,6 @@ fn overlay_create_and_destroy() {
         assert_eq!(ed.overlays.len(), 1);
         scripting::eval(r#"(overlay/destroy id)"#);
         assert!(ed.overlays.is_empty());
-    });
-}
-
-// ── mark-ring/ ───────────────────────────────────────────────────────────
-
-#[test]
-fn mark_ring_push_and_pop() {
-    janet_test!(ed, {
-        scripting::eval(r#"(mark-ring/push "a.rs" 10)"#);
-        assert_eq!(ed.mark_ring.len(), 1);
-        let r = scripting::eval(r#"(= "a.rs" ((mark-ring/pop) :path))"#);
-        assert_eq!(r, "ok");
-        assert!(ed.mark_ring.is_empty());
-    });
-}
-
-// ── module/ ──────────────────────────────────────────────────────────────
-
-#[test]
-fn module_path_add_and_list() {
-    janet_test!(ed, {
-        scripting::eval(r#"(module/path-add "/tmp/test-plugins")"#);
-        assert!(ed.module_paths.contains(&"/tmp/test-plugins".to_string()));
-        let r = scripting::eval("(array? (module/path))");
-        assert_eq!(r, "ok");
-    });
-}
-
-// ── ui/ ──────────────────────────────────────────────────────────────────
-
-#[test]
-fn ui_load_theme_missing_file_signals_error() {
-    janet_test!(ed, {
-        let r = scripting::eval(r#"(ui/load-theme "/nonexistent-magma-theme.janet")"#);
-        assert!(
-            r.contains("error") || r.contains("No such file"),
-            "missing theme signals: {r}"
-        );
     });
 }
 

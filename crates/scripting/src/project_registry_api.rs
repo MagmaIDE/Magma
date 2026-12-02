@@ -1,5 +1,4 @@
-//! Janet API — project registry: recent projects, multi-project registry, buffer-project mapping,
-//! path existence checks, and raw file reads.
+//! Janet API — project registry: recent projects, multi-project registry, and buffer-project mapping.
 
 use std::path::PathBuf;
 
@@ -8,7 +7,6 @@ use super::with_editor;
 use evil_janet::*;
 use kernel::event::keys;
 use kernel::event::payload::EmptyPayload;
-use kernel::extension::Capability;
 use kernel::project;
 
 /// (project/recent) → [string ...]
@@ -30,37 +28,6 @@ unsafe extern "C-unwind" fn c_project_push_recent(argc: i32, argv: *mut Janet) -
         }
         conv::nil()
     })
-}
-
-/// (project/path-exists? path) → boolean
-unsafe extern "C-unwind" fn c_project_path_exists(argc: i32, argv: *mut Janet) -> Janet {
-    unsafe {
-        let path_str = match conv::get_str(argc, argv, 0) {
-            Some(s) => s,
-            None => return conv::nil(),
-        };
-        conv::boolean(std::path::Path::new(&path_str).exists())
-    }
-}
-
-/// (project/fs-read path) → string or nil
-unsafe extern "C-unwind" fn c_project_fs_read(argc: i32, argv: *mut Janet) -> Janet {
-    if !super::extension_api::check_capability(&Capability::Filesystem) {
-        conv::signal_err("project/fs-read requires the Filesystem capability");
-    }
-    unsafe {
-        let path_str = match conv::get_str(argc, argv, 0) {
-            Some(s) => s,
-            None => return conv::nil(),
-        };
-        match std::fs::read_to_string(&path_str) {
-            Ok(content) => conv::string(&content),
-            Err(e) => {
-                logging::error!("project_registry_api.rs:54: {e}");
-                conv::nil()
-            }
-        }
-    }
 }
 
 /// (project/buffer-set-project buf project-name) → nil
@@ -170,18 +137,6 @@ pub fn register() -> Vec<JanetReg> {
             ),
             documentation: c"Add a project path to the recent list and persist".as_ptr()
                 as *const _,
-        },
-        JanetReg {
-            name: c"project/path-exists?".as_ptr() as *const _,
-            cfun: Some(
-                c_project_path_exists as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
-            ),
-            documentation: c"Check if a file or directory exists".as_ptr() as *const _,
-        },
-        JanetReg {
-            name: c"project/fs-read".as_ptr() as *const _,
-            cfun: Some(c_project_fs_read as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"Read a file's contents as a string".as_ptr() as *const _,
         },
         JanetReg {
             name: c"project/buffer-set-project".as_ptr() as *const _,

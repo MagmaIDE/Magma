@@ -83,7 +83,6 @@ pub trait GutterProvider: Send + Sync {
 pub struct GutterRegistry {
     pub providers: Vec<Box<dyn GutterProvider>>,
     pub fold_icons: FoldIcons,
-    pub line_number_fn: Option<String>,
     /// Pre-computed cell cache for data-driven providers (JanetProvider, GitSigns).
     /// Key: (provider_name, buf_id, line_index) → (text, style).
     /// Populated by `gutter/provider-update` from Janet side.

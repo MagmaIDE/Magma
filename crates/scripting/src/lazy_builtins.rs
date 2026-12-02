@@ -15,39 +15,9 @@ static LOADED: LazyLock<Mutex<HashSet<&'static str>>> =
 
 pub const DEFERRED_BUILTINS: &[(&str, &str, &str)] = &[
     (
-        "database",
-        "builtins/database.janet",
-        include_str!("../../../builtins/database.janet"),
-    ),
-    (
-        "help",
-        "builtins/help.janet",
-        include_str!("../../../builtins/help.janet"),
-    ),
-    (
         "preview",
         "builtins/preview.janet",
         include_str!("../../../builtins/preview.janet"),
-    ),
-    (
-        "design",
-        "builtins/design.janet",
-        include_str!("../../../builtins/design.janet"),
-    ),
-    (
-        "devtools",
-        "builtins/devtools.janet",
-        include_str!("../../../builtins/devtools.janet"),
-    ),
-    (
-        "ecosystem",
-        "builtins/ecosystem.janet",
-        include_str!("../../../builtins/ecosystem.janet"),
-    ),
-    (
-        "which_key",
-        "builtins/which_key.janet",
-        include_str!("../../../builtins/which_key.janet"),
     ),
     (
         "janet_eval",
@@ -55,29 +25,9 @@ pub const DEFERRED_BUILTINS: &[(&str, &str, &str)] = &[
         include_str!("../../../builtins/janet_eval.janet"),
     ),
     (
-        "net",
-        "builtins/net.janet",
-        include_str!("../../../builtins/net.janet"),
-    ),
-    (
-        "ssh_fs",
-        "builtins/ssh_fs.janet",
-        include_str!("../../../builtins/ssh_fs.janet"),
-    ),
-    (
-        "scheduler",
-        "builtins/scheduler.janet",
-        include_str!("../../../builtins/scheduler.janet"),
-    ),
-    (
         "agent",
         "builtins/agent.janet",
         include_str!("../../../builtins/agent.janet"),
-    ),
-    (
-        "frameworks",
-        "builtins/frameworks.janet",
-        include_str!("../../../builtins/frameworks.janet"),
     ),
     (
         "formatter",

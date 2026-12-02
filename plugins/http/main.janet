@@ -107,6 +107,22 @@
 
 # ── Response output ──────────────────────────────────────────────────────────
 
+(var *http-pending* @{})
+
+(event/on "http-response"
+  (fn [data]
+    (def id (get data :id "0"))
+    (when-let [cb (get *http-pending* id)]
+      (put *http-pending* id nil)
+      (cb {:status (get data :status "0") :body (get data :body "")}))))
+
+(event/on "http-error"
+  (fn [data]
+    (def id (get data :id "0"))
+    (when-let [cb (get *http-pending* id)]
+      (put *http-pending* id nil)
+      (cb {:error (get data :error "")}))))
+
 (defn http-output/write
   "Append text to the *http-response* buffer, creating it on first use."
   [text]
@@ -126,8 +142,7 @@
 (defn- await-response
   "Route one pending request's response into *http-response*."
   [id url]
-  (net/on-response
-    id
+  (put *http-pending* (string id)
     (fn [res]
       (if (get res :error)
         (http-output/write (string "✗ " url "\n  error: " (get res :error) "\n\n"))
@@ -164,6 +179,7 @@
             (await-response id url)))))))
 
 (command/define "http-send-request" (fn [&] (http/send)))
+(command/define "http-run-at-cursor" (fn [&] (http/send)))
 
 # ── Major mode ───────────────────────────────────────────────────────────────
 

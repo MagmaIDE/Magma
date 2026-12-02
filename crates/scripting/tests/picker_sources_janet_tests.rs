@@ -73,7 +73,6 @@ fn builtin_sources_are_registered_at_startup() {
             ids.contains("document-symbols"),
             "file symbols source: {ids}"
         );
-        assert!(ids.contains("tags"), "tags source: {ids}");
     });
 }
 

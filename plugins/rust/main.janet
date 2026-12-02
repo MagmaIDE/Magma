@@ -99,3 +99,9 @@
 
 (keymap/set "space c e" "rust-expand-macro" :rust-mode)
 (keymap/set "space c r" "rust-reload-workspace" :rust-mode)
+
+# ── Frameworks ───────────────────────────────────────────────────────────────
+
+(framework/register {:id "tauri" :name "Tauri" :kind "ui" :files ["src-tauri/tauri.conf.json"] :dep-file "Cargo.toml" :dep-keys ["tauri"]})
+(framework/register {:id "slint" :name "Slint" :kind "ui" :files [] :dep-file "Cargo.toml" :dep-keys ["slint"]})
+(framework/register {:id "dioxus" :name "Dioxus" :kind "ui" :files ["Dioxus.toml"] :dep-file "Cargo.toml" :dep-keys ["dioxus"]})

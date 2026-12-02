@@ -11,15 +11,15 @@ fn init_core_defers_non_core_builtins_until_ensure_or_load_deferred() {
     let mut ed = Editor::new(Box::new(DiskFileSystem));
     scripting::init_core(&mut ed);
 
-    assert!(!scripting::lazy_builtins::is_loaded("database"));
+    assert!(!scripting::lazy_builtins::is_loaded("preview"));
     assert!(!scripting::lazy_builtins::is_loaded("agent"));
 
     // On-demand load via Janet C function.
     let res = scripting::scoped_editor(&mut ed, || {
-        scripting::eval(r#"(assert (= true (builtin/ensure "database")))"#)
+        scripting::eval(r#"(assert (= true (builtin/ensure "preview")))"#)
     });
     assert_eq!(res, "ok", "builtin/ensure failed: {res}");
-    assert!(scripting::lazy_builtins::is_loaded("database"));
+    assert!(scripting::lazy_builtins::is_loaded("preview"));
     assert!(!scripting::lazy_builtins::is_loaded("agent"));
 
     // Unknown module returns false cleanly.

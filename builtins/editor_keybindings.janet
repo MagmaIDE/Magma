@@ -129,8 +129,6 @@
 (keymap/set "meta-k" "lsp-hover"      :editor)
 (keymap/set "shift-f6" "gui-rename-symbol" :editor)
 (keymap/set "meta-return" "lsp-code-actions" :editor)
-(keymap/set "ctrl-o" "mark-ring-jump-back"    :editor)
-(keymap/set "ctrl-i" "mark-ring-jump-forward" :editor)
 
 # GUI surfaces.  The chords are the ones the welcome card teaches: the
 # commands queue a request the shell drains (find bar, pickers), so the
@@ -146,7 +144,6 @@
 # Which-key: every binding under a prefix, in a scratch split.  All
 # bindings are single chords (no pending-prefix state), so this is the
 # keymap's in-editor reference — IntelliJ's "keyboard shortcuts" list.
-(keymap/set "alt-k" "which-key" :editor)
 (keymap/set "ctrl-l" "gui-goto-line" :editor)
 (keymap/set "ctrl-q" "quit" :editor)
 

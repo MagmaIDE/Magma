@@ -96,3 +96,7 @@
 (keymap/set "g i" "lsp-implementation" :dart-mode)
 (keymap/set "space c t" "dart-run-test-at-cursor" :dart-mode)
 (keymap/set "space c d" "dart-pub-get" :dart-mode)
+
+# ── Frameworks ───────────────────────────────────────────────────────────────
+
+(framework/register {:id "flutter" :name "Flutter" :kind "mobile" :files [] :dep-file "pubspec.yaml" :dep-keys ["flutter"]})

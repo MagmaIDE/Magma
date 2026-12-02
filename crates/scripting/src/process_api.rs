@@ -389,26 +389,6 @@ unsafe extern "C-unwind" fn c_task_spawn(argc: i32, argv: *mut Janet) -> Janet {
     })
 }
 
-/// (task/cancel id)
-///
-/// Abort a background task.  The `task-result` event will not fire for the
-/// cancelled task.
-unsafe extern "C-unwind" fn c_task_cancel(argc: i32, argv: *mut Janet) -> Janet {
-    with_editor(|ed| unsafe {
-        let id = conv::get_int(argc, argv, 0).unwrap_or(-1) as u64;
-        ed.io.tasks.remove(&id);
-        // Remove the stored function so task-result won't fire
-        if let Some((JanetSend(fn_val), _)) = TASK_FUNCTIONS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&id)
-        {
-            janet_gcunroot(fn_val);
-        }
-        conv::nil()
-    })
-}
-
 /// Drop all stored Janet task callback values — called at the start of each
 /// `janet_bridge::init()` to avoid dangling GC pointers across sessions.
 pub fn reset_task_functions() {
@@ -472,11 +452,6 @@ pub fn register() -> Vec<JanetReg> {
             name: c"task/spawn".as_ptr() as *const _,
             cfun: Some(c_task_spawn as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
             documentation: c"Run a Janet function as a background task".as_ptr() as *const _,
-        },
-        JanetReg {
-            name: c"task/cancel".as_ptr() as *const _,
-            cfun: Some(c_task_cancel as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"Cancel a background task".as_ptr() as *const _,
         },
     ]
 }

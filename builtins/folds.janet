@@ -47,7 +47,7 @@
   (def query (get *ts-mode-fold-queries* mode))
   (unless query (break))
   (def result (try
-    (ts/query-tree buf-id query)
+    (ts/highlight buf-id query)
     ([e]
       (buffer/set-fold-ranges buf-id [])
       (break))))

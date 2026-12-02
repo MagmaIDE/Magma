@@ -52,3 +52,11 @@
         (editor/echo "Save buffer to a file before running" "error")))))
 
 (keymap/set "space c r" "python-run-current-file" :python-mode)
+
+# ── Frameworks ───────────────────────────────────────────────────────────────
+
+(framework/register {:id "django" :name "Django" :kind "backend" :files ["manage.py"] :dep-file "pyproject.toml" :dep-keys ["django"]})
+(framework/register {:id "fastapi" :name "FastAPI" :kind "backend" :files [] :dep-file "pyproject.toml" :dep-keys ["fastapi"]})
+(framework/register {:id "flask" :name "Flask" :kind "backend" :files [] :dep-file "pyproject.toml" :dep-keys ["flask"]})
+(framework/register {:id "fastapi-req" :name "FastAPI" :kind "backend" :files [] :dep-file "requirements.txt" :dep-keys ["fastapi"]})
+(framework/register {:id "django-req" :name "Django" :kind "backend" :files [] :dep-file "requirements.txt" :dep-keys ["django"]})

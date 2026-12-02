@@ -1,12 +1,8 @@
-//! Janet API — editor state: mode name and mode detail.
+//! Janet API — editor state: mode detail and executable path.
 
 use super::conv;
 use super::with_editor;
 use evil_janet::*;
-
-unsafe extern "C-unwind" fn c_editor_mode(_argc: i32, _argv: *mut Janet) -> Janet {
-    with_editor(|ed| conv::string(&ed.mode_name()))
-}
 
 unsafe extern "C-unwind" fn c_editor_mode_detail(_argc: i32, _argv: *mut Janet) -> Janet {
     with_editor(|ed| unsafe {
@@ -38,11 +34,6 @@ unsafe extern "C-unwind" fn c_editor_exe_path(_argc: i32, _argv: *mut Janet) -> 
 
 pub fn register() -> Vec<JanetReg> {
     vec![
-        JanetReg {
-            name: c"editor/mode".as_ptr() as *const _,
-            cfun: Some(c_editor_mode as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"Return the current mode name".as_ptr() as *const _,
-        },
         JanetReg {
             name: c"editor/mode-detail".as_ptr() as *const _,
             cfun: Some(

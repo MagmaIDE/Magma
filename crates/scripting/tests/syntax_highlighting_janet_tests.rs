@@ -66,16 +66,6 @@ fn editor_face_returns_table_for_defined_face() {
     });
 }
 
-// ── editor/make-style ───────────────────────────────────────────────────
-
-#[test]
-fn editor_make_style_returns_integer_handle() {
-    janet_test!(ed, {
-        let result = scripting::eval("(face/make-style {:fg [255 0 0] :bg [0 0 0] :bold true})");
-        assert_eq!(result, "ok");
-    });
-}
-
 // ── editor/scope-face and editor/resolve-scope ─────────────────────────
 
 #[test]

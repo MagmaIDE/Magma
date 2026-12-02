@@ -108,3 +108,14 @@
 (keymap/set "space c a" "javascript-toggle-test-file" :javascript-mode)
 (keymap/set "space c t" "javascript-run-test-at-cursor" :javascript-mode)
 (keymap/set "space c r" "javascript-run-current-file" :javascript-mode)
+
+# ── Frameworks ───────────────────────────────────────────────────────────────
+
+(framework/register {:id "nextjs" :name "Next.js" :kind "web" :files ["next.config.*"] :dep-file "package.json" :dep-keys ["next"]})
+(framework/register {:id "vite" :name "Vite" :kind "web" :files ["vite.config.*"] :dep-file "package.json" :dep-keys ["vite"]})
+(framework/register {:id "astro" :name "Astro" :kind "web" :files ["astro.config.*"] :dep-file "package.json" :dep-keys ["astro"]})
+(framework/register {:id "svelte" :name "Svelte" :kind "web" :files ["svelte.config.*"] :dep-file "package.json" :dep-keys ["svelte" "@sveltejs/kit"]})
+(framework/register {:id "vue" :name "Vue" :kind "web" :files ["nuxt.config.*"] :dep-file "package.json" :dep-keys ["vue" "nuxt"]})
+(framework/register {:id "react" :name "React" :kind "web" :files [] :dep-file "package.json" :dep-keys ["react" "react-dom"]})
+(framework/register {:id "tailwindcss" :name "Tailwind CSS" :kind "ui" :files ["tailwind.config.*"] :dep-file "package.json" :dep-keys ["tailwindcss"]})
+(framework/register {:id "storybook" :name "Storybook" :kind "ui" :files [".storybook"] :dep-file "package.json" :dep-keys ["storybook" "@storybook/react" "@storybook/vue3"]})

@@ -19,8 +19,7 @@ fn plugins_dir() -> PathBuf {
         .join("plugins")
 }
 
-const THEME_PLUGINS: [&str; 9] = [
-    "magma",
+const THEME_PLUGINS: [&str; 8] = [
     "catppuccin",
     "monokai",
     "ayu",
@@ -129,7 +128,7 @@ fn plugin_bootstrap_enables_the_core_theme_plugins_on_its_own() {
         .unwrap_or_default();
         assert_eq!(
             loaded,
-            r#""ayu|bluloco|catppuccin|dracula|gruvbox|magma|monokai|noctis|tokyo-night""#
+            r#""ayu|bluloco|catppuccin|docker|dracula|git|gruvbox|monokai|noctis|tokyo-night""#
         );
     });
 }

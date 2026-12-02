@@ -10,21 +10,6 @@ use super::{with_editor, with_editor_try};
 use evil_janet::*;
 use kernel::semantic::ts_registry;
 
-/// Parse a buffer's content with tree-sitter.
-/// Returns true if the buffer has a language set.
-///
-/// (ts/parse buf-id) → bool
-unsafe extern "C-unwind" fn c_ts_parse(argc: i32, argv: *mut Janet) -> Janet {
-    with_editor(|ed| unsafe {
-        let buf_id = conv::get_int(argc, argv, 0).unwrap_or(-1) as usize;
-        if !ed.buffers.contains(buf_id) {
-            return conv::boolean(false);
-        }
-        let has_lang = ed.ts_languages.contains_key(&buf_id);
-        conv::boolean(has_lang)
-    })
-}
-
 /// Parse and query a buffer in one step.
 /// Returns an array of (start-byte end-byte scope-name) tuples.
 ///
@@ -234,25 +219,6 @@ unsafe extern "C-unwind" fn c_ts_highlight(argc: i32, argv: *mut Janet) -> Janet
     })
 }
 
-/// Incremental arbitrary query: the same cached-tree path as ts/highlight,
-/// but capture names come back verbatim (no scope promotion).  This is the
-/// general mechanism behind the per-mode query features — folds, and later
-/// textobjects or indents — each driven by its own query kind.
-///
-/// (ts/query-tree buf-id query-string) → [[start end capture] ...] or nil
-unsafe extern "C-unwind" fn c_ts_query_tree(argc: i32, argv: *mut Janet) -> Janet {
-    with_editor(|ed| unsafe {
-        let buf_id = conv::get_int(argc, argv, 0).unwrap_or(-1) as usize;
-        let Some(query_str) = conv::get_str(argc, argv, 1) else {
-            return conv::nil();
-        };
-        match run_incremental_query(ed, buf_id, &query_str) {
-            Some(result) => triples_to_janet(&result),
-            None => conv::nil(),
-        }
-    })
-}
-
 /// Check if a buffer has a tree-sitter language set.
 /// (ts/has-tree? buf-id) → bool
 unsafe extern "C-unwind" fn c_ts_has_tree(argc: i32, argv: *mut Janet) -> Janet {
@@ -297,11 +263,6 @@ unsafe extern "C-unwind" fn c_ts_has_language(argc: i32, argv: *mut Janet) -> Ja
 pub fn register() -> Vec<JanetReg> {
     vec![
         JanetReg {
-            name: c"ts/parse".as_ptr() as *const _,
-            cfun: Some(c_ts_parse as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"Check if buffer can be parsed by tree-sitter".as_ptr() as *const _,
-        },
-        JanetReg {
             name: c"ts/query".as_ptr() as *const _,
             cfun: Some(c_ts_query as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
             documentation: c"Parse buffer and run a tree-sitter query".as_ptr() as *const _,
@@ -320,12 +281,6 @@ pub fn register() -> Vec<JanetReg> {
             name: c"ts/highlight".as_ptr() as *const _,
             cfun: Some(c_ts_highlight as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
             documentation: c"Incrementally highlight a buffer with a query".as_ptr() as *const _,
-        },
-        JanetReg {
-            name: c"ts/query-tree".as_ptr() as *const _,
-            cfun: Some(c_ts_query_tree as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"Run a query against the buffer's cached tree, captures verbatim"
-                .as_ptr() as *const _,
         },
         JanetReg {
             name: c"ts/has-tree?".as_ptr() as *const _,

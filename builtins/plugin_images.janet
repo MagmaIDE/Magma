@@ -122,34 +122,3 @@
   [path]
   (plugin/prepare-image path)
   (plugin/run-prepared-image))
-
-# ── Colon verbs ──────────────────────────────────────────────────────────────
-
-(defn colon-plugin-build
-  "Compile a plugin's entry into a loadable image: :plugin-build <name>"
-  [arg]
-  (def name (string/trim (string arg)))
-  (if (= (length name) 0)
-    (print "plugin-build: provide a plugin name")
-    (do
-      (var image nil)
-      (var failure nil)
-      (try
-        (set image (plugin/build name))
-        ([err] (set failure (string err))))
-      (if image
-        (do
-          (print "plugin image built: " image)
-          (print "to ship it, set :entry in the manifest to this .jimage file"))
-        (print "plugin build failed: " failure)))))
-
-(defn colon-plugin-build-all
-  "Build images for every plugin under a root: :plugin-build-all [root]"
-  [arg]
-  (def root (string/trim (string arg)))
-  (def failures (plugin/build-all (if (> (length root) 0) root nil)))
-  (if (= (length failures) 0)
-    (print "all plugins compiled")
-    (do
-      (print "plugin builds failed:")
-      (each f failures (print "  " f)))))

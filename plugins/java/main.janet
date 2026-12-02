@@ -92,3 +92,7 @@
 (keymap/set "g i" "lsp-implementation" :java-mode)
 (keymap/set "space c t" "java-run-test-at-cursor" :java-mode)
 (keymap/set "space c r" "java-run-current-file" :java-mode)
+
+# ── Frameworks ───────────────────────────────────────────────────────────────
+
+(framework/register {:id "spring" :name "Spring Boot" :kind "backend" :files [] :dep-file "pom.xml" :dep-keys ["spring-boot"]})

@@ -86,18 +86,6 @@ fn glyph_widths_range_population() {
 }
 
 #[test]
-fn context_overrides_stored_on_font_config() {
-    let mut fc = FontConfig::default();
-    fc.context_overrides.insert(
-        "prose".to_string(),
-        crate::kernel::state::ContextFont { family: Some("Georgia".to_string()), size: Some(18.0) },
-    );
-    let ctx = fc.context_overrides.get("prose").unwrap();
-    assert_eq!(ctx.family.as_deref(), Some("Georgia"));
-    assert_eq!(ctx.size, Some(18.0));
-}
-
-#[test]
 fn font_changed_flag_starts_false() {
     let ed = helpers::make_editor();
     assert!(!ed.font_changed);

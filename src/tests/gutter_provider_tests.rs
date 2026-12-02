@@ -165,21 +165,6 @@ fn cached_cell_returns_none_for_missing_line() {
     assert!(reg.cached_cell(":git-signs", 0, 99).is_none());
 }
 
-// ── line_number_fn ────────────────────────────────────────────────────────────
-
-#[test]
-fn line_number_fn_is_none_by_default() {
-    let ed = helpers::make_editor();
-    assert!(ed.gutter.line_number_fn.is_none());
-}
-
-#[test]
-fn line_number_fn_can_be_set() {
-    let mut ed = helpers::make_editor();
-    ed.gutter.line_number_fn = Some("gutter-lnum-hybrid".to_string());
-    assert_eq!(ed.gutter.line_number_fn.as_deref(), Some("gutter-lnum-hybrid"));
-}
-
 // ── JanetProvider ─────────────────────────────────────────────────────────────
 
 #[test]

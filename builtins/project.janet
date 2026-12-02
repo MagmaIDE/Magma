@@ -1,39 +1,4 @@
-# Magma project API — Janet helpers for project management (Sprint 4)
-# Loaded by the Rust bridge after all other builtins.
-
-# --- Colon mode verbs ---
-
-(defn colon-project
-  [path]
-  (when (> (length path) 0)
-    (project/set-root (string/trim path))
-    (print "Project root set to: " path)))
-
-
-# :open <dir> — the same flow as the GUI's Open Folder (guarded command:
-# sets root, pushes recent, indexes async).
-(defn colon-open
-  [rest]
-  (def path (string/trim (or rest "")))
-  (if (> (length path) 0)
-    (try
-      (editor/run-command "open-project" path)
-      ([err] (editor/echo err "error")))
-    (editor/echo "Usage: :open <directory>" "error")))
-
-
-(defn colon-project-list
-  [_]
-  (def projs (project/list))
-  (print "Registered projects:")
-  (each p projs
-    (print "  " (get p :name "?") " → " (get p :root "?"))))
-
-
-(defn colon-projects
-  [_]
-  (colon-project-list nil))
-
+# Magma project API — Janet helpers for project management
 
 # --- Auto-detect project root from buffer path ---
 # When a file is opened, walk up the directory tree looking for
@@ -59,7 +24,7 @@
   (while (and (not= dir "") (not= dir "/"))
     (var found false)
     (each marker markers
-      (when (project/path-exists? (string dir "/" marker))
+      (when (editor/fs-exists? (string dir "/" marker))
         (set found true)))
     (if found
       # Stop the walk: only the not-found branch may step the directory,
@@ -93,23 +58,6 @@
     (def pname (get data :project-name ""))
     (print "Indexed " count " files for project: " pname)))
 
-# --- Project detection via colon verb :detect ---
-
-(defn colon-detect
-  [_]
-  (def buf (buffer/current))
-  (when buf
-    (def p (buffer/path buf))
-    (when p
-      (def root (find-project-root p))
-      (if root
-        (do
-          (project/set-root root)
-          (project/push-recent root)
-          (print "Detected project: " (project/name) " at " root))
-        (print "No project root found from " p)))))
-
-
 # --- Workspace detection ---
 # Check for common monorepo workspace markers and populate members.
 
@@ -122,8 +70,8 @@
   (def pnpm-workspace (string root "/pnpm-workspace.yaml"))
   (var members @[])
 
-  (when (project/path-exists? cargo-toml)
-    (def content (project/fs-read cargo-toml))
+  (when (editor/fs-exists? cargo-toml)
+    (def content (try (editor/fs-read cargo-toml) ([_] nil)))
     (when (and content (string/find "[workspace]" content))
       (def lines (string/split "\n" content))
       (var in-workspace false)
@@ -146,13 +94,13 @@
                   (when-let [q2 (string/find "\"" rest)]
                     (def member-name (string/trim (string/slice rest 0 q2)))
                     (def member-root (string root "/" member-name))
-                    (when (and (> (length member-name) 0) (project/path-exists? member-root))
+                    (when (and (> (length member-name) 0) (editor/fs-exists? member-root))
                       (array/push members {:name member-name :root member-root})))))
               (when (string/find "]" trimmed)
                 (set in-members false))))))))
 
-  (when (project/path-exists? package-json)
-    (def content (project/fs-read package-json))
+  (when (editor/fs-exists? package-json)
+    (def content (try (editor/fs-read package-json) ([_] nil)))
     (when content
       (def workspaces (string/find "\"workspaces\"" content))
       (when workspaces
@@ -161,18 +109,18 @@
           (when (and (string/find "\"" trimmed) (string/find "/" trimmed))
             (def member-name (string/replace-all "\"" "" (string/replace-all "," "" (string/trim trimmed))))
             (def member-root (string root "/" member-name))
-            (when (project/path-exists? member-root)
+            (when (editor/fs-exists? member-root)
               (array/push members {:name member-name :root member-root})))))))
 
-  (when (project/path-exists? pnpm-workspace)
-    (def content (project/fs-read pnpm-workspace))
+  (when (editor/fs-exists? pnpm-workspace)
+    (def content (try (editor/fs-read pnpm-workspace) ([_] nil)))
     (when content
       (each line (string/split "\n" content)
         (def trimmed (string/trim line))
         (when (and (string/find "\"" trimmed) (not (string/find ":" trimmed)))
           (def member-name (string/replace-all "\"" "" (string/trim trimmed)))
           (def member-root (string root "/" member-name))
-          (when (project/path-exists? member-root)
+          (when (editor/fs-exists? member-root)
             (array/push members {:name member-name :root member-root}))))))
 
   (when (> (length members) 0)

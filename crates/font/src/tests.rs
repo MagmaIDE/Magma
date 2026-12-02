@@ -10,7 +10,6 @@ fn the_default_config_is_plain_monospace_15() {
     assert!(fc.loaded_fonts.is_empty());
     assert!(fc.fallback.is_empty());
     assert!(fc.glyph_widths.is_empty());
-    assert!(fc.context_overrides.is_empty());
 }
 
 #[test]

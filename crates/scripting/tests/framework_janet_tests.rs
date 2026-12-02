@@ -27,12 +27,11 @@ mod tests {
             assert_eq!(ed.frameworks().rules()[0].id, "custom-fw");
 
             scripting::eval(&format!("(project/set-root \"{root}\")"));
-            scripting::eval("(frameworks/sync-targets)");
+            let detected = scripting::eval_result("(length (project/detect-frameworks))").unwrap();
+            assert!(detected.trim().parse::<usize>().unwrap() >= 1);
 
-            assert!(
-                ed.project_manager.run_configs.named("script:dev").is_some(),
-                "script:dev should be registered as a run config"
-            );
+            let targets = scripting::eval_result("(length (project/discover-targets))").unwrap();
+            assert!(targets.trim().parse::<usize>().unwrap() >= 1);
             let _ = std::fs::remove_dir_all(&dir);
         });
     }

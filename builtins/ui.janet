@@ -54,7 +54,7 @@
         (let [home (or (os/getenv "HOME") "")
               path (string home "/.config/magma/themes/" name ".janet")]
           (if (editor/fs-exists? path)
-            (ui/load-theme path)
+            (editor/load-file path)
             (editor/echo (string "Theme not found: " name) "error")))))))
 
 # ── Editor-ready: defaults ────────────────────────────────────────────────────

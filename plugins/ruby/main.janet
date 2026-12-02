@@ -112,3 +112,7 @@
 (keymap/set "space c a" "ruby-toggle-test-file" :ruby-mode)
 (keymap/set "space c t" "ruby-run-test-at-cursor" :ruby-mode)
 (keymap/set "space c r" "ruby-run-current-file" :ruby-mode)
+
+# ── Frameworks ───────────────────────────────────────────────────────────────
+
+(framework/register {:id "rails" :name "Ruby on Rails" :kind "backend" :files ["config/routes.rb"] :dep-file "Gemfile" :dep-keys ["rails"]})

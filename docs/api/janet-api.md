@@ -14,8 +14,6 @@ Format: `### (namespace/fn-name arg …)` → return-type
 - [face/ — Named Faces and Styles](#face--named-faces-and-styles)
 - [font/ — Font Configuration](#font--font-configuration)
 - [icons/ — Icon Packs](#icons--icon-packs)
-- [mark-ring/ — Position Mark Ring](#mark-ring--position-mark-ring)
-- [module/ — Plugin Search Path](#module--plugin-search-path)
 - [notify/ — Notification Center](#notify--notification-center)
 - [option/ — Editor Options](#option--editor-options)
 - [overlay/ — Floating Overlays](#overlay--floating-overlays)
@@ -25,13 +23,11 @@ Format: `### (namespace/fn-name arg …)` → return-type
 - [search/ — Search State](#search--search-state)
 - [Editor commands — buffer search, tasks, zoom, and GUI requests](#editor-commands--buffer-search-tasks-zoom-and-gui-requests)
 - [selection/ — Visual Selection](#selection--visual-selection)
-- [surface/ — Render Surface](#surface--render-surface)
 - [ui/ — UI Configuration](#ui--ui-configuration)
 - [event/ — Event System](#event--event-system)
 - [db/ — Declarative Database Providers](#db--declarative-database-providers)
 - [fs/ — Filesystem Primitives](#fs--filesystem-primitives)
 - [gutter/ — Gutter Provider Architecture (Phase 7)](#gutter--gutter-provider-architecture-phase-7)
-- [input/ — Modal Input Policy](#input--modal-input-policy)
 - [keymap/ — Keymap System](#keymap--keymap-system)
 - [lsp/ — Language Server Protocol](#lsp--language-server-protocol)
 - [net/ — Network Primitives](#net--network-primitives)
@@ -46,7 +42,6 @@ Format: `### (namespace/fn-name arg …)` → return-type
 - [ts/ — Tree-sitter Integration](#ts--tree-sitter-integration)
 - [vc/ — Version Control](#vc--version-control)
 - [window/ — Window Management](#window--window-management)
-- [magma/ — General Utility Functions](#magma--general-utility-functions)
 - [semantic/ — Semantic Engine](#semantic--semantic-engine)
 - [debug/ — Debug System (Phase 6)](#debug--debug-system-phase-6)
 - [workspace/ — Workspace Persistence (Phase 8)](#workspace--workspace-persistence-phase-8)
@@ -126,10 +121,6 @@ UTF-16 code units as the language-server protocol requires.
 Return the byte offset of an LSP `(line, UTF-16 column)` position — the
 inverse of `buffer/lsp-position`. Positions past the line or document
 clamp.
-
-### `(buffer/len slab)` → integer
-
-Return the total byte length of the buffer.
 
 ### `(buffer/name slab)` → string
 
@@ -330,10 +321,6 @@ Return true if the command is registered.
 
 Functions that operate on the editor as a whole: mode, running state, theme, focused buffer, I/O, input dispatch, and eval.
 
-### `(editor/mode)` → string
-
-Return the current mode name: `"NORMAL"`, `"INSERT"`, `"VISUAL"`, etc.
-
 ### `(editor/mode-detail)` → table
 
 Return a table with mode details: `:name`, and `:anchor`/`:selection-kind` when a selection is active.
@@ -458,18 +445,6 @@ Restore a previously saved window tree. No-op if `name` was not saved.
 
 Return an array of all saved layout names.
 
-### `(editor/pending-operator)` → string or nil
-
-Return the pending Vim operator (`"d"`, `"c"`, `"y"`, etc.), or nil.
-
-### `(editor/pending-count)` → integer
-
-Return the accumulated pending count.
-
-### `(editor/pending-prefix)` → string or nil
-
-Return the current pending key prefix (e.g. `"g"`, `"ctrl-w"`), or nil.
-
 ### `(editor/eval expr)` → string
 
 Evaluate the Janet expression `expr` and return the printed result. Errors are returned as strings.
@@ -516,10 +491,6 @@ Define or redefine a named face. `style-table` accepts `:fg [r g b]`, `:bg [r g 
 
 Return the style table for a named face, or nil.
 
-### `(face/make-style style-table)` → integer
-
-Create a one-off anonymous style and return an integer handle usable as a face name.
-
 ### `(face/scope-face scope-prefix face-name)` → nil
 
 Register a TextMate-style scope prefix → face name mapping.
@@ -552,10 +523,6 @@ Load a `.ttf`/`.otf` font file and register it under `alias`. Emits `font-change
 
 Set the ordered fallback font list. Emits `font-changed`.
 
-### `(font/set-context context {:family f :size s})` → nil
-
-Store a per-context font override keyed by `context`. Emits `font-changed`.
-
 ### `(font/set-ligatures bool)` → nil
 
 Enable or disable font ligatures. Emits `font-changed`.
@@ -571,10 +538,6 @@ Override the display-column width for every codepoint in the inclusive range `[s
 ### `(font/set-nerd-font bool)` → nil
 
 When true, pre-populate the glyph-width table with width 2 for standard Nerd Font ranges.
-
-### `(font/invalidate)` → nil
-
-Mark the GPU glyph atlas as dirty so it is rebuilt on the next frame.
 
 ---
 
@@ -611,38 +574,6 @@ Load a VS Code icon-theme pack from a manifest file or a directory
 holding one; bare names are resolved against the icon-pack search dirs.
 Records the pack in the `icon-pack` option so it persists.  Signals an
 error when the pack cannot be read.
-
-## mark-ring/ — Position Mark Ring
-
-### `(mark-ring/push path offset)` → nil
-
-Push a `(path, byte-offset)` position onto the mark ring (max 100 entries).
-
-### `(mark-ring/pop)` → `{:path p :offset n}` or nil
-
-Remove and return the most recent mark ring entry, or nil.
-
-### `(mark-ring/peek)` → `{:path p :offset n}` or nil
-
-Return the most recent mark ring entry without removing it, or nil.
-
-### `(mark-ring/len)` → integer
-
-Return the number of entries in the mark ring.
-
----
-
-## module/ — Plugin Search Path
-
-### `(module/path)` → `[path …]`
-
-Return the list of plugin search directories.
-
-### `(module/path-add path)` → nil
-
-Append `path` to the plugin search list. Idempotent.
-
----
 
 ## notify/ — Notification Center
 
@@ -808,43 +739,7 @@ Clear the current selection. Emits `selection-cleared`.
 
 ---
 
-## surface/ — Render Surface
-
-### `(surface/set-cell x y char face-name)` → nil
-
-Write one character to the current render surface at (x, y). Only valid inside a `render-frame` handler.
-
-### `(surface/set-text x y text face-name)` → nil
-
-Write a string to the render surface starting at (x, y). Only valid inside a `render-frame` handler.
-
-### `(surface/size)` → `{:width n :height n}`
-
-Return the render surface dimensions. Only valid inside a `render-frame` handler.
-
----
-
 ## ui/ — UI Configuration
-
-### `(ui/set-modeline fn-name)` → nil
-
-Set the Janet command whose return value replaces the built-in status bar text. Pass nil to restore the default.
-
-### `(ui/modeline)` → string or nil
-
-Return the current modeline function name, or nil.
-
-### `(ui/load-theme path)` → nil
-
-Evaluate the Janet theme file at `path`.
-
-### `(ui/set-tab-bar bool)` → nil
-
-When true, reserve the top row for a tab bar and emit `render-tab-bar`.
-
-### `(ui/tab-bar-enabled)` → bool
-
-Return whether the tab bar row is currently enabled.
 
 ### `(ui/register-tool-window id title side &opt icon)` → `:ok`
 
@@ -956,66 +851,6 @@ Return all registered providers in render order.
 
 Set the icons drawn by the `:folding` provider. `open` and `closed` are single-character strings; `face` is the face name for styling. Defaults are the fold chevrons `▾` (open) and `▸` (collapsed).
 
-### `(gutter/set-line-number-format fn-name)` → nil
-
-Set a Janet command invoked per visible line to produce the line-number string. Pass nil to restore the built-in format.
-
----
-
-## input/ — Modal Input Policy
-
-### `(input/register-operator key line-cmd)` → nil
-
-Register `key` as a Vim operator. `line-cmd` is run when the key is doubled.
-
-### `(input/clear-operators)` → nil
-
-Remove all registered operators.
-
-### `(input/get-operator key)` → string or nil
-
-Return the line-command for `key`, or nil.
-
-### `(input/register-prefix key)` → nil
-
-Register `key` as a two-key prefix.
-
-### `(input/unregister-prefix key)` → nil
-
-Remove a prefix registration.
-
-### `(input/clear-prefixes)` → nil
-
-Remove all prefix registrations.
-
-### `(input/registered-prefix? key)` → bool
-
-Return true if `key` is a registered prefix.
-
-### `(input/register-motion key cmd)` → nil
-
-Register `key` as a motion. `cmd` is executed when composed with an operator.
-
-### `(input/unregister-motion key)` → nil
-
-Remove a motion registration.
-
-### `(input/clear-motions)` → nil
-
-Remove all motion registrations.
-
-### `(input/get-motion key)` → string or nil
-
-Return the command name for motion `key`, or nil.
-
-### `(input/register-char-capture key callback-cmd)` → nil
-
-Register `key` as a char-capture prefix (used for `f`, `t`, `r`, `m`, `q`, `@`, etc.).
-
-### `(input/unregister-char-capture key)` → nil
-
-Remove a char-capture registration.
-
 ---
 
 ## keymap/ — Keymap System
@@ -1047,10 +882,6 @@ Remove a named layer from the active keymap stack.
 ### `(keymap/list-layers)` → `[string …]`
 
 Return an array of currently active layer names.
-
-### `(keymap/list-layer layer)` → `[[key cmd] …]`
-
-Return all key→command pairs registered in the named layer.
 
 ---
 
@@ -1303,14 +1134,6 @@ Remove a project from the registry. Emits `project-closed` if it was the active 
 
 Return all registered projects.
 
-### `(project/path-exists? path)` → bool
-
-Return true if a file or directory exists at `path`.
-
-### `(project/fs-read path)` → string or nil
-
-Read a file's content as a string, or nil on failure.
-
 ### `(project/current)` → `{:name :root :language :run-configs :active-config}` or nil
 
 Return a table describing the active project: `:run-configs` lists the
@@ -1467,10 +1290,6 @@ generic `tree_sitter_language`, or the symbol named by the registering
 language spec's `:grammar-symbol`.  The grammar is ABI-validated on load; an
 incompatible one is refused with an error rather than failing later parses.
 
-### `(ts/has-language name)` → bool
-
-Return true if a grammar is loaded in the tree-sitter registry under `name`.
-
 ### `(ts/grammar-lib-path root lang)` → string or nil
 
 Resolve the grammar shared library a plugin ships for `lang` under plugin
@@ -1527,17 +1346,6 @@ described exactly (a pure insertion), and anything else — no cached tree,
 a deletion or multi-edit feed, a tree past the change-retention window —
 reparses whole.  Returns nil when there is no usable tree or the query does
 not compile against the buffer's grammar.
-
-### `(ts/query-tree buf-id query-src)` → `[[start end capture] …]` or nil
-
-Run a query against the buffer's cached tree with the same incremental
-reparse as `ts/highlight`, but capture names come back verbatim with no
-scope promotion.  The general mechanism behind the per-mode query features
-(folds, and later textobjects or indents).
-
-### `(ts/parse buf-id)` → bool
-
-Return true if a tree-sitter language is assigned to the buffer (alias for `ts/has-tree?`).
 
 ### `(ts/query buf-id query-string)` → `[[start end scope-name] …]` or nil
 
@@ -1623,14 +1431,6 @@ following the cursor horizontally until it moves again.
 ### `(window/unpin-scroll id)` → nil
 
 Release the pinned scroll offset; cursor-following scroll resumes.
-
----
-
-## magma/ — General Utility Functions
-
-### `(magma/time-now)` → string
-
-Return the current local time as `"YYYY-MM-DD HH:MM:SS"`.
 
 ---
 

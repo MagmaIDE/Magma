@@ -175,28 +175,6 @@ fn set_fold_icons_defaults_from_gutter_janet() {
     });
 }
 
-// ── gutter/set-line-number-format ────────────────────────────────────────────
-
-#[test]
-fn set_line_number_format_stores_fn_name() {
-    janet_test!(ed, {
-        scripting::eval(r#"(gutter/set-line-number-format "gutter-lnum-relative")"#);
-        assert_eq!(
-            ed.gutter.line_number_fn.as_deref(),
-            Some("gutter-lnum-relative")
-        );
-    });
-}
-
-#[test]
-fn set_line_number_format_nil_clears_fn() {
-    janet_test!(ed, {
-        scripting::eval(r#"(gutter/set-line-number-format "gutter-lnum-absolute")"#);
-        scripting::eval(r#"(gutter/set-line-number-format nil)"#);
-        assert!(ed.gutter.line_number_fn.is_none());
-    });
-}
-
 // ── :run-gutter (main entry-point play icon) ─────────────────────────────────
 
 #[test]

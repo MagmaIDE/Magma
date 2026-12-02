@@ -30,10 +30,10 @@ fn ts_has_tree_returns_false_by_default() {
     });
 }
 
-// ── ts/parse without grammar returns false ────────────────────────────
+// ── ts/has-tree? reflects ts/set-language ───────────────────────────────
 
 #[test]
-fn ts_parse_without_grammar_returns_false() {
+fn ts_has_tree_reflects_set_language() {
     let _lock = helpers::acquire_janet_lock();
     let mut ed = helpers::make_editor_with_buffer("fn main() {}");
     scripting::init(&mut ed);
@@ -41,8 +41,8 @@ fn ts_parse_without_grammar_returns_false() {
     let key = helpers::focused_key(&ed);
 
     let _ = scripting::eval(&format!("(ts/set-language {} \"rust\")", key));
-    let result = scripting::eval(&format!("(ts/parse {})", key));
-    assert_eq!(result, "ok");
+    let result = scripting::eval_result(&format!("(ts/has-tree? {})", key)).unwrap();
+    assert_eq!(result, "true");
 }
 
 // ── ts/query without tree returns nil ─────────────────────────────────

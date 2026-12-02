@@ -121,7 +121,7 @@
         nil))
     (when registry-name
       (ts/set-language buf-id registry-name)
-      (ts/parse buf-id))))
+      (ts/has-tree? buf-id))))
 
 # Auto-highlight a buffer using tree-sitter.
 # (ts/highlight-buffer buf-id) — runs the mode's query and sets the

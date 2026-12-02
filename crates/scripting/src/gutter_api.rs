@@ -179,24 +179,6 @@ unsafe extern "C-unwind" fn c_set_fold_icons(argc: i32, argv: *mut Janet) -> Jan
     }
 }
 
-// ── gutter/set-line-number-format ─────────────────────────────────────────────
-
-unsafe extern "C-unwind" fn c_set_line_number_format(argc: i32, argv: *mut Janet) -> Janet {
-    with_editor(|ed| unsafe {
-        if argc > 0 {
-            let v = *argv.add(0);
-            if janet_checktype(v, JanetType_JANET_NIL) != 0 {
-                ed.gutter.line_number_fn = None;
-            } else {
-                ed.gutter.line_number_fn = conv::get_str(argc, argv, 0);
-            }
-        } else {
-            ed.gutter.line_number_fn = None;
-        }
-        conv::nil()
-    })
-}
-
 // ── Registration ─────────────────────────────────────────────────────────────
 
 pub fn register() -> Vec<JanetReg> {
@@ -225,11 +207,6 @@ pub fn register() -> Vec<JanetReg> {
             name: c"gutter/set-fold-icons".as_ptr() as *const _,
             cfun: Some(c_set_fold_icons),
             documentation: c"(gutter/set-fold-icons open closed face) → nil — set fold-open and fold-closed gutter icons".as_ptr() as *const _,
-        },
-        JanetReg {
-            name: c"gutter/set-line-number-format".as_ptr() as *const _,
-            cfun: Some(c_set_line_number_format),
-            documentation: c"(gutter/set-line-number-format fn-name) → nil — set a custom Janet command to format line numbers".as_ptr() as *const _,
         },
     ]
 }

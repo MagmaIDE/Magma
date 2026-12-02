@@ -1,46 +1,7 @@
-//! Janet API for UI customisation: theme loading and per-buffer header lines.
+//! Janet API for UI customisation: per-buffer header lines.
 
 use super::{conv, with_editor, with_editor_try};
 use evil_janet::*;
-use kernel::extension::Capability;
-
-// ── Theme ─────────────────────────────────────────────────────────────────────
-
-/// (ui/load-theme path)
-///
-/// Evaluate a Janet theme file that calls `face/define` and theme setup
-/// functions.  The file path is resolved as-is.
-unsafe extern "C-unwind" fn c_load_theme(argc: i32, argv: *mut Janet) -> Janet {
-    if !super::extension_api::check_capability(&Capability::Filesystem) {
-        conv::signal_err("ui/load-theme requires the Filesystem capability");
-    }
-    let Some(path) = (unsafe { conv::get_str(argc, argv, 0) }) else {
-        conv::signal_err("ui/load-theme requires a path")
-    };
-    match std::fs::read_to_string(&path) {
-        Ok(source) => {
-            let c_name = match std::ffi::CString::new(path.as_str()) {
-                Ok(s) => s,
-                Err(_) => conv::signal_err("ui/load-theme: invalid path"),
-            };
-            let c_source = match std::ffi::CString::new(source.as_str()) {
-                Ok(s) => s,
-                Err(_) => conv::signal_err("ui/load-theme: source contains null byte"),
-            };
-            unsafe {
-                let mut result = std::mem::MaybeUninit::<Janet>::zeroed();
-                janet_dostring(
-                    janet_core_env(std::ptr::null_mut()),
-                    c_source.as_ptr(),
-                    c_name.as_ptr(),
-                    result.as_mut_ptr(),
-                );
-            }
-            conv::nil()
-        }
-        Err(e) => conv::signal_err(&format!("ui/load-theme: {e}")),
-    }
-}
 
 // ── Buffer header line ────────────────────────────────────────────────────────
 
@@ -86,11 +47,6 @@ unsafe extern "C-unwind" fn c_buffer_header_line(argc: i32, argv: *mut Janet) ->
 
 pub fn register() -> Vec<JanetReg> {
     vec![
-        JanetReg {
-            name: c"ui/load-theme".as_ptr() as *const _,
-            cfun: Some(c_load_theme),
-            documentation: c"Evaluate a Janet theme file".as_ptr() as *const _,
-        },
         JanetReg {
             name: c"buffer/set-header-line".as_ptr() as *const _,
             cfun: Some(c_buffer_set_header_line),

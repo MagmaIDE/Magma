@@ -51,7 +51,13 @@
       (put result k v)))
   result)
 
-# magma/time-now is provided as a C function registered in ecosystem_api.rs
+(defn magma/time-now
+  "Return the current local time as YYYY-MM-DD HH:MM:SS."
+  []
+  (def d (os/date nil true))
+  (string/format "%04d-%02d-%02d %02d:%02d:%02d"
+                 (d :year) (+ (d :month) 1) (+ (d :month-day) 1)
+                 (d :hours) (d :minutes) (d :seconds)))
 
 (defn magma/debug-log
   "Print a debug message to stderr."

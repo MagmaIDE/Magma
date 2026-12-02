@@ -95,3 +95,7 @@
     (when (> (length manifests) 0)
       (editor/log-message
         (string "[docker] detected " (length manifests) " Kubernetes manifest(s)")))))
+
+# ── Frameworks ───────────────────────────────────────────────────────────────
+
+(framework/register {:id "docker-compose" :name "Docker Compose" :kind "infra" :files ["docker-compose.yml" "docker-compose.yaml" "compose.yml" "compose.yaml"]})

@@ -113,7 +113,7 @@ fn opened_file_of_declared_extension_gets_the_language() {
         // The mode activated through the extension map on buffer-created…
         let state = scripting::eval_result(
             r#"(let [buf (buffer/current)]
-                 (string (buffer/major-mode buf) "|" (ts/parse buf)))"#,
+                 (string (buffer/major-mode buf) "|" (ts/has-tree? buf)))"#,
         )
         .unwrap_or_default();
         assert_eq!(state, r#""tiny-mode|true""#);

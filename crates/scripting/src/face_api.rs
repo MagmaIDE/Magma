@@ -138,19 +138,6 @@ unsafe extern "C-unwind" fn c_editor_face(argc: i32, argv: *mut Janet) -> Janet 
     })
 }
 
-/// (editor/make-style {:fg [r g b] :bg [r g b] :bold bool …}) → integer handle
-unsafe extern "C-unwind" fn c_editor_make_style(argc: i32, argv: *mut Janet) -> Janet {
-    with_editor(|ed| unsafe {
-        if argc < 1 {
-            conv::signal_err("editor/make-style requires a style table")
-        }
-        let style = parse_style(*argv.add(0));
-        let id = ed.next_buffer_id as i32;
-        ed.faces.insert(format!("__style_{}", id), style);
-        conv::integer(id)
-    })
-}
-
 /// (editor/scope-face scope-prefix face-name)
 unsafe extern "C-unwind" fn c_editor_scope_face(argc: i32, argv: *mut Janet) -> Janet {
     with_editor(|ed| unsafe {
@@ -194,14 +181,6 @@ pub fn register() -> Vec<JanetReg> {
             name: c"face/get".as_ptr() as *const _,
             cfun: Some(c_editor_face as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
             documentation: c"Return a face's style table, or nil".as_ptr() as *const _,
-        },
-        JanetReg {
-            name: c"face/make-style".as_ptr() as *const _,
-            cfun: Some(
-                c_editor_make_style as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
-            ),
-            documentation: c"Create a one-off style and return an integer handle".as_ptr()
-                as *const _,
         },
         JanetReg {
             name: c"face/scope-face".as_ptr() as *const _,

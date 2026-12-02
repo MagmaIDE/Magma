@@ -1,144 +1,80 @@
 # Magma built-in initialization
-# editor_keybindings.janet is loaded before this file, so the standard
-# editor keybindings are already active.
+# editor_keybindings.janet and theme.janet are loaded before this file.
 
-# The following sub-modules are registered as builtins in Rust
-# (janet_bridge::init) and are loaded immediately after this file.  They
-# are listed here for visibility / load-order documentation:
-#
-#   builtins/magma_utils.janet         (defines magma/trim, magma-api-version, etc.)
-#   builtins/scroll_commands.janet
-#   builtins/indent_commands.janet     (uses magma/trim defined above)
-#   builtins/multi_cursor.janet
-#   builtins/major_modes.janet         (language major-mode detection)
-#   builtins/icons.janet               (default file-icon pack + overrides)
-#   builtins/plugin_loader.janet       (defines `require`)
+# --- Default themes (Magma Dark & Magma Light) ----------------------------
 
-# --- Default faces (Sprint 6) ---------------------------------------------
-# Faces are named styles used by syntax highlighting, LSP semantic tokens,
-# and any extension that needs per-token styling.
+(def magma-dark
+  {:name "magma-dark" :label "Magma Dark" :mode "dark"
+   :chrome {:chrome [24 25 28] :surface-panel [37 39 43] :surface [30 31 34]
+            :fill-muted [57 59 64] :fill [67 69 74] :fill-strong [78 81 87]
+            :text-faint [111 115 122] :text-muted [157 160 168]
+            :text-secondary [206 208 214] :text-primary [223 225 229]
+            :accent [234 88 50] :accent-muted [200 120 90]
+            :danger [247 84 100] :success [84 145 89] :warning [214 174 88]
+            :border [57 59 64] :tab-active [44 44 47] :tab-hover [37 38 42]
+            :selection [46 67 110]}
+   :syntax {:keyword [207 142 109] :string [106 171 115] :comment [122 126 133]
+            :type [185 188 209] :function [86 168 245] :variable [188 190 196]
+            :constant [42 172 184] :operator [169 183 198]
+            :punctuation [169 183 198] :error [247 84 100] :warning [214 174 88]}
+   :terminal {:fg [223 225 229] :bg [30 31 34] :cursor [234 88 50]
+              :ansi [[0 0 0] [250 83 85] [18 110 0] [194 195 0]
+                     [69 129 235] [250 84 255] [51 194 193] [173 173 173]
+                     [85 85 85] [251 113 114] [103 255 79] [255 255 0]
+                     [109 157 252] [251 130 255] [96 212 213] [238 238 238]]}})
+
+(def magma-light
+  {:name "magma-light" :label "Magma Light" :mode "light"
+   :chrome {:chrome [247 248 250] :surface-panel [240 241 244] :surface [255 255 255]
+            :fill-muted [235 236 240] :fill [223 225 229] :fill-strong [207 209 214]
+            :text-faint [140 140 140] :text-muted [108 112 126]
+            :text-secondary [56 58 66] :text-primary [30 31 34]
+            :accent [214 46 1] :accent-muted [230 120 90]
+            :danger [219 59 75] :success [32 138 60] :warning [194 125 0]
+            :border [209 209 209] :tab-active [252 252 253] :tab-hover [249 250 252]
+            :selection [207 224 255]}
+   :syntax {:keyword [0 51 179] :string [6 125 23] :comment [140 140 140]
+            :type [0 98 122] :function [0 98 122] :variable [30 31 34]
+            :constant [23 80 235] :operator [30 31 34]
+            :punctuation [30 31 34] :error [219 59 75] :warning [194 125 0]}
+   :terminal {:fg [30 31 34] :bg [255 255 255] :cursor [214 46 1]
+              :ansi [[0 0 0] [219 59 75] [32 138 60] [194 125 0]
+                     [53 116 240] [166 38 190] [0 135 175] [108 112 126]
+                     [140 140 140] [229 80 95] [60 168 88] [214 152 32]
+                     [90 140 240] [190 90 210] [36 160 200] [30 31 34]]}})
+
+(theme/define magma-dark)
+(theme/define magma-light)
+
+# --- Default faces (Magma Dark) -------------------------------------------
 # Users override these via (face/define) in their init.janet.
 
-# --- Catppuccin Mocha (default theme) -------------------------------------
-# https://github.com/catppuccin/catppuccin
-
-(def catppuccin-mocha
-  {:rosewater [245 224 220]
-   :flamingo  [242 205 205]
-   :pink      [245 194 231]
-   :mauve     [203 166 247]
-   :red       [243 139 168]
-   :maroon    [235 160 172]
-   :peach     [250 179 135]
-   :yellow    [249 226 175]
-   :green     [166 227 161]
-   :teal      [148 226 213]
-   :sky       [137 220 235]
-   :sapphire  [116 199 236]
-   :blue      [137 180 250]
-   :lavender  [180 190 254]
-   :text      [205 214 244]
-   :subtext0  [166 173 200]
-   :overlay0  [108 112 134]
-   :surface2  [88 91 112]
-   :base      [30 30 46]})
-
-(face/define "keyword-face"
-  {:fg (catppuccin-mocha :mauve) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-(face/define "string-face"
-  {:fg (catppuccin-mocha :green) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-(face/define "comment-face"
-  {:fg (catppuccin-mocha :overlay0) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-(face/define "type-face"
-  {:fg (catppuccin-mocha :blue) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-(face/define "function-face"
-  {:fg (catppuccin-mocha :peach) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-(face/define "variable-face"
-  {:fg (catppuccin-mocha :text) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-(face/define "constant-face"
-  {:fg (catppuccin-mocha :yellow) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-(face/define "operator-face"
-  {:fg (catppuccin-mocha :sky) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-(face/define "punctuation-face"
-  {:fg (catppuccin-mocha :subtext0) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-# Semantic-only distinctions — faces with no tree-sitter capture today.
-# Macros read apart from plain calls (sapphire vs peach), lifetimes apart
-# from constants (teal vs yellow), generic parameters apart from the types
-# they parameterize (lavender vs blue).
-(face/define "macro-face"
-  {:fg (catppuccin-mocha :sapphire) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-(face/define "lifetime-face"
-  {:fg (catppuccin-mocha :teal) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-(face/define "type-parameter-face"
-  {:fg (catppuccin-mocha :lavender) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-# IntelliJ-style semantic distinctions: identity colors above, and
-# style-only faces below — same foreground, different weight — so a
-# declaration reads as bold where its uses read normal, a mutable binding
-# reads bold, a parameter leans italic, a trait leans italic in its own
-# hue, and unsafe code never looks ordinary.
-(face/define "declaration-face"
-  {:fg (catppuccin-mocha :text) :bg (catppuccin-mocha :base)
-   :bold true :italic false :underline false :strikethrough false :dim false})
-
-(face/define "mutable-face"
-  {:fg (catppuccin-mocha :text) :bg (catppuccin-mocha :base)
-   :bold true :italic false :underline false :strikethrough false :dim false})
-
-(face/define "parameter-face"
-  {:fg (catppuccin-mocha :text) :bg (catppuccin-mocha :base)
-   :bold false :italic true :underline false :strikethrough false :dim false})
-
-(face/define "trait-face"
-  {:fg (catppuccin-mocha :rosewater) :bg (catppuccin-mocha :base)
-   :bold false :italic true :underline false :strikethrough false :dim false})
-
-(face/define "field-face"
-  {:fg (catppuccin-mocha :flamingo) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-(face/define "unsafe-face"
-  {:fg (catppuccin-mocha :maroon) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-(face/define "error-face"
-  {:fg (catppuccin-mocha :red) :bg (catppuccin-mocha :base)
-   :bold true :italic false :underline false :strikethrough false :dim false})
-
-(face/define "warning-face"
-  {:fg (catppuccin-mocha :peach) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-# Dead code and deprecations — the semantic-highlight targets.  Unused
-# code greys out exactly like comments (overlay0); deprecated code keeps
-# the grey but strikes through.
-(face/define "unused-face"
-  {:fg (catppuccin-mocha :overlay0) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough false :dim false})
-
-(face/define "deprecated-face"
-  {:fg (catppuccin-mocha :overlay0) :bg (catppuccin-mocha :base)
-   :bold false :italic false :underline false :strikethrough true :dim false})
+(let [bg (get-in magma-dark [:chrome :surface])
+      s  (magma-dark :syntax)
+      def-face (fn [name fg &opt bold italic strike]
+                 (face/define name
+                   {:fg fg :bg bg
+                    :bold (truthy? bold) :italic (truthy? italic)
+                    :underline false :strikethrough (truthy? strike) :dim false}))]
+  (def-face "keyword-face"        (s :keyword))
+  (def-face "string-face"         (s :string))
+  (def-face "comment-face"        (s :comment) false true)
+  (def-face "type-face"           (s :type))
+  (def-face "function-face"       (s :function))
+  (def-face "variable-face"       (s :variable))
+  (def-face "constant-face"       (s :constant))
+  (def-face "operator-face"       (s :operator))
+  (def-face "punctuation-face"    (s :punctuation))
+  (def-face "macro-face"          (s :function))
+  (def-face "lifetime-face"       (s :constant))
+  (def-face "type-parameter-face" (s :type))
+  (def-face "declaration-face"    (s :variable) true)
+  (def-face "mutable-face"        (s :variable) true)
+  (def-face "parameter-face"      (s :variable) false true)
+  (def-face "trait-face"          (s :type) false true)
+  (def-face "field-face"          (s :variable))
+  (def-face "unsafe-face"         (s :error))
+  (def-face "error-face"          (s :error) true)
+  (def-face "warning-face"        (s :warning))
+  (def-face "unused-face"         (s :comment))
+  (def-face "deprecated-face"     (s :comment) false false true))

@@ -56,16 +56,12 @@ pub fn next_theme(ed: &Editor, current: &str) -> String {
         return "magma-dark".to_string();
     };
     let other = mode.opposite();
-    if let Some(owner) = ed
-        .themes
-        .resolve(current)
-        .and_then(|d| d.owner.clone())
-        .or_else(|| current.strip_prefix("magma-").map(|_| "magma".to_string()))
+    if let Some(cur_def) = ed.themes.resolve(current)
         && let Some(sibling) = ed
             .themes
             .list()
             .iter()
-            .find(|d| d.owner.as_deref() == Some(owner.as_str()) && d.mode == other)
+            .find(|d| d.owner == cur_def.owner && d.mode == other)
     {
         return sibling.name.clone();
     }
@@ -183,7 +179,7 @@ pub fn apply_editor(ed: &mut Editor, p: &Palette) {
     set("icon-inverse", p.surface);
 
     // Every face the Janet defaults define must be overridden here: they ship
-    // with the dark Catppuccin background, which shows up as dark patches
+    // with the dark Magma background, which shows up as dark patches
     // behind text on light themes.
     let s = &p.syntax;
     let (v, c) = (s.variable, s.comment);

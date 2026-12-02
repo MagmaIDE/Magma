@@ -138,16 +138,3 @@ fn editor_set_font_fallback_updates_list() {
         assert_eq!(ed.font_config.fallback, vec!["NerdFont", "Emoji"]);
     });
 }
-
-// ── editor/set-font-context ───────────────────────────────────────────────────
-
-#[test]
-fn editor_set_font_context_stores_override() {
-    janet_test!(ed, {
-        let result = scripting::eval(r#"(font/set-context "prose" {:family "Georgia" :size 18})"#);
-        assert_eq!(result, "ok");
-        let ctx = ed.font_config.context_overrides.get("prose").unwrap();
-        assert_eq!(ctx.family.as_deref(), Some("Georgia"));
-        assert_eq!(ctx.size, Some(18.0));
-    });
-}

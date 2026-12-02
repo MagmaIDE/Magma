@@ -94,23 +94,6 @@ fn ctrl_v_binds_native_paste() {
 }
 
 #[test]
-fn ctrl_o_still_means_jump_back_in_normal_mode() {
-    // The review's finding: the GUI hijacked ctrl-o and vim's jump-back
-    // silently vanished.  It is restored; the GUI takes no ctrl-p.
-    janet_test!(ed, {
-        enter_normal_mode(&mut ed);
-        assert_eq!(
-            ed.keymaps.resolve("ctrl-o").as_deref(),
-            Some("mark-ring-jump-back")
-        );
-        assert_eq!(
-            ed.keymaps.resolve("ctrl-i").as_deref(),
-            Some("mark-ring-jump-forward")
-        );
-    });
-}
-
-#[test]
 fn horizontal_scroll_chords_resolve_in_normal_mode() {
     janet_test!(ed, {
         enter_normal_mode(&mut ed);
