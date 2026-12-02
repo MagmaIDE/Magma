@@ -57,7 +57,6 @@ How Magma's kernel, shell, and runtime fit together:
 - [`examples/init.janet`](examples/init.janet) — starter user configuration
 - [`examples/vim.janet`](examples/vim.janet) — example modal editing layer built on Magma's mode/keymap API
 
-## Contributing & History
+## Contributing
 
 - [Agent & Contributor Working Instructions](../AGENTS.md) — architecture rules and sprint completion gates
-- [Archive](archive/README.md) — historical engineering audits, architecture/UX reviews, and past redesign plans
