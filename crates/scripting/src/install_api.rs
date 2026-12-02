@@ -10,8 +10,8 @@
 
 use super::conv;
 use super::with_editor;
-use kernel::extension::Capability;
 use evil_janet::*;
+use kernel::extension::Capability;
 
 /// `(install/fetch name kind id spec)` → work-id
 ///
@@ -47,34 +47,36 @@ unsafe extern "C-unwind" fn c_install_fetch(argc: i32, argv: *mut Janet) -> Jane
         let downloads = kernel::state::persist::state_dir().join("downloads");
         let work_name = format!("Downloading {name}");
         let bg_event = bg.clone();
-        let work_id = ed.scheduler.submit_fn(work_name, &bg, move |progress, cancel| {
-            if cancel.is_cancelled() {
-                return Err("cancelled".into());
-            }
-            let mut report = |done: u64, total: u64| progress.report(done, total.max(1));
-            match install::install(&spec, &downloads, &kind, &id, &mut report) {
-                Ok(path) => {
-                    bg_event.send_event(kernel::runtime::BackgroundEvent::InstallFinished {
-                        name: name.clone(),
-                        kind: kind.clone(),
-                        id: id.clone(),
-                        path: path.to_string_lossy().into_owned(),
-                        error: None,
-                    });
-                    Ok(())
+        let work_id = ed
+            .scheduler
+            .submit_fn(work_name, &bg, move |progress, cancel| {
+                if cancel.is_cancelled() {
+                    return Err("cancelled".into());
                 }
-                Err(e) => {
-                    bg_event.send_event(kernel::runtime::BackgroundEvent::InstallFinished {
-                        name: name.clone(),
-                        kind: kind.clone(),
-                        id: id.clone(),
-                        path: String::new(),
-                        error: Some(e),
-                    });
-                    Err("install failed (see the install-failed event)".into())
+                let mut report = |done: u64, total: u64| progress.report(done, total.max(1));
+                match install::install(&spec, &downloads, &kind, &id, &mut report) {
+                    Ok(path) => {
+                        bg_event.send_event(kernel::runtime::BackgroundEvent::InstallFinished {
+                            name: name.clone(),
+                            kind: kind.clone(),
+                            id: id.clone(),
+                            path: path.to_string_lossy().into_owned(),
+                            error: None,
+                        });
+                        Ok(())
+                    }
+                    Err(e) => {
+                        bg_event.send_event(kernel::runtime::BackgroundEvent::InstallFinished {
+                            name: name.clone(),
+                            kind: kind.clone(),
+                            id: id.clone(),
+                            path: String::new(),
+                            error: Some(e),
+                        });
+                        Err("install failed (see the install-failed event)".into())
+                    }
                 }
-            }
-        });
+            });
         conv::integer(work_id as i32)
     })
 }
@@ -88,8 +90,7 @@ unsafe fn parse_spec(spec: Janet) -> Option<install::InstallSpec> {
         let url = super::jtable::get_str(spec, "url")?;
         let sha256 = super::jtable::get_str(spec, "sha256")?;
         let bin = super::jtable::get_str(spec, "bin")?;
-        let format =
-            install::Format::parse(&super::jtable::get_str(spec, "format")?).ok()?;
+        let format = install::Format::parse(&super::jtable::get_str(spec, "format")?).ok()?;
         Some(install::InstallSpec {
             url,
             sha256,

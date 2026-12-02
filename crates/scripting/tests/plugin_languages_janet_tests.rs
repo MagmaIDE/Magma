@@ -1,6 +1,5 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 // Project language coverage: every language the project contains gets its
 // plugin offered, and accepting lights up buffers that were already open.
@@ -51,8 +50,10 @@ fn bootstrap(root: &std::path::Path) {
 }
 
 fn loaded(name: &str) -> String {
-    scripting::eval_result(&format!(r#"(string (get (plugin/status "{name}") :loaded))"#))
-        .unwrap_or_default()
+    scripting::eval_result(&format!(
+        r#"(string (get (plugin/status "{name}") :loaded))"#
+    ))
+    .unwrap_or_default()
 }
 
 #[test]
@@ -66,7 +67,10 @@ fn project_languages_counts_files_per_language() {
                  (string (get t "zzpla") "/" (length t)))"#,
         )
         .unwrap_or_default();
-        assert_eq!(got, r#""2/1""#, "two zpa files, one language, unknown ignored");
+        assert_eq!(
+            got, r#""2/1""#,
+            "two zpa files, one language, unknown ignored"
+        );
         std::fs::remove_dir_all(&root).ok();
     });
 }
@@ -83,17 +87,28 @@ fn finished_walk_offers_every_unloaded_language_in_one_question() {
         scripting::eval(r#"(event/emit "file-indexed" {"count" "3"})"#);
         ed.dispatch_events_scoped();
 
-        let pending = scripting::eval_result(r#"(string (offer/pending "plugin" "zzpl-b,zzpl-c"))"#)
-            .unwrap_or_default();
-        assert_eq!(pending, r#""true""#, "one combined offer for both languages");
-        assert_eq!(loaded("zzpl-b"), r#""false""#, "nothing loads before the yes");
+        let pending =
+            scripting::eval_result(r#"(string (offer/pending "plugin" "zzpl-b,zzpl-c"))"#)
+                .unwrap_or_default();
+        assert_eq!(
+            pending, r#""true""#,
+            "one combined offer for both languages"
+        );
+        assert_eq!(
+            loaded("zzpl-b"),
+            r#""false""#,
+            "nothing loads before the yes"
+        );
 
         // A buffer of one of those languages must not stack a second ask.
         scripting::eval(r#"(event/emit "buffer-created" {"buffer-id" "999" "path" "/p/x.zpb"})"#);
         ed.dispatch_events_scoped();
         let single = scripting::eval_result(r#"(string (offer/pending "plugin" "zzpl-b"))"#)
             .unwrap_or_default();
-        assert_eq!(single, r#""false""#, "already offered in the project question");
+        assert_eq!(
+            single, r#""false""#,
+            "already offered in the project question"
+        );
         std::fs::remove_dir_all(&root).ok();
     });
 }
@@ -109,7 +124,15 @@ fn accepting_enables_all_and_relights_open_buffers() {
         // Opened before the plugin loads: no mode exists yet.
         let buf = ed.create_buffer_from_str("x.zpd", "hello\n");
         ed.buffers.get(buf).unwrap().lock().unwrap().path = Some("/p/x.zpd".into());
-        let before = ed.buffers.get(buf).unwrap().lock().unwrap().major_mode.name().to_string();
+        let before = ed
+            .buffers
+            .get(buf)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .major_mode
+            .name()
+            .to_string();
         assert_ne!(before, "zzpld-mode");
 
         kernel::command::execute_command_line(&mut ed, "offer-resolved plugin zzpl-d,zzpl-e yes")
@@ -118,7 +141,15 @@ fn accepting_enables_all_and_relights_open_buffers() {
 
         assert_eq!(loaded("zzpl-d"), r#""true""#);
         assert_eq!(loaded("zzpl-e"), r#""true""#);
-        let after = ed.buffers.get(buf).unwrap().lock().unwrap().major_mode.name().to_string();
+        let after = ed
+            .buffers
+            .get(buf)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .major_mode
+            .name()
+            .to_string();
         assert_eq!(after, "zzpld-mode", "the open buffer picks up its new mode");
         std::fs::remove_dir_all(&root).ok();
     });
@@ -137,7 +168,10 @@ fn declining_remembers_each_plugin() {
         ed.dispatch_events_scoped();
         let pending = scripting::eval_result(r#"(string (offer/pending "plugin" "zzpl-f"))"#)
             .unwrap_or_default();
-        assert_eq!(pending, r#""false""#, "a declined plugin is not asked again");
+        assert_eq!(
+            pending, r#""false""#,
+            "a declined plugin is not asked again"
+        );
         assert_eq!(loaded("zzpl-f"), r#""false""#);
         std::fs::remove_dir_all(&root).ok();
     });

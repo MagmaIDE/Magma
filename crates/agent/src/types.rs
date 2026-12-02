@@ -78,6 +78,7 @@ impl AgentMode {
         }
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Self {
         match s.trim().to_ascii_lowercase().as_str() {
             "ask" => AgentMode::Ask,
@@ -314,7 +315,11 @@ impl AgentManager {
     pub fn rename_session(&mut self, id: u64, title: impl Into<String>) -> bool {
         if let Some(s) = self.sessions.get_mut(&id) {
             let trimmed = title.into().trim().to_string();
-            s.custom_title = if trimmed.is_empty() { None } else { Some(trimmed) };
+            s.custom_title = if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed)
+            };
             true
         } else {
             false
@@ -595,9 +600,18 @@ impl AgentManager {
         summary: String,
         queued: Vec<crate::llm::ToolCall>,
     ) -> bool {
-        self.park_for_approval_with_preview(id, call, summary, "command".into(), String::new(), String::new(), queued)
+        self.park_for_approval_with_preview(
+            id,
+            call,
+            summary,
+            "command".into(),
+            String::new(),
+            String::new(),
+            queued,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn park_for_approval_with_preview(
         &mut self,
         id: u64,

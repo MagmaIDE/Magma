@@ -3,8 +3,6 @@ mod helpers;
 // Janet-side tests for project sessions: opening a project restores the
 // recorded working state automatically.
 
-use scripting;
-
 #[test]
 fn open_project_restores_the_previous_session() {
     janet_test!(ed, {

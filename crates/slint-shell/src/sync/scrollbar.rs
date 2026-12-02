@@ -13,7 +13,10 @@ pub fn thumb(total_lines: usize, visible_rows: usize, top: usize) -> (f32, f32) 
         return (1.0, 0.0);
     }
     let size = (visible / (max_top as f32 + visible)).clamp(0.0, 1.0);
-    (size, (top.min(max_top) as f32 / max_top as f32).clamp(0.0, 1.0))
+    (
+        size,
+        (top.min(max_top) as f32 / max_top as f32).clamp(0.0, 1.0),
+    )
 }
 
 /// Top line for a track fraction dragged by the user.

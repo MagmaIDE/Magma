@@ -6,8 +6,6 @@ mod helpers;
 // moves on), and nothing in the behavior suites notices — so this gate runs
 // the Janet parser over each file, including plugins/.
 
-use scripting;
-
 const PARSE_HELPER: &str = r#"
 (defn parse-ok? [path]
   (def p (parser/new))

@@ -141,8 +141,8 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let weak = app.as_weak();
         app.on_agent_reasoning_changed(move |label| {
             let mut s = state.borrow_mut();
-            if let Some(level) = kernel::agent::connections::selected_model_of(&s.editor)
-                .and_then(|m| {
+            if let Some(level) =
+                kernel::agent::connections::selected_model_of(&s.editor).and_then(|m| {
                     m.reasoning
                         .levels()
                         .iter()
@@ -150,9 +150,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                         .cloned()
                 })
             {
-                s.editor
-                    .options
-                    .insert("agent.reasoning".into(), level.id);
+                s.editor.options.insert("agent.reasoning".into(), level.id);
                 kernel::state::persist::save_settings(&s.editor);
             }
             refresh(&weak, &mut s);

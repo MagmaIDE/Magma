@@ -280,11 +280,14 @@ mod tests {
         assert_eq!(imgs.len(), 1);
         assert_eq!(imgs[0].display_name(), "postgres:16");
 
-        let vols = parse_volumes_jsonl(r#"{"Name":"pgdata","Driver":"local","Mountpoint":"/var/lib"}"#);
+        let vols =
+            parse_volumes_jsonl(r#"{"Name":"pgdata","Driver":"local","Mountpoint":"/var/lib"}"#);
         assert_eq!(vols.len(), 1);
         assert_eq!(vols[0].name, "pgdata");
 
-        let nets = parse_networks_jsonl(r#"{"ID":"net1","Name":"bridge","Driver":"bridge","Scope":"local"}"#);
+        let nets = parse_networks_jsonl(
+            r#"{"ID":"net1","Name":"bridge","Driver":"bridge","Scope":"local"}"#,
+        );
         assert_eq!(nets.len(), 1);
         assert_eq!(nets[0].name, "bridge");
     }

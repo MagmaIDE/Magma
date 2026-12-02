@@ -458,10 +458,12 @@ unsafe extern "C-unwind" fn c_lsp_sync_kind(argc: i32, argv: *mut Janet) -> Jane
             Some(l) => l.to_string(),
             None => return conv::nil(),
         };
-        with_editor(|ed| match ed.lsp.get(&language).and_then(|s| s.sync_kind()) {
-            Some(kind) => conv::integer(kind as i32),
-            None => conv::nil(),
-        })
+        with_editor(
+            |ed| match ed.lsp.get(&language).and_then(|s| s.sync_kind()) {
+                Some(kind) => conv::integer(kind as i32),
+                None => conv::nil(),
+            },
+        )
     }
 }
 

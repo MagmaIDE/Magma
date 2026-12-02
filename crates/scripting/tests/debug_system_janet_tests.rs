@@ -2,8 +2,6 @@
 mod helpers;
 // Janet integration tests for the Debug System (Phase 6).
 
-use scripting;
-
 // ── debug/session ─────────────────────────────────────────────────────────────
 
 #[test]
@@ -159,7 +157,9 @@ fn gutter_click_breakpoint_stores_one_based_line() {
             .providers
             .iter()
             .take_while(|p| p.name() != ":breakpoints")
-            .map(|p| kernel::render::gutter::GutterRegistry::provider_width(p.as_ref(), lines) as u16)
+            .map(|p| {
+                kernel::render::gutter::GutterRegistry::provider_width(p.as_ref(), lines) as u16
+            })
             .sum();
         let click = kernel::input::event::MouseEvent {
             kind: kernel::input::event::MouseEventKind::Click,

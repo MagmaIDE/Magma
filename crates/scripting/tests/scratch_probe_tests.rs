@@ -1,6 +1,5 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 #[test]
 fn probe_syntax_event_path() {

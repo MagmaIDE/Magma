@@ -41,12 +41,49 @@ fn every_default_binding_names_a_registered_command() {
 fn default_bindings_resolve() {
     janet_test!(ed, {
         for key in [
-            "left", "right", "up", "down", "home", "end", "page-up", "page-down", "backspace",
-            "delete", "return", "tab", "esc", "ctrl-c", "ctrl-x", "ctrl-v", "ctrl-a", "ctrl-f",
-            "ctrl-h", "ctrl-s", "ctrl-z", "ctrl-w", "ctrl-q", "ctrl-p", "ctrl-n", "ctrl-space",
-            "ctrl-]", "ctrl-o", "ctrl-i", "ctrl-l", "ctrl-=", "ctrl--", "ctrl-0", "ctrl-shift-f",
-            "ctrl-shift-o", "ctrl-shift-p", "ctrl-shift-z", "shift-left", "shift-right",
-            "shift-up", "shift-down", "shift-home", "shift-end",
+            "left",
+            "right",
+            "up",
+            "down",
+            "home",
+            "end",
+            "page-up",
+            "page-down",
+            "backspace",
+            "delete",
+            "return",
+            "tab",
+            "esc",
+            "ctrl-c",
+            "ctrl-x",
+            "ctrl-v",
+            "ctrl-a",
+            "ctrl-f",
+            "ctrl-h",
+            "ctrl-s",
+            "ctrl-z",
+            "ctrl-w",
+            "ctrl-q",
+            "ctrl-p",
+            "ctrl-n",
+            "ctrl-space",
+            "ctrl-]",
+            "ctrl-o",
+            "ctrl-i",
+            "ctrl-l",
+            "ctrl-=",
+            "ctrl--",
+            "ctrl-0",
+            "ctrl-shift-f",
+            "ctrl-shift-o",
+            "ctrl-shift-p",
+            "ctrl-shift-z",
+            "shift-left",
+            "shift-right",
+            "shift-up",
+            "shift-down",
+            "shift-home",
+            "shift-end",
         ] {
             assert_eq!(
                 ed.keymaps.resolve_for_buffer(key, Some(0)),
@@ -76,7 +113,11 @@ fn arrow_keys_move_the_cursor() {
         dispatch_key(&mut ed, "right");
         dispatch_key(&mut ed, "right");
         dispatch_key(&mut ed, "down");
-        assert_eq!(helpers::cursor(&ed), 8, "down keeps the column (line 2 col 2)");
+        assert_eq!(
+            helpers::cursor(&ed),
+            8,
+            "down keeps the column (line 2 col 2)"
+        );
         dispatch_key(&mut ed, "up");
         assert_eq!(helpers::cursor(&ed), 2);
     });
@@ -105,7 +146,11 @@ fn editing_keys_edit() {
         assert_eq!(helpers::buf_text(&ed), "hell", "cut removes the selection");
         // … and paste them back.
         dispatch_key(&mut ed, "ctrl-v");
-        assert_eq!(helpers::buf_text(&ed), "hello\n", "paste restores the cut text");
+        assert_eq!(
+            helpers::buf_text(&ed),
+            "hello\n",
+            "paste restores the cut text"
+        );
         assert!(ed.selection.is_none(), "paste clears the selection");
     });
 }

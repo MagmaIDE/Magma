@@ -34,9 +34,8 @@ pub(super) fn sync_k8s_tab(app: &AppWindow, state: &mut AppState) {
     app.set_containers_k8s_namespace(active_ns.into());
 
     let filter = state.containers_filter.trim().to_ascii_lowercase();
-    let matches_filter = |haystack: &str| {
-        filter.is_empty() || haystack.to_ascii_lowercase().contains(&filter)
-    };
+    let matches_filter =
+        |haystack: &str| filter.is_empty() || haystack.to_ascii_lowercase().contains(&filter);
 
     let mut rows = Vec::new();
 

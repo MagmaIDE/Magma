@@ -40,9 +40,7 @@ pub(crate) fn scan(text: &str, rules: &FallbackRules) -> Vec<Range> {
             if face != "keyword-face" && face != "constant-face" {
                 return true;
             }
-            !shielded
-                .iter()
-                .any(|(ps, pe)| *start < *pe && *ps < *end)
+            !shielded.iter().any(|(ps, pe)| *start < *pe && *ps < *end)
         });
     }
 
@@ -62,10 +60,8 @@ fn scan_keywords(text: &str, rules: &FallbackRules, out: &mut Vec<Range>) {
             if !prev_word {
                 start = i;
             }
-        } else if prev_word {
-            if rules.keywords.contains(&text[start..i]) {
-                out.push((start, i, "keyword-face".to_string()));
-            }
+        } else if prev_word && rules.keywords.contains(&text[start..i]) {
+            out.push((start, i, "keyword-face".to_string()));
         }
         prev_word = is_word_char(c);
     }
@@ -222,10 +218,7 @@ line" c"#,
         let out = scan("let s = \"let\";", &r);
         assert_eq!(
             out,
-            vec![
-                (0, 3, "keyword-face".into()),
-                (8, 13, "string-face".into())
-            ],
+            vec![(0, 3, "keyword-face".into()), (8, 13, "string-face".into())],
             "keywords inside a string literal must not paint over it"
         );
     }

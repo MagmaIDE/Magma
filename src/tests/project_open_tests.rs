@@ -169,8 +169,7 @@ fn session_buffers_stream_in_and_the_recorded_focus_wins() {
         .focused_window()
         .and_then(|wid| ed.view_tree.buffer(wid))
         .and_then(|key| ed.buffers.get(key))
-        .map(|arc| arc.lock().unwrap_or_else(|e| e.into_inner()).path.clone())
-        .flatten();
+        .and_then(|arc| arc.lock().unwrap_or_else(|e| e.into_inner()).path.clone());
     assert_eq!(
         focused_path.map(|p| p.ends_with("focus.rs")),
         Some(true),
@@ -703,7 +702,10 @@ fn session_persists_and_restores_split_panes() {
         "the split fork exists again after restore"
     );
     let (_, view) = ed2.window_views.iter().next().unwrap();
-    assert_eq!(view.buffer.lock().unwrap().path.as_deref(), Some(b_path.as_str()));
+    assert_eq!(
+        view.buffer.lock().unwrap().path.as_deref(),
+        Some(b_path.as_str())
+    );
 
     let _ = std::fs::remove_dir_all(&root);
     let _ = a_key;

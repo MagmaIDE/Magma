@@ -133,9 +133,12 @@ fn task_history_tracks_all_runs_and_supports_select_and_close() {
     let id1 = ed
         .task_scheduler
         .define("build".into(), "make".into(), Default::default(), vec![]);
-    let id2 = ed
-        .task_scheduler
-        .define("test".into(), "make test".into(), Default::default(), vec![]);
+    let id2 = ed.task_scheduler.define(
+        "test".into(),
+        "make test".into(),
+        Default::default(),
+        vec![],
+    );
     if let Some(t) = ed.task_scheduler.tasks.get_mut(&id1) {
         t.status = kernel::task::TaskStatus::Running;
     }
@@ -161,7 +164,11 @@ fn task_history_tracks_all_runs_and_supports_select_and_close() {
             duration_ms: 100,
         }),
     );
-    assert_eq!(ed.task_history.runs.len(), 1, "completed run updates running slot in-place");
+    assert_eq!(
+        ed.task_history.runs.len(),
+        1,
+        "completed run updates running slot in-place"
+    );
     assert_eq!(ed.task_history.runs[0].outcome, TaskOutcome::Success);
 
     if let Some(t) = ed.task_scheduler.tasks.get_mut(&id2) {

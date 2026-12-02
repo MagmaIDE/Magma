@@ -236,7 +236,10 @@ impl View for EditorView {
                 let text = buf.slice(0, buf.len());
                 db::split_statements(&text)
                     .into_iter()
-                    .map(|s| buf.position_of(first_sql_code_offset(&text, s.start, s.end)).line)
+                    .map(|s| {
+                        buf.position_of(first_sql_code_offset(&text, s.start, s.end))
+                            .line
+                    })
                     .collect()
             } else {
                 std::collections::HashSet::new()
@@ -260,7 +263,7 @@ impl View for EditorView {
         // No whole-document copy is made to render a viewport (§9.1).
         // Row construction is pure buffer/fold logic, independent of Editor.
         let rows: Vec<VisibleRow> =
-            build_visible_rows(&*buf, folds, scroll_top, visible_lines, total_lines);
+            build_visible_rows(&buf, folds, scroll_top, visible_lines, total_lines);
 
         let mut display_row = 0usize;
         for row in &rows {
@@ -470,63 +473,63 @@ impl View for EditorView {
             || ctx.cursor == CursorPaint::Overlay;
         let cursor_screen_col = cursor_col
             + crate::render::decorations::inline_shift_at(editor, buf_id, cursor_line, cursor_col);
-        if is_focused && stamp_caret {
-            if let Some(vis_row) = cursor_vis_row
-                && vis_row < visible_lines
-                && cursor_screen_col >= scroll_left
-                && cursor_screen_col - scroll_left < content_cols
-            {
-                let sx = content_x + (cursor_screen_col - scroll_left) as u16;
-                let sy = row_offset + vis_row as u16;
-                let (cr, cg, cb) = editor.theme_color("cursor");
-                let orig = surface.cell(sx, sy).cloned();
-                let ch = orig.as_ref().map(|c| c.ch).unwrap_or(' ');
-                let (br, bg, bb) = orig
-                    .as_ref()
-                    .map(|c| c.style.bg)
-                    .unwrap_or_else(|| editor.theme_color("bg"));
-                let (fr, fg, fb) = orig
-                    .as_ref()
-                    .map(|c| c.style.fg)
-                    .unwrap_or_else(|| editor.theme_color("fg"));
-                let shape = editor.cursor_shape.as_str();
-                let (final_ch, final_style) = match shape {
-                    "block" => (
-                        ' ',
-                        Style {
-                            fg: (cr, cg, cb),
-                            bg: (cr, cg, cb),
-                            ..Default::default()
-                        },
-                    ),
-                    "underline" => (
-                        ch,
-                        Style {
-                            fg: (fr, fg, fb),
-                            bg: (br, bg, bb),
-                            underline: true,
-                            ..Default::default()
-                        },
-                    ),
-                    _ if ch == ' ' || ch.is_control() => (
-                        ' ',
-                        Style {
-                            fg: (cr, cg, cb),
-                            bg: (cr, cg, cb),
-                            ..Default::default()
-                        },
-                    ),
-                    _ => (
-                        ch,
-                        Style {
-                            fg: (cr, cg, cb),
-                            bg: (br, bg, bb),
-                            ..Default::default()
-                        },
-                    ),
-                };
-                surface.set_cell(sx, sy, final_ch, Some(final_style));
-            }
+        if is_focused
+            && stamp_caret
+            && let Some(vis_row) = cursor_vis_row
+            && vis_row < visible_lines
+            && cursor_screen_col >= scroll_left
+            && cursor_screen_col - scroll_left < content_cols
+        {
+            let sx = content_x + (cursor_screen_col - scroll_left) as u16;
+            let sy = row_offset + vis_row as u16;
+            let (cr, cg, cb) = editor.theme_color("cursor");
+            let orig = surface.cell(sx, sy).cloned();
+            let ch = orig.as_ref().map(|c| c.ch).unwrap_or(' ');
+            let (br, bg, bb) = orig
+                .as_ref()
+                .map(|c| c.style.bg)
+                .unwrap_or_else(|| editor.theme_color("bg"));
+            let (fr, fg, fb) = orig
+                .as_ref()
+                .map(|c| c.style.fg)
+                .unwrap_or_else(|| editor.theme_color("fg"));
+            let shape = editor.cursor_shape.as_str();
+            let (final_ch, final_style) = match shape {
+                "block" => (
+                    ' ',
+                    Style {
+                        fg: (cr, cg, cb),
+                        bg: (cr, cg, cb),
+                        ..Default::default()
+                    },
+                ),
+                "underline" => (
+                    ch,
+                    Style {
+                        fg: (fr, fg, fb),
+                        bg: (br, bg, bb),
+                        underline: true,
+                        ..Default::default()
+                    },
+                ),
+                _ if ch == ' ' || ch.is_control() => (
+                    ' ',
+                    Style {
+                        fg: (cr, cg, cb),
+                        bg: (cr, cg, cb),
+                        ..Default::default()
+                    },
+                ),
+                _ => (
+                    ch,
+                    Style {
+                        fg: (cr, cg, cb),
+                        bg: (br, bg, bb),
+                        ..Default::default()
+                    },
+                ),
+            };
+            surface.set_cell(sx, sy, final_ch, Some(final_style));
         }
 
         // Extra-cursor marks are grid content, not caret policy: they must

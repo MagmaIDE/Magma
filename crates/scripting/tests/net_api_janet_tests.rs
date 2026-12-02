@@ -1,6 +1,5 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 fn setup_background_editor() -> kernel::state::Editor {
     let mut ed = kernel::state::Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));

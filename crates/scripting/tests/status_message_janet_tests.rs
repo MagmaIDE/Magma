@@ -3,7 +3,6 @@ mod helpers;
 // editor/echo — Janet-side transient status + durable log.
 
 use kernel::state::MessageKind;
-use scripting;
 
 #[test]
 fn echo_defaults_to_info_and_logs() {

@@ -3,7 +3,6 @@ mod helpers;
 
 use kernel::runtime::{BackgroundEvent, process_background_event};
 use kernel::task::{Event as TaskEvent, TaskItemKind, TaskOutcome, TaskStatus};
-use scripting;
 
 #[test]
 fn task_register_and_unregister_parser() {
@@ -14,7 +13,10 @@ fn task_register_and_unregister_parser() {
                  (fn [ctx] @{:status :success :title "Custom ok" :summary "fast" :items @[]}))"#,
         );
         let list = scripting::eval_result(r#"(string/join (task/parsers) ",")"#).unwrap();
-        assert!(list.contains("custom"), "registered parser must be listed: {list}");
+        assert!(
+            list.contains("custom"),
+            "registered parser must be listed: {list}"
+        );
 
         let title = scripting::eval_result(
             r#"((task/parse-output @{:command "mytool" :args @[] :exit-code 0 :stdout "" :stderr "" :duration-ms 50}) :title)"#,
@@ -54,8 +56,7 @@ fn rust_plugin_parses_cargo_build_success_and_failure() {
     let _lock = scripting::JANET_VM_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    let mut ed =
-        kernel::state::Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));
+    let mut ed = kernel::state::Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));
     kernel::command::builtin::register_builtin_commands(&mut ed);
     ed.project_manager.project.root = Some(std::path::PathBuf::from("/repo"));
     scripting::init(&mut ed);
@@ -67,9 +68,9 @@ fn rust_plugin_parses_cargo_build_success_and_failure() {
     });
 
     // 1. Clean cargo build -> Success, no noisy items
-    let build_id = ed
-        .task_scheduler
-        .define("build".into(), "cargo".into(), Default::default(), vec![]);
+    let build_id =
+        ed.task_scheduler
+            .define("build".into(), "cargo".into(), Default::default(), vec![]);
     if let Some(t) = ed.task_scheduler.tasks.get_mut(&build_id) {
         t.args = vec!["build".into()];
         t.status = TaskStatus::Running;
@@ -89,7 +90,10 @@ fn rust_plugin_parses_cargo_build_success_and_failure() {
     assert_eq!(ok_res.outcome, TaskOutcome::Success);
     assert_eq!(ok_res.kind, "build");
     assert_eq!(ok_res.title, "Build succeeded");
-    assert!(ok_res.items.is_empty(), "clean build must have no error items");
+    assert!(
+        ok_res.items.is_empty(),
+        "clean build must have no error items"
+    );
 
     // 2. Failed cargo build -> concise error message + details hidden in `details`
     if let Some(t) = ed.task_scheduler.tasks.get_mut(&build_id) {
@@ -116,7 +120,10 @@ error: aborting due to 1 previous error
             duration_ms: 650,
         }),
     );
-    let err_res = ed.last_task_result.as_ref().expect("error result populated");
+    let err_res = ed
+        .last_task_result
+        .as_ref()
+        .expect("error result populated");
     assert_eq!(err_res.outcome, TaskOutcome::Failed);
     assert_eq!(err_res.title, "Build failed");
     assert_eq!(err_res.items.len(), 1);
@@ -126,7 +133,9 @@ error: aborting due to 1 previous error
     assert_eq!(err_res.items[0].path.as_deref(), Some("/repo/src/main.rs"));
     assert_eq!(err_res.items[0].line, Some(14));
     assert!(
-        err_res.items[0].details.contains("expected `u32`, found `&str`"),
+        err_res.items[0]
+            .details
+            .contains("expected `u32`, found `&str`"),
         "full code frame must live in details"
     );
 }
@@ -136,8 +145,7 @@ fn rust_plugin_parses_cargo_test_pass_and_fail_with_details() {
     let _lock = scripting::JANET_VM_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    let mut ed =
-        kernel::state::Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));
+    let mut ed = kernel::state::Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));
     kernel::command::builtin::register_builtin_commands(&mut ed);
     scripting::init(&mut ed);
 
@@ -147,9 +155,9 @@ fn rust_plugin_parses_cargo_test_pass_and_fail_with_details() {
         scripting::load_file(parser_path.to_str().unwrap()).expect("load rust task_parser.janet");
     });
 
-    let test_id = ed
-        .task_scheduler
-        .define("test".into(), "cargo".into(), Default::default(), vec![]);
+    let test_id =
+        ed.task_scheduler
+            .define("test".into(), "cargo".into(), Default::default(), vec![]);
     if let Some(t) = ed.task_scheduler.tasks.get_mut(&test_id) {
         t.args = vec!["test".into()];
         t.status = TaskStatus::Running;
@@ -214,8 +222,7 @@ fn all_plugin_task_parsers_load_and_parse() {
     let _lock = scripting::JANET_VM_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    let mut ed =
-        kernel::state::Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));
+    let mut ed = kernel::state::Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));
     kernel::command::builtin::register_builtin_commands(&mut ed);
     scripting::init(&mut ed);
 

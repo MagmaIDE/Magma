@@ -9,10 +9,7 @@ mod tests {
     #[test]
     fn framework_register_and_detect_from_janet() {
         janet_test!(ed, {
-            let dir = std::env::temp_dir().join(format!(
-                "magma_fw_janet_{}",
-                std::process::id()
-            ));
+            let dir = std::env::temp_dir().join(format!("magma_fw_janet_{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(
@@ -23,9 +20,9 @@ mod tests {
             std::fs::write(dir.join("astro.config.mjs"), "").unwrap();
 
             let root = dir.to_string_lossy();
-            scripting::eval(&format!(
-                r#"(framework/register {{:id "custom-fw" :name "CustomFW" :kind "web" :files ["astro.config.*"]}})"#
-            ));
+            scripting::eval(
+                r#"(framework/register {:id "custom-fw" :name "CustomFW" :kind "web" :files ["astro.config.*"]})"#,
+            );
             assert_eq!(ed.frameworks.rules().len(), 1);
             assert_eq!(ed.frameworks.rules()[0].id, "custom-fw");
 

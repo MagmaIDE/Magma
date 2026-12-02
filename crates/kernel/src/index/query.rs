@@ -51,5 +51,4 @@ impl IndexStore {
         out.truncate(limit);
         out
     }
-
 }

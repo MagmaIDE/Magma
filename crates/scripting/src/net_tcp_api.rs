@@ -52,26 +52,34 @@ unsafe extern "C-unwind" fn c_tcp_connect(argc: i32, argv: *mut Janet) -> Janet 
                 Ok(s) => s,
                 Err(e) => {
                     debug!("tcp-error id={id} {e}");
-                    logging::LogErr::log_warn(sender.send(kernel::runtime::BackgroundEvent::TcpError {
-                        id,
-                        error: e.to_string(),
-                    }));
+                    logging::LogErr::log_warn(sender.send(
+                        kernel::runtime::BackgroundEvent::TcpError {
+                            id,
+                            error: e.to_string(),
+                        },
+                    ));
                     return;
                 }
             };
             debug!("tcp-connected id={id}");
-            logging::LogErr::log_warn(sender.send(kernel::runtime::BackgroundEvent::TcpConnected { id }));
+            logging::LogErr::log_warn(
+                sender.send(kernel::runtime::BackgroundEvent::TcpConnected { id }),
+            );
             let (reader, mut writer) = stream.into_split();
             let mut lines = BufReader::new(reader).lines();
             let sender_read = sender.clone();
             let read_task = tokio::spawn(async move {
                 while let Ok(Some(line)) = lines.next_line().await {
                     debug!("tcp-data id={id} len={}", line.len());
-                    logging::LogErr::log_warn(sender_read
-                        .send(kernel::runtime::BackgroundEvent::TcpData { id, data: line }));
+                    logging::LogErr::log_warn(
+                        sender_read
+                            .send(kernel::runtime::BackgroundEvent::TcpData { id, data: line }),
+                    );
                 }
                 debug!("tcp-closed id={id}");
-                logging::LogErr::log_warn(sender_read.send(kernel::runtime::BackgroundEvent::TcpClosed { id }));
+                logging::LogErr::log_warn(
+                    sender_read.send(kernel::runtime::BackgroundEvent::TcpClosed { id }),
+                );
             });
             while let Some(msg) = write_rx.recv().await {
                 if writer

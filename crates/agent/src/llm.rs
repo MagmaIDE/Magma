@@ -365,14 +365,12 @@ pub fn system_prompt_for_mode(mode: crate::types::AgentMode) -> String {
              format code snippets in fenced markdown code blocks."
                 .to_string()
         }
-        crate::types::AgentMode::Plan => {
-            "You are Magma's built-in coding architect in Plan mode. \
+        crate::types::AgentMode::Plan => "You are Magma's built-in coding architect in Plan mode. \
              Inspect the codebase using read-only tools and produce a clear, numbered, \
              actionable implementation plan listing the exact files to change and why. \
              Do not claim to have modified any files yet — the user will click Execute Plan \
              to transition into Agent mode."
-                .to_string()
-        }
+            .to_string(),
     }
 }
 

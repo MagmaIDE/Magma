@@ -121,8 +121,7 @@ impl OdbcProviderFactory {
                 version: 1,
                 category: ProviderCategory::Generic,
                 schema: vec![
-                    FormField::new("dsn", "DSN", FormKind::Text)
-                        .with_placeholder("MyDataSource"),
+                    FormField::new("dsn", "DSN", FormKind::Text).with_placeholder("MyDataSource"),
                     FormField::new("connection-string", "Connection String", FormKind::Text)
                         .with_placeholder("Driver={PostgreSQL};Server=localhost;Database=app"),
                     FormField::new("user", "Username", FormKind::Text),
@@ -152,9 +151,9 @@ impl ProviderFactory for OdbcProviderFactory {
     ) -> Result<SessionHandle, String> {
         let _conn_str = build_connection_string(config, credentials)?;
         match probe_driver_manager() {
-            OdbcAvailability::Missing { hint } => Err(format!(
-                "ODBC driver manager not found. {hint}"
-            )),
+            OdbcAvailability::Missing { hint } => {
+                Err(format!("ODBC driver manager not found. {hint}"))
+            }
             OdbcAvailability::Available { library } => Err(format!(
                 "ODBC driver manager detected at {library}, but this binary was built without the optional `odbc` runtime bridge feature (see docs/architecture/odbc-packaging.md)."
             )),
@@ -172,10 +171,7 @@ mod tests {
         let config = ConnectionConfig {
             source_id: 1,
             provider: ProviderId::new("odbc"),
-            params: ConnectionParams::from_pairs([
-                ("dsn", "analytics"),
-                ("user", "alice"),
-            ]),
+            params: ConnectionParams::from_pairs([("dsn", "analytics"), ("user", "alice")]),
         };
         let creds = Credentials::new().with("password", "p@ss;word}1");
         let built = build_connection_string(&config, &creds).expect("build");

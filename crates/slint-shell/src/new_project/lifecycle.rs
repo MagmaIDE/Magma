@@ -55,8 +55,10 @@ mod tests {
 
     #[test]
     fn failure_is_shown_once_then_cleared() {
-        let mut state = NewProjectState::default();
-        state.visible = true;
+        let mut state = NewProjectState {
+            visible: true,
+            ..Default::default()
+        };
         let mut jobs = TemplateJobs::default();
         jobs.last_result = Some(Err("disk full".into()));
         resolve_generation(&mut state, &mut jobs);
@@ -70,8 +72,10 @@ mod tests {
 
     #[test]
     fn in_flight_generation_is_not_resolved() {
-        let mut state = NewProjectState::default();
-        state.visible = true;
+        let mut state = NewProjectState {
+            visible: true,
+            ..Default::default()
+        };
         let mut jobs = TemplateJobs::default();
         jobs.begin("t", "n", "/tmp/n".into(), true);
         jobs.last_result = Some(ok_result());

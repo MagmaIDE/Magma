@@ -8,9 +8,7 @@
 
 mod fetch;
 
-pub use fetch::{
-    decompress_gz, fetch_to_file, finalize_exec, sha256_hex, untar_gz, verify_sha256,
-};
+pub use fetch::{decompress_gz, fetch_to_file, finalize_exec, sha256_hex, untar_gz, verify_sha256};
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -64,13 +62,16 @@ pub fn install_from_file(
 ) -> Result<PathBuf, String> {
     verify_sha256(payload, &spec.sha256)?;
     if dest_dir.exists() {
-        fs::remove_dir_all(dest_dir).map_err(|e| format!("cannot clear {}: {e}", dest_dir.display()))?;
+        fs::remove_dir_all(dest_dir)
+            .map_err(|e| format!("cannot clear {}: {e}", dest_dir.display()))?;
     }
-    fs::create_dir_all(dest_dir).map_err(|e| format!("cannot create {}: {e}", dest_dir.display()))?;
+    fs::create_dir_all(dest_dir)
+        .map_err(|e| format!("cannot create {}: {e}", dest_dir.display()))?;
     match spec.format {
         Format::Raw => {
             let dest = dest_dir.join(&spec.bin);
-            fs::copy(payload, &dest).map_err(|e| format!("cannot install {}: {e}", dest.display()))?;
+            fs::copy(payload, &dest)
+                .map_err(|e| format!("cannot install {}: {e}", dest.display()))?;
             finalize_exec(&dest)?;
             Ok(dest)
         }
@@ -157,7 +158,7 @@ pub fn find_in_slot(slot: &Path, bin: &str) -> Option<PathBuf> {
             (modified, e.path())
         })
         .collect();
-    versions.sort_by(|a, b| b.0.cmp(&a.0));
+    versions.sort_by_key(|b| std::cmp::Reverse(b.0));
     versions
         .iter()
         .find_map(|(_, dir)| find_installed(dir, bin).ok())

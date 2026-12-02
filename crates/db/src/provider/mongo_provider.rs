@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use crate::model::{
-    CatalogNode, ContinuationToken, DataType, DataValue, FieldDescriptor, NodeCapabilities,
-    NodeId, NodeKind, Obj, PageWindow, RecordIdentity, RecordRow, RecordSet, ResourceDescriptor,
+    CatalogNode, ContinuationToken, DataType, DataValue, FieldDescriptor, NodeCapabilities, NodeId,
+    NodeKind, Obj, PageWindow, RecordIdentity, RecordRow, RecordSet, ResourceDescriptor,
     TypeCategory,
 };
 
@@ -81,7 +81,8 @@ impl ProviderFactory for MongoProviderFactory {
     ) -> Result<SessionHandle, String> {
         let (host, port, default_db) = parse_mongo_endpoint(config);
         let mut conn = crate::block_on(MongoConn::connect(&host, port))?;
-        let hello = crate::block_on(conn.command("admin", vec![("ping".into(), DataValue::Int(1))]))?;
+        let hello =
+            crate::block_on(conn.command("admin", vec![("ping".into(), DataValue::Int(1))]))?;
         if hello.get("ok").is_none() {
             return Err("MongoDB ping did not acknowledge".to_string());
         }
@@ -105,13 +106,14 @@ impl ProviderFactory for MongoProviderFactory {
 
 fn parse_mongo_endpoint(config: &ConnectionConfig) -> (String, u16, String) {
     if let Some(url) = config.params.get("url").filter(|s| !s.trim().is_empty()) {
-        let rest = url
-            .trim()
-            .strip_prefix("mongodb://")
-            .unwrap_or(url.trim());
+        let rest = url.trim().strip_prefix("mongodb://").unwrap_or(url.trim());
         let host_part = rest.rsplit_once('@').map(|(_, h)| h).unwrap_or(rest);
         let (hp, db_and_q) = host_part.split_once('/').unwrap_or((host_part, "admin"));
-        let db = db_and_q.split('?').next().filter(|s| !s.is_empty()).unwrap_or("admin");
+        let db = db_and_q
+            .split('?')
+            .next()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("admin");
         let (h, p) = hp.rsplit_once(':').unwrap_or((hp, "27017"));
         return (h.to_string(), p.parse().unwrap_or(27017), db.to_string());
     }
@@ -352,12 +354,18 @@ impl RecordMutator for MongoSession {
                         .cloned()
                         .ok_or_else(|| "MongoDB update requires _id identity".to_string())?;
                     let spec = DataValue::object(Obj::from_pairs([
-                        ("q".into(), DataValue::object(Obj::from_pairs([("_id".into(), id)]))),
+                        (
+                            "q".into(),
+                            DataValue::object(Obj::from_pairs([("_id".into(), id)])),
+                        ),
                         (
                             "u".into(),
                             DataValue::object(Obj::from_pairs([(
                                 "$set".into(),
-                                DataValue::object(Obj::from_pairs([(field.clone(), value.clone())])),
+                                DataValue::object(Obj::from_pairs([(
+                                    field.clone(),
+                                    value.clone(),
+                                )])),
                             )])),
                         ),
                     ]));
@@ -376,7 +384,10 @@ impl RecordMutator for MongoSession {
                         .cloned()
                         .ok_or_else(|| "MongoDB delete requires _id identity".to_string())?;
                     let spec = DataValue::object(Obj::from_pairs([
-                        ("q".into(), DataValue::object(Obj::from_pairs([("_id".into(), id)]))),
+                        (
+                            "q".into(),
+                            DataValue::object(Obj::from_pairs([("_id".into(), id)])),
+                        ),
                         ("limit".into(), DataValue::Int(1)),
                     ]));
                     self.command(

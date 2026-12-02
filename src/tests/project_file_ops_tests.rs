@@ -23,10 +23,10 @@ fn temp_project_dir(tag: &str) -> PathBuf {
     dir
 }
 
-fn test_editor(root: &PathBuf) -> Editor {
+fn test_editor(root: &std::path::Path) -> Editor {
     let mut ed = Editor::new(Box::new(DiskFileSystem::new()));
     builtin::register_builtin_commands(&mut ed);
-    ed.project_manager.project.root = Some(root.clone());
+    ed.project_manager.project.root = Some(root.to_path_buf());
     ed
 }
 
@@ -39,14 +39,12 @@ fn rename_undo_and_redo_tracks_disk_buffers_and_project_files() {
 
     let mut ed = test_editor(&root);
     ed.project_manager.project.files = vec!["src/hello.rs".into()];
-    ed.project_manager.project.files_hash.insert("src/hello.rs".into());
+    ed.project_manager
+        .project
+        .files_hash
+        .insert("src/hello.rs".into());
     let key = ed.create_buffer_from_str("hello.rs", "fn main() {}\n");
-    ed.buffers
-        .get(key)
-        .unwrap()
-        .lock()
-        .unwrap()
-        .path = Some(orig.to_string_lossy().into_owned());
+    ed.buffers.get(key).unwrap().lock().unwrap().path = Some(orig.to_string_lossy().into_owned());
 
     let mut args = HashMap::new();
     args.insert("from".into(), ArgValue::Path("src/hello.rs".into()));
@@ -90,7 +88,10 @@ fn delete_non_empty_dir_can_be_undone_and_redone() {
 
     let mut ed = test_editor(&root);
     ed.project_manager.project.files = vec!["pkg/sub/mod.rs".into()];
-    ed.project_manager.project.files_hash.insert("pkg/sub/mod.rs".into());
+    ed.project_manager
+        .project
+        .files_hash
+        .insert("pkg/sub/mod.rs".into());
 
     let mut args = HashMap::new();
     args.insert("path".into(), ArgValue::Path("pkg".into()));
@@ -105,7 +106,12 @@ fn delete_non_empty_dir_can_be_undone_and_redone() {
         std::fs::read_to_string(&nested).unwrap(),
         "pub const X: i32 = 1;\n"
     );
-    assert!(ed.project_manager.project.files.contains(&"pkg/sub/mod.rs".to_string()));
+    assert!(
+        ed.project_manager
+            .project
+            .files
+            .contains(&"pkg/sub/mod.rs".to_string())
+    );
 
     execute_command(&mut ed, "file-op-redo", &HashMap::new()).unwrap();
     assert!(!root.join("pkg").exists());
@@ -123,7 +129,12 @@ fn create_file_and_create_dir_can_be_undone_and_redone() {
     fargs.insert("path".into(), ArgValue::Path("notes.txt".into()));
     execute_command(&mut ed, "create-file", &fargs).unwrap();
     assert!(root.join("notes.txt").exists());
-    assert!(ed.project_manager.project.files.contains(&"notes.txt".to_string()));
+    assert!(
+        ed.project_manager
+            .project
+            .files
+            .contains(&"notes.txt".to_string())
+    );
 
     let mut dargs = HashMap::new();
     dargs.insert("path".into(), ArgValue::Path("assets/img".into()));
@@ -149,7 +160,12 @@ fn create_file_and_create_dir_can_be_undone_and_redone() {
     // Undo file creation
     execute_command(&mut ed, "file-op-undo", &HashMap::new()).unwrap();
     assert!(!root.join("notes.txt").exists());
-    assert!(!ed.project_manager.project.files.contains(&"notes.txt".to_string()));
+    assert!(
+        !ed.project_manager
+            .project
+            .files
+            .contains(&"notes.txt".to_string())
+    );
 
     // Redo both
     execute_command(&mut ed, "file-op-redo", &HashMap::new()).unwrap();
@@ -206,11 +222,7 @@ fn delete_batch_undoes_and_redoes_atomically() {
     std::fs::write(root.join("dir/c.txt"), "c").unwrap();
 
     let mut ed = test_editor(&root);
-    ed.project_manager.project.files = vec![
-        "a.txt".into(),
-        "b.txt".into(),
-        "dir/c.txt".into(),
-    ];
+    ed.project_manager.project.files = vec!["a.txt".into(), "b.txt".into(), "dir/c.txt".into()];
     ed.project_manager.project.files_hash =
         ed.project_manager.project.files.iter().cloned().collect();
 

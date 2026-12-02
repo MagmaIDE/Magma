@@ -40,7 +40,11 @@ pub(crate) fn resolve_adapter(
             .as_deref()
             .and_then(toolchain::find_extended)
             .or_else(|| detect::find_adapter(language))
-            .or_else(|| toolchain_adapter.as_deref().and_then(toolchain::find_extended))
+            .or_else(|| {
+                toolchain_adapter
+                    .as_deref()
+                    .and_then(toolchain::find_extended)
+            })
             .map(|path| path.to_string_lossy().into_owned()),
     };
     resolved.ok_or_else(|| {
@@ -100,9 +104,12 @@ fn launch_preset(editor: &mut Editor, name: &str) -> Result<(), String> {
         return Err("no background runtime".to_string());
     };
     let toolchains = editor.toolchains.list().to_vec();
-    let id = editor
-        .project_manager
-        .launch_config_with_toolchains(name, &toolchains, &mut editor.task_scheduler, &bg)?;
+    let id = editor.project_manager.launch_config_with_toolchains(
+        name,
+        &toolchains,
+        &mut editor.task_scheduler,
+        &bg,
+    )?;
     crate::run_config::announce_launch(editor, id);
     Ok(())
 }
@@ -114,12 +121,18 @@ pub(super) fn register(editor: &mut Editor) {
     // named "build"/"test", so the buttons run the project's real task
     // instead of a hard-coded `make`.  A project with no detected task
     // gets a sentence, not a foreign build system's failure.
-    cmds.register_fn("task-build", "Run the project's build task", vec![], |editor, _args| {
-        launch_preset(editor, "build")
-    });
-    cmds.register_fn("task-test", "Run the project's tests", vec![], |editor, _args| {
-        launch_preset(editor, "test")
-    });
+    cmds.register_fn(
+        "task-build",
+        "Run the project's build task",
+        vec![],
+        |editor, _args| launch_preset(editor, "build"),
+    );
+    cmds.register_fn(
+        "task-test",
+        "Run the project's tests",
+        vec![],
+        |editor, _args| launch_preset(editor, "test"),
+    );
 
     cmds.register_fn(
         "run-config",
@@ -232,15 +245,18 @@ pub(super) fn register(editor: &mut Editor) {
         },
     );
 
-    cmds.register_fn("debug-config",
+    cmds.register_fn(
+        "debug-config",
         "Start a debug session from a run configuration (default: the active one)",
         vec![
             crate::command::args::ArgSpec::optional(
-                "name", crate::command::args::ArgType::String,
+                "name",
+                crate::command::args::ArgType::String,
                 crate::command::args::ArgValue::String(String::new()),
             ),
             crate::command::args::ArgSpec::optional(
-                "adapter", crate::command::args::ArgType::String,
+                "adapter",
+                crate::command::args::ArgType::String,
                 crate::command::args::ArgValue::String(String::new()),
             ),
         ],
@@ -257,18 +273,26 @@ pub(super) fn register(editor: &mut Editor) {
                     .ok_or_else(|| format!("no run configuration named '{name}'"))?
                     .clone();
                 if !cfg.debuggable {
-                    return Err(format!("run configuration '{name}' is not marked debuggable"));
+                    return Err(format!(
+                        "run configuration '{name}' is not marked debuggable"
+                    ));
                 }
                 cfg
             } else {
                 select_debuggable_config(&editor.project_manager.run_configs)?
             };
             let name = cfg.name.clone();
-            let override_adapter = args.get("adapter").and_then(|a| a.as_string())
+            let override_adapter = args
+                .get("adapter")
+                .and_then(|a| a.as_string())
                 .filter(|a| !a.is_empty());
             let language = editor.project_manager.project.language.clone();
             let adapter = resolve_adapter(editor, &language, override_adapter)?;
-            let root = editor.project_manager.project.root.clone()
+            let root = editor
+                .project_manager
+                .project
+                .root
+                .clone()
                 .ok_or_else(|| "no project open".to_string())?;
 
             let (_, specs) = crate::run_config::option_specs_for(
@@ -299,8 +323,7 @@ mod tests {
         let mut ed = Editor::new(Box::new(crate::storage::disk::DiskFileSystem::new()));
         super::super::register_builtin_commands(&mut ed);
         ed.project_manager.project.language = language.to_string();
-        ed.project_manager.project.root =
-            Some(std::env::temp_dir().join("magma_adapter_tests"));
+        ed.project_manager.project.root = Some(std::env::temp_dir().join("magma_adapter_tests"));
         ed
     }
 
@@ -349,9 +372,11 @@ mod tests {
 
     #[test]
     fn debug_config_falls_back_from_non_debuggable_active_to_run() {
-        let mut mgr = crate::run_config::RunConfigManager::default();
-        mgr.configs = crate::run_config::defaults_for("rust");
-        mgr.active = Some("build".to_string());
+        let mgr = crate::run_config::RunConfigManager {
+            configs: crate::run_config::defaults_for("rust"),
+            active: Some("build".to_string()),
+            ..Default::default()
+        };
         let picked = select_debuggable_config(&mgr).unwrap();
         assert_eq!(picked.name, "run");
         assert!(picked.debuggable);

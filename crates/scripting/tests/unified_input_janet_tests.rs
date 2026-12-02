@@ -1,7 +1,6 @@
 #[macro_use]
 mod helpers;
 use kernel::input::dispatch_key;
-use scripting;
 
 #[test]
 fn on_input_fn_starts_nil() {

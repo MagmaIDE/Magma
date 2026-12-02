@@ -61,21 +61,33 @@ fn resolve_directory_file_and_line() {
     std::fs::write(dir.join("sub/a.txt"), "x").unwrap();
     let root = std::fs::canonicalize(&dir).unwrap();
 
-    let o = Options { paths: vec!["sub".into()], ..Default::default() };
+    let o = Options {
+        paths: vec!["sub".into()],
+        ..Default::default()
+    };
     let l = resolve(&o, &dir).unwrap();
     assert_eq!(l.project, Some(root.join("sub")));
     assert!(l.files.is_empty());
 
-    let o = Options { paths: vec!["sub/a.txt:42:7".into()], ..Default::default() };
+    let o = Options {
+        paths: vec!["sub/a.txt:42:7".into()],
+        ..Default::default()
+    };
     let l = resolve(&o, &dir).unwrap();
     assert_eq!(l.project, Some(root.join("sub")));
     assert_eq!(l.files, vec![(root.join("sub/a.txt"), Some(42))]);
 
-    let o = Options { paths: vec!["sub/a.txt".into(), ".".into()], ..Default::default() };
+    let o = Options {
+        paths: vec!["sub/a.txt".into(), ".".into()],
+        ..Default::default()
+    };
     let l = resolve(&o, &dir).unwrap();
     assert_eq!(l.project, Some(root.clone()));
 
-    let o = Options { paths: vec!["missing".into()], ..Default::default() };
+    let o = Options {
+        paths: vec!["missing".into()],
+        ..Default::default()
+    };
     assert!(resolve(&o, &dir).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -84,15 +96,21 @@ fn resolve_directory_file_and_line() {
 fn server_and_connect_take_optional_addresses() {
     assert_eq!(
         parse(args(&["--server"])).unwrap(),
-        Command::Server { addr: DEFAULT_ADDR.into() }
+        Command::Server {
+            addr: DEFAULT_ADDR.into()
+        }
     );
     assert_eq!(
         parse(args(&["--server", "0.0.0.0:9000"])).unwrap(),
-        Command::Server { addr: "0.0.0.0:9000".into() }
+        Command::Server {
+            addr: "0.0.0.0:9000".into()
+        }
     );
     assert_eq!(
         parse(args(&["--connect=host:1"])).unwrap(),
-        Command::Connect { addr: "host:1".into() }
+        Command::Connect {
+            addr: "host:1".into()
+        }
     );
 }
 

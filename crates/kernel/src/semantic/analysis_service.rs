@@ -112,12 +112,7 @@ mod tests {
     fn analysis_service_runs_inspections_and_publishes_to_snapshot() {
         let mut ed = Editor::new(Box::new(DiskFileSystem));
         let key = ed.create_buffer_from_str("demo.rs", "// FIXME: clean up\nfn ok() {}");
-        ed.buffers
-            .get(key)
-            .unwrap()
-            .lock()
-            .unwrap()
-            .path = Some("/repo/demo.rs".into());
+        ed.buffers.get(key).unwrap().lock().unwrap().path = Some("/repo/demo.rs".into());
 
         AnalysisService::for_editor(&mut ed)
             .inspections

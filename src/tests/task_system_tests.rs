@@ -299,12 +299,11 @@ fn cancelling_a_task_kills_its_grandchildren() {
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut grandchild_pid: Option<i32> = None;
     while Instant::now() < deadline {
-        if let Some(pid) = std::fs::read_to_string(&pid_file).ok().and_then(|s| s.trim().parse::<i32>().ok()) {
-            if unsafe { libc::kill(pid, 0) == 0 } {
+        if let Some(pid) = std::fs::read_to_string(&pid_file).ok().and_then(|s| s.trim().parse::<i32>().ok())
+            && unsafe { libc::kill(pid, 0) == 0 } {
                 grandchild_pid = Some(pid);
                 break;
             }
-        }
         std::thread::sleep(Duration::from_millis(50));
     }
     let pid = grandchild_pid.expect("grandchild never spawned — test fixture broken");

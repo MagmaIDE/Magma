@@ -29,7 +29,10 @@ fn file_path() -> Option<PathBuf> {
 /// a shell-exported key takes precedence without editing any file.
 fn env_override(account: &str) -> Option<String> {
     let provider = account.strip_prefix(SECRET_PREFIX)?;
-    let var = format!("MAGMA_API_KEY_{}", provider.to_uppercase().replace('-', "_"));
+    let var = format!(
+        "MAGMA_API_KEY_{}",
+        provider.to_uppercase().replace('-', "_")
+    );
     std::env::var(&var).ok().filter(|v| !v.is_empty())
 }
 

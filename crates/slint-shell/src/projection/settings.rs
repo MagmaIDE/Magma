@@ -23,7 +23,11 @@ pub fn keybinding_rows(ed: &Editor, query: &str) -> Vec<KeybindRow> {
             rows.push((layer.clone(), key, command));
         }
     }
-    rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.cmp(&b.2)).then_with(|| a.1.cmp(&b.1)));
+    rows.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| a.2.cmp(&b.2))
+            .then_with(|| a.1.cmp(&b.1))
+    });
     rows.into_iter()
         .map(|(layer, key, command)| KeybindRow {
             layer: layer.into(),
@@ -53,9 +57,12 @@ pub fn theme_choices(ed: &Editor) -> Vec<(String, String)> {
     }
     let mut out = Vec::new();
     for owner in owners {
-        for def in ed.themes.list().iter().filter(|d| {
-            d.owner.clone().unwrap_or_default() == owner
-        }) {
+        for def in ed
+            .themes
+            .list()
+            .iter()
+            .filter(|d| d.owner.clone().unwrap_or_default() == owner)
+        {
             out.push((def.label.clone(), def.name.clone()));
         }
     }
@@ -116,10 +123,16 @@ pub fn settings_rows(ed: &Editor, category: i32, filter: &str) -> Vec<SettingsRo
             value: display.into(),
             int_value,
             choices: ModelRc::new(VecModel::from(
-                labels.iter().map(|c| SharedString::from(c.as_str())).collect::<Vec<_>>(),
+                labels
+                    .iter()
+                    .map(|c| SharedString::from(c.as_str()))
+                    .collect::<Vec<_>>(),
             )),
             choice_values: ModelRc::new(VecModel::from(
-                values.iter().map(|c| SharedString::from(c.as_str())).collect::<Vec<_>>(),
+                values
+                    .iter()
+                    .map(|c| SharedString::from(c.as_str()))
+                    .collect::<Vec<_>>(),
             )),
             modified: ed.options.contains_key(spec.name),
         }

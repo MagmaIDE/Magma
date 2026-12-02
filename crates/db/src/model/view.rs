@@ -217,8 +217,16 @@ pub fn render_kv(records: &RecordSet, selected_row: Option<usize>) -> String {
     let mut out = String::new();
     if is_kv_shape(&records.fields) {
         for row in &records.rows {
-            let k = row.values.first().map(DataValue::full_text).unwrap_or_default();
-            let v = row.values.get(1).map(DataValue::full_text).unwrap_or_default();
+            let k = row
+                .values
+                .first()
+                .map(DataValue::full_text)
+                .unwrap_or_default();
+            let v = row
+                .values
+                .get(1)
+                .map(DataValue::full_text)
+                .unwrap_or_default();
             let _ = writeln!(out, "{k} = {v}");
         }
         return out;
@@ -300,7 +308,9 @@ pub fn render_value_viewer(value: &DataValue) -> String {
                 render_hex_dump(&c.data, 4096)
             )
         }
-        DataValue::Json(j) => serde_json::to_string_pretty(j.as_ref()).unwrap_or_else(|_| j.to_string()),
+        DataValue::Json(j) => {
+            serde_json::to_string_pretty(j.as_ref()).unwrap_or_else(|_| j.to_string())
+        }
         DataValue::Object(_) | DataValue::Array(_) => {
             serde_json::to_string_pretty(&value.to_json()).unwrap_or_else(|_| value.full_text())
         }

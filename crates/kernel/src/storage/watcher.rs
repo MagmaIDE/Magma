@@ -99,8 +99,8 @@ impl FileWatcher {
                     let roots = roots_clone.lock().unwrap_or_else(|e| e.into_inner());
                     for path_str in paths {
                         let is_open = w.contains(&path_str);
-                        let is_git_head = path_str.ends_with("/.git/HEAD")
-                            || path_str.ends_with("\\.git\\HEAD");
+                        let is_git_head =
+                            path_str.ends_with("/.git/HEAD") || path_str.ends_with("\\.git\\HEAD");
                         let in_root =
                             !is_open && roots.iter().any(|r| path_str.starts_with(r.as_str()));
                         if !is_open && !in_root {

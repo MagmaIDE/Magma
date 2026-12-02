@@ -175,7 +175,7 @@ fn split_shell_args_handles_quotes_and_escapes() {
 
 #[test]
 fn apply_options_handles_all_mappings_and_omit_default() {
-    let specs = vec![
+    let specs = [
         RunOptionSpec {
             key: "release".into(),
             label: "Release".into(),
@@ -251,7 +251,8 @@ fn apply_options_handles_all_mappings_and_omit_default() {
     c.options.insert("profile".into(), "dev".into()); // default -> omitted
     c.options.insert("opt".into(), "ReleaseSafe".into());
     c.options.insert("filter".into(), "my_test".into());
-    c.options.insert("extra".into(), "--locked --verbose".into());
+    c.options
+        .insert("extra".into(), "--locked --verbose".into());
     c.options.insert("log".into(), "debug".into());
 
     let (args, env) = c.resolve_invocation(&spec_refs);

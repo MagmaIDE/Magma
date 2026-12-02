@@ -1,7 +1,6 @@
 #[macro_use]
 mod helpers;
 use kernel::state::{HoverCard, HoverLine};
-use scripting;
 
 fn card_with_word(word: &str) -> HoverCard {
     HoverCard {
@@ -25,10 +24,13 @@ fn hover_attach_c_function_registered() {
         assert_eq!(result, "ok", "hover/attach should be registered");
         let lines = &ed.hover.as_ref().unwrap().lines;
         assert_eq!(lines.len(), 1);
-        assert_eq!(lines[0], HoverLine {
-            kind: "code".into(),
-            text: "https://example.com".into(),
-        });
+        assert_eq!(
+            lines[0],
+            HoverLine {
+                kind: "code".into(),
+                text: "https://example.com".into(),
+            }
+        );
     });
 }
 
@@ -76,7 +78,10 @@ fn hover_attach_appends_in_order() {
 #[test]
 fn markdown_hover_handler_attaches_link_and_heading() {
     janet_test!(ed, {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../plugins/markdown/hover.janet");
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../plugins/markdown/hover.janet"
+        );
         let src = std::fs::read_to_string(path).expect("read markdown hover.janet");
         let result = scripting::eval(&src);
         assert_eq!(result, "ok", "markdown hover.janet should evaluate");
@@ -95,7 +100,9 @@ fn markdown_hover_handler_attaches_link_and_heading() {
         ed.dispatch_events_scoped();
         let lines = &ed.hover.as_ref().unwrap().lines;
         assert!(
-            lines.iter().any(|l| l.kind == "code" && l.text.contains("https://example.io/x")),
+            lines
+                .iter()
+                .any(|l| l.kind == "code" && l.text.contains("https://example.io/x")),
             "link target line attached, got {lines:?}"
         );
 
@@ -113,7 +120,9 @@ fn markdown_hover_handler_attaches_link_and_heading() {
         ed.dispatch_events_scoped();
         let lines = &ed.hover.as_ref().unwrap().lines;
         assert!(
-            lines.iter().any(|l| l.kind == "heading" && l.text.contains("Setup instructions")),
+            lines
+                .iter()
+                .any(|l| l.kind == "heading" && l.text.contains("Setup instructions")),
             "heading line attached, got {lines:?}"
         );
 

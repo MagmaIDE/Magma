@@ -59,7 +59,7 @@ fn scroll_by_lines(editor: &mut Editor, n: i64) {
     let visible = (height - 1).max(1);
     let mut top = (old_top + n).clamp(0, max_line);
     if let Some((t, _)) = target {
-        let target_line = t as i64;
+        let target_line = t;
         if target_line < top {
             top = target_line;
         }

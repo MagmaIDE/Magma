@@ -5,7 +5,6 @@ mod helpers;
 // explanation.  Scenario numbering follows the audit's cross-feature list.
 
 use kernel::command::execute_command;
-use scripting;
 
 fn temp_root(tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("e2e_janet_{tag}"));

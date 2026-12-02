@@ -35,7 +35,10 @@ pub fn compact_session(ed: &mut Editor, session_id: u64) -> Result<String, Strin
     let files_note = if sess.modified_files.is_empty() {
         String::new()
     } else {
-        format!("\nModified files so far: {}", sess.modified_files.join(", "))
+        format!(
+            "\nModified files so far: {}",
+            sess.modified_files.join(", ")
+        )
     };
     let summary_body = format!(
         "Compacted conversation summary ({} earlier messages):{}\n{}",

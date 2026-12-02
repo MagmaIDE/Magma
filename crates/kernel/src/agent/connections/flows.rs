@@ -5,17 +5,17 @@
 //! stage state and spawn work.  The UI observes progress through the
 //! connection state this module mutates.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use agent::registry;
 use agent::AuthInstruction;
+use agent::registry;
 
 use crate::state::Editor;
 
 use super::{
-    credential_of, selected_reasoning, secret_option, ConnStatus, Credential,
-    ModelInfo, PendingAuth, OAUTH_ACCOUNT_PREFIX,
+    ConnStatus, Credential, ModelInfo, OAUTH_ACCOUNT_PREFIX, PendingAuth, credential_of,
+    secret_option, selected_reasoning,
 };
 
 // ── Flows (foreground orchestration + background work) ───────────────────────
@@ -81,22 +81,26 @@ fn start_device_flow(
         let grant = match agent::auth::request_device_code(&method) {
             Ok(g) => g,
             Err(e) => {
-                logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::AgentAuthResult {
-                    provider: provider_id,
-                    ok: false,
-                    credential: None,
-                    error: Some(e),
-                }));
+                logging::LogErr::log_warn(sender.send(
+                    crate::runtime::BackgroundEvent::AgentAuthResult {
+                        provider: provider_id,
+                        ok: false,
+                        credential: None,
+                        error: Some(e),
+                    },
+                ));
                 return;
             }
         };
-        logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::AgentAuthInstruction {
-            provider: provider_id.clone(),
-            instruction: AuthInstruction::DeviceCode {
-                verification_url: grant.verification_url.clone(),
-                user_code: grant.user_code.clone(),
+        logging::LogErr::log_warn(sender.send(
+            crate::runtime::BackgroundEvent::AgentAuthInstruction {
+                provider: provider_id.clone(),
+                instruction: AuthInstruction::DeviceCode {
+                    verification_url: grant.verification_url.clone(),
+                    user_code: grant.user_code.clone(),
+                },
             },
-        }));
+        ));
         match agent::auth::poll_device_token(&method, &grant, &cancel) {
             agent::AuthOutcome::Authenticated { credential } => {
                 let credential = match &credential {
@@ -114,21 +118,25 @@ fn start_device_flow(
                     }
                     other => other.clone(),
                 };
-                logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::AgentAuthResult {
-                    provider: provider_id,
-                    ok: true,
-                    credential: Some(credential),
-                    error: None,
-                }));
+                logging::LogErr::log_warn(sender.send(
+                    crate::runtime::BackgroundEvent::AgentAuthResult {
+                        provider: provider_id,
+                        ok: true,
+                        credential: Some(credential),
+                        error: None,
+                    },
+                ));
             }
             agent::AuthOutcome::Cancelled => {}
             agent::AuthOutcome::Failed(e) => {
-                logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::AgentAuthResult {
-                    provider: provider_id,
-                    ok: false,
-                    credential: None,
-                    error: Some(e),
-                }));
+                logging::LogErr::log_warn(sender.send(
+                    crate::runtime::BackgroundEvent::AgentAuthResult {
+                        provider: provider_id,
+                        ok: false,
+                        credential: None,
+                        error: Some(e),
+                    },
+                ));
             }
         }
     });
@@ -143,7 +151,8 @@ pub fn submit_api_key(ed: &mut Editor, key: &str) -> Result<(), String> {
         return Err("no provider is waiting for a key".to_string());
     };
     let option_key = secret_option("api-key", &pending.provider);
-    ed.options.insert(option_key.clone(), credential.secret().to_string());
+    ed.options
+        .insert(option_key.clone(), credential.secret().to_string());
     ed.agent_connections.sync_from_options(&ed.options);
     if let Some(conn) = ed.agent_connections.conns.get_mut(&pending.provider) {
         conn.status = ConnStatus::Connecting;
@@ -171,7 +180,8 @@ pub fn disconnect(ed: &mut Editor, provider_id: &str) {
             crate::state::secrets::delete_key(&option_key);
         }
     }
-    ed.options.remove(&format!("{OAUTH_ACCOUNT_PREFIX}{provider_id}"));
+    ed.options
+        .remove(&format!("{OAUTH_ACCOUNT_PREFIX}{provider_id}"));
     ed.agent_connections.conns.remove(provider_id);
     ed.agent_connections.sync_from_options(&ed.options);
     if ed.options.get("agent.provider").map(String::as_str) == Some(provider_id) {
@@ -186,8 +196,8 @@ pub fn fetch_models(ed: &mut Editor, provider_id: &str) -> Result<(), String> {
     let Some(bg) = ed.background.clone() else {
         return Err("agent: no background runtime available".to_string());
     };
-    let Some((provider, credential)) = registry::by_id(provider_id)
-        .zip(credential_of(&ed.options, provider_id).map(|(_, c)| c))
+    let Some((provider, credential)) =
+        registry::by_id(provider_id).zip(credential_of(&ed.options, provider_id).map(|(_, c)| c))
     else {
         return Err(format!("agent: no credential for {provider_id}"));
     };
@@ -260,8 +270,13 @@ pub fn note_auth_result(
             return;
         };
         let option_key = secret_option(&pending.method, provider);
-        ed.options.insert(option_key.clone(), credential.secret().to_string());
-        if let agent::Credential::OAuth { account: Some(account), .. } = &credential {
+        ed.options
+            .insert(option_key.clone(), credential.secret().to_string());
+        if let agent::Credential::OAuth {
+            account: Some(account),
+            ..
+        } = &credential
+        {
             ed.options
                 .insert(format!("{OAUTH_ACCOUNT_PREFIX}{provider}"), account.clone());
         }
@@ -288,12 +303,7 @@ pub fn note_auth_result(
     }
 }
 
-pub fn note_models(
-    ed: &mut Editor,
-    provider: &str,
-    models: Vec<ModelInfo>,
-    error: Option<String>,
-) {
+pub fn note_models(ed: &mut Editor, provider: &str, models: Vec<ModelInfo>, error: Option<String>) {
     let Some(conn) = ed.agent_connections.conns.get_mut(provider) else {
         return;
     };
@@ -310,11 +320,13 @@ pub fn note_models(
                 // First catalog: give the user a sensible default model.
                 if let Some(first) = conn.models.first() {
                     let current = ed.options.get("agent.model");
-                    if current.map(|m| !conn.models.iter().any(|m2| m2.id == *m)).unwrap_or(true) {
+                    if current
+                        .map(|m| !conn.models.iter().any(|m2| m2.id == *m))
+                        .unwrap_or(true)
+                    {
                         ed.options.insert("agent.model".into(), first.id.clone());
                         if let Some(level) = selected_reasoning(first, &ed.options) {
-                            ed.options
-                                .insert("agent.reasoning".into(), level.id);
+                            ed.options.insert("agent.reasoning".into(), level.id);
                         }
                     }
                 }
@@ -364,7 +376,8 @@ fn persist_active_provider(ed: &mut Editor, provider: &str) {
         .map(|p| !ed.agent_connections.conns.contains_key(p))
         .unwrap_or(true);
     if unset {
-        ed.options.insert("agent.provider".into(), provider.to_string());
+        ed.options
+            .insert("agent.provider".into(), provider.to_string());
     }
 }
 
@@ -372,7 +385,10 @@ fn persist_active_provider(ed: &mut Editor, provider: &str) {
 pub fn describe(ed: &Editor) -> String {
     match ed.agent_connections.active(&ed.options) {
         Some((provider, conn)) => {
-            let who = conn.account.as_deref().unwrap_or(provider.meta().display_name);
+            let who = conn
+                .account
+                .as_deref()
+                .unwrap_or(provider.meta().display_name);
             format!("connected to {who}")
         }
         None => "no provider connected".to_string(),

@@ -3,7 +3,6 @@ mod helpers;
 // Janet API tests for Phase 10 — Plugin Capability System.
 
 use helpers::acquire_janet_lock;
-use scripting;
 
 macro_rules! jt {
     ($name:ident, $code:expr, $expected:expr) => {
@@ -114,12 +113,20 @@ fn extension_list_grows() {
         .unwrap_or_else(|e| e.into_inner());
     let mut ed = helpers::make_editor();
     scripting::init(&mut ed);
-    ed.extension_registry.register(
-        kernel::extension::ExtensionManifest::new("ext-a", "1.0", vec![], "a.janet"),
-    );
-    ed.extension_registry.register(
-        kernel::extension::ExtensionManifest::new("ext-b", "1.0", vec![], "b.janet"),
-    );
+    ed.extension_registry
+        .register(kernel::extension::ExtensionManifest::new(
+            "ext-a",
+            "1.0",
+            vec![],
+            "a.janet",
+        ));
+    ed.extension_registry
+        .register(kernel::extension::ExtensionManifest::new(
+            "ext-b",
+            "1.0",
+            vec![],
+            "b.janet",
+        ));
     let out = scripting::scoped_editor(&mut ed, || {
         scripting::eval_result("(>= (length (extension/list)) 2)").unwrap()
     });

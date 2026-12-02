@@ -17,8 +17,8 @@
 use std::fmt;
 use std::io::Write;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 #[macro_export]
 macro_rules! error {
@@ -134,7 +134,10 @@ pub fn enabled(level: Level) -> bool {
 static FILE_SINK: Mutex<Option<std::fs::File>> = Mutex::new(None);
 
 pub fn init_file(path: &Path) -> std::io::Result<()> {
-    let file = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
     *FILE_SINK.lock().unwrap_or_else(|e| e.into_inner()) = Some(file);
     Ok(())
 }
@@ -143,7 +146,10 @@ pub fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let thread = std::thread::current();
-        error!("panic in thread '{}': {info}", thread.name().unwrap_or("<unnamed>"));
+        error!(
+            "panic in thread '{}': {info}",
+            thread.name().unwrap_or("<unnamed>")
+        );
         previous(info);
     }));
 }
@@ -172,7 +178,11 @@ impl<T, E: fmt::Display> LogErr<T> for Result<T, E> {
     fn log_err(self) -> Option<T> {
         let at = std::panic::Location::caller();
         self.map_err(|e| {
-            emit(Level::Error, at.file(), format_args!("{}:{}: {e}", at.file(), at.line()));
+            emit(
+                Level::Error,
+                at.file(),
+                format_args!("{}:{}: {e}", at.file(), at.line()),
+            );
         })
         .ok()
     }
@@ -181,7 +191,11 @@ impl<T, E: fmt::Display> LogErr<T> for Result<T, E> {
     fn log_warn(self) -> Option<T> {
         let at = std::panic::Location::caller();
         self.map_err(|e| {
-            emit(Level::Warn, at.file(), format_args!("{}:{}: {e}", at.file(), at.line()));
+            emit(
+                Level::Warn,
+                at.file(),
+                format_args!("{}:{}: {e}", at.file(), at.line()),
+            );
         })
         .ok()
     }

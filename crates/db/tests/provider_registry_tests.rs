@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use db::model::NodeKind;
 use db::provider::{
-    ConnectionConfig, ConnectionParams, Credentials, FormKind, ProviderCategory,
-    ProviderRegistry, register_sql_providers,
+    ConnectionConfig, ConnectionParams, Credentials, FormKind, ProviderCategory, ProviderRegistry,
+    register_sql_providers,
 };
 
 fn registry() -> ProviderRegistry {

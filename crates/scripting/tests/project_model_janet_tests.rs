@@ -2,8 +2,6 @@
 mod helpers;
 // Janet API tests for the Project Model (Phase 5).
 
-use scripting;
-
 // ── project/current ───────────────────────────────────────────────────────────
 
 #[test]
@@ -212,10 +210,7 @@ fn find_project_root_terminates_and_finds_the_marker() {
         );
 
         // No marker anywhere up the tree: nil, and the walk still ends.
-        let bare = std::env::temp_dir().join(format!(
-            "magma_fpr_bare_{}",
-            std::process::id()
-        ));
+        let bare = std::env::temp_dir().join(format!("magma_fpr_bare_{}", std::process::id()));
         std::fs::create_dir_all(&bare).unwrap();
         let found = scripting::eval_result(&format!(
             r#"(find-project-root "{}")"#,

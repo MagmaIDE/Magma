@@ -1,6 +1,5 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 // ── registration and expansion ───────────────────────────────────────────────
 
@@ -32,13 +31,7 @@ fn registered_snippet_expands_in_its_language() {
             view.set_cursor(4);
         }
         scripting::eval_result(r#"(editor/run-command "snippet-expand")"#).unwrap();
-        let text = ed
-            .buffers
-            .get(buf)
-            .unwrap()
-            .lock()
-            .unwrap()
-            .slice(0, 30);
+        let text = ed.buffers.get(buf).unwrap().lock().unwrap().slice(0, 30);
         assert!(
             text.starts_with("fn "),
             "the trigger expands into the body: {text:?}"
@@ -47,10 +40,7 @@ fn registered_snippet_expands_in_its_language() {
             !text.contains("${"),
             "tab-stop markers never land in the buffer: {text:?}"
         );
-        assert!(
-            ed.snippet.active,
-            "expansion arms the tab-stop cycle"
-        );
+        assert!(ed.snippet.active, "expansion arms the tab-stop cycle");
     });
 }
 
@@ -60,15 +50,12 @@ fn snippets_are_language_scoped() {
         scripting::eval(r#"(snippet/register "zzboth" "scoped" "zz-scoped" nil)"#);
         scripting::eval(r#"(snippet/register "zzboth" "global" nil nil)"#);
         // Scoped wins where it applies; other languages fall back to global.
-        let scoped = scripting::eval_result(
-            r#"(get (get (snippet/list "zz-scoped") 0) :body)"#,
-        )
-        .unwrap_or_default();
+        let scoped = scripting::eval_result(r#"(get (get (snippet/list "zz-scoped") 0) :body)"#)
+            .unwrap_or_default();
         assert_eq!(scoped, r#""scoped""#, "language-scoped entry listed");
-        let global_body = scripting::eval_result(
-            r#"(get (get (snippet/list "zz-other") 0) :body)"#,
-        )
-        .unwrap_or_default();
+        let global_body =
+            scripting::eval_result(r#"(get (get (snippet/list "zz-other") 0) :body)"#)
+                .unwrap_or_default();
         assert_eq!(
             global_body, r#""global""#,
             "other languages see the global entry"
@@ -80,15 +67,15 @@ fn snippets_are_language_scoped() {
 fn snippet_remove_drops_the_registration() {
     janet_test!(_ed, {
         scripting::eval(r#"(snippet/register "zzgone" "body" "zz-gone" nil)"#);
-        let listed = scripting::eval_result(r#"(length (snippet/list "zz-gone"))"#)
-            .unwrap_or_default();
+        let listed =
+            scripting::eval_result(r#"(length (snippet/list "zz-gone"))"#).unwrap_or_default();
         assert_eq!(listed, "1");
         assert_eq!(
             scripting::eval_result(r#"(snippet/remove "zzgone" "zz-gone")"#).unwrap_or_default(),
             ":ok"
         );
-        let listed = scripting::eval_result(r#"(length (snippet/list "zz-gone"))"#)
-            .unwrap_or_default();
+        let listed =
+            scripting::eval_result(r#"(length (snippet/list "zz-gone"))"#).unwrap_or_default();
         assert_eq!(listed, "0");
     });
 }
@@ -118,8 +105,7 @@ fn plugin_snippets_load_with_the_manifest_and_die_with_the_plugin() {
 
         scripting::eval_result(r#"(plugin/unload "rust")"#).unwrap();
         ed.dispatch_events_scoped();
-        let after = scripting::eval_result(r#"(length (snippet/list "rust"))"#)
-            .unwrap_or_default();
+        let after = scripting::eval_result(r#"(length (snippet/list "rust"))"#).unwrap_or_default();
         assert_eq!(after, "0", "unloading the plugin removes its snippets");
     });
 }

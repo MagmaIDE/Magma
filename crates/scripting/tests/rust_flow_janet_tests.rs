@@ -6,7 +6,6 @@
 
 #[macro_use]
 mod helpers;
-use scripting;
 
 fn workspace_plugins() -> String {
     // crates/scripting/tests → workspace root holds the bundled plugins.
@@ -294,7 +293,10 @@ fn main() {
             .cloned()
             .unwrap_or_default()
     };
-    assert!(!syntax_layer(&ed).is_empty(), "open must highlight the file");
+    assert!(
+        !syntax_layer(&ed).is_empty(),
+        "open must highlight the file"
+    );
 
     // Delete the line break inside the doc comment — the tree in the cache
     // is now one edit behind the text.
@@ -413,13 +415,12 @@ fn lsp_completions_reach_the_popup_with_snippets() {
     while std::time::Instant::now() < deadline {
         while let Ok(ev) = rx.try_recv() {
             kernel::runtime::process_background_event(&mut ed, ev.clone());
-            if matches!(ev, kernel::runtime::BackgroundEvent::Lsp(_)) {
-                if let kernel::runtime::BackgroundEvent::Lsp(kernel::semantic::Event::Started {
+            if matches!(ev, kernel::runtime::BackgroundEvent::Lsp(_))
+                && let kernel::runtime::BackgroundEvent::Lsp(kernel::semantic::Event::Started {
                     ..
                 }) = ev
-                {
-                    ed.events.drain_and_dispatch();
-                }
+            {
+                ed.events.drain_and_dispatch();
             }
         }
         ready = scripting::eval_result(r#"(string (= :ready (get *lsp-servers* "rust")))"#)
@@ -567,9 +568,9 @@ fn lsp_inlay_hints_land_in_the_view_after_diagnostics() {
     let mut requests_seen = 0usize;
     while std::time::Instant::now() < deadline {
         while let Ok(ev) = rx.try_recv() {
-            if let kernel::runtime::BackgroundEvent::Lsp(
-                kernel::semantic::Event::Started { .. },
-            ) = &ev
+            if let kernel::runtime::BackgroundEvent::Lsp(kernel::semantic::Event::Started {
+                ..
+            }) = &ev
             {
                 kernel::runtime::process_background_event(&mut ed, ev);
                 ed.events.drain_and_dispatch();
@@ -957,7 +958,12 @@ fn real_rust_analyzer_serves_semantic_tokens() {
     let text = ed
         .buffers
         .get(key)
-        .map(|a| a.lock().unwrap_or_else(|e| e.into_inner()).slice(0, 64).to_string())
+        .map(|a| {
+            a.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .slice(0, 64)
+                .to_string()
+        })
         .unwrap_or_default();
     for (s, e, _) in &layer {
         let covered = text

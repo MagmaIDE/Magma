@@ -144,7 +144,9 @@ impl McpClient {
     fn send_json(&mut self, value: &Value) -> Result<(), String> {
         let line = serde_json::to_string(value).map_err(|e| e.to_string())?;
         writeln!(self.stdin, "{line}").map_err(|e| format!("mcp write failed: {e}"))?;
-        self.stdin.flush().map_err(|e| format!("mcp flush failed: {e}"))
+        self.stdin
+            .flush()
+            .map_err(|e| format!("mcp flush failed: {e}"))
     }
 
     fn request(&mut self, method: &str, params: Value) -> Result<Value, String> {

@@ -136,21 +136,21 @@ pub fn parse_tool_output(command: &str, text: &str, cwd: &Path) -> Vec<ToolDiag>
         let clean = strip_ansi(line);
         let trimmed = clean.trim();
         if enable_cmake {
-            if let Some((severity, path, line_no)) = pending_cmake.take() {
-                if !trimmed.is_empty() {
-                    out.push(ToolDiag {
-                        path: resolve(&path, cwd),
-                        diag: Diagnostic {
-                            message: trimmed.to_string(),
-                            severity,
-                            line: line_no.saturating_sub(1),
-                            column: 0,
-                            end_line: line_no.saturating_sub(1),
-                            end_column: 0,
-                        },
-                    });
-                    continue;
-                }
+            if let Some((severity, path, line_no)) = pending_cmake.take()
+                && !trimmed.is_empty()
+            {
+                out.push(ToolDiag {
+                    path: resolve(&path, cwd),
+                    diag: Diagnostic {
+                        message: trimmed.to_string(),
+                        severity,
+                        line: line_no.saturating_sub(1),
+                        column: 0,
+                        end_line: line_no.saturating_sub(1),
+                        end_column: 0,
+                    },
+                });
+                continue;
             }
             if let Some(cmake) = parse_cmake_header(trimmed) {
                 pending_cmake = Some(cmake);

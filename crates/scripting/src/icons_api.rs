@@ -215,9 +215,7 @@ unsafe extern "C-unwind" fn c_asset_exists(argc: i32, argv: *mut Janet) -> Janet
 /// a typo must fail at pack install, not render as an empty icon later.
 fn first_missing_asset(pack: &IconPack) -> Option<String> {
     let check = |kind: &IconKind| match kind {
-        IconKind::Asset { name, .. }
-            if kernel::icons::assets::lookup(name).is_none() =>
-        {
+        IconKind::Asset { name, .. } if kernel::icons::assets::lookup(name).is_none() => {
             Some(name.clone())
         }
         _ => None,

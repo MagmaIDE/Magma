@@ -132,7 +132,10 @@ fn a_corrupted_line_skips_itself_and_good_lines_survive() {
     let good = serde_json::to_string(&record("a.rs")).unwrap();
     std::fs::write(
         &path,
-        format!("MAGMA-INDEX v{}\n{{corrupt\n{good}\n", store::SCHEMA_VERSION),
+        format!(
+            "MAGMA-INDEX v{}\n{{corrupt\n{good}\n",
+            store::SCHEMA_VERSION
+        ),
     )
     .unwrap();
 

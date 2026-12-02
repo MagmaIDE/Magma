@@ -7,7 +7,11 @@ pub fn split_spans(text: &str, ranges: &[(usize, usize, String)]) -> Vec<(String
     let mut at = 0;
     for (start, end, face) in ranges {
         let (start, end) = ((*start).min(text.len()), (*end).min(text.len()));
-        if start < at || end <= start || !text.is_char_boundary(start) || !text.is_char_boundary(end) {
+        if start < at
+            || end <= start
+            || !text.is_char_boundary(start)
+            || !text.is_char_boundary(end)
+        {
             continue;
         }
         if start > at {

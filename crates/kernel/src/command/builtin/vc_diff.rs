@@ -171,10 +171,9 @@ pub fn spawn_diff(editor: &mut Editor, path: String) -> CommandResult {
         let sender = bg.sender.clone();
         bg.spawn_blocking(move || {
             let result = fetch_bundle(&root, &backend, &path);
-            logging::LogErr::log_warn(sender.send(BackgroundEvent::Vc(crate::vc::Event::DiffReady {
-                path,
-                result,
-            })));
+            logging::LogErr::log_warn(sender.send(BackgroundEvent::Vc(
+                crate::vc::Event::DiffReady { path, result },
+            )));
         });
     } else {
         match fetch_bundle(&root, &backend, &path) {
@@ -261,11 +260,7 @@ pub fn open_diff(editor: &mut Editor, path: &str, data: DiffData) {
 
     bind_hunk_keys(editor, left_buf, right_buf);
 
-    let path_changed = editor
-        .vc
-        .diff_view
-        .as_ref()
-        .is_some_and(|v| v.path != path);
+    let path_changed = editor.vc.diff_view.as_ref().is_some_and(|v| v.path != path);
 
     if let Some(view) = editor.vc.diff_view.as_mut() {
         view.path = path.to_string();
@@ -273,7 +268,9 @@ pub fn open_diff(editor: &mut Editor, path: &str, data: DiffData) {
     }
     // A reload of the same file keeps the user's focus and scroll; a freshly
     // created pair or switching to another file jumps directly to the first hunk.
-    if (created || path_changed) && let Some(view) = editor.vc.diff_view.clone() {
+    if (created || path_changed)
+        && let Some(view) = editor.vc.diff_view.clone()
+    {
         editor.db.active_tab = None;
         editor.view_tree.focus(view.right);
         let right_line = hunks.first().map(hunk_start_line).unwrap_or(0);
@@ -618,9 +615,7 @@ fn hunk_op(editor: &mut Editor, stage: bool) -> CommandResult {
     // If there is no active VC backend (e.g. an Agent diff in a non-Git folder),
     // fall back to reverting the file from its agent checkpoint on discard.
     if active(editor).is_err() {
-        if !stage
-            && crate::agent::checkpoints::revert_file_from_checkpoint(editor, &view.path)?
-        {
+        if !stage && crate::agent::checkpoints::revert_file_from_checkpoint(editor, &view.path)? {
             close_diff(editor);
             editor.frame_dirty = true;
             editor.show_message(MessageKind::Info, "reverted agent changes");

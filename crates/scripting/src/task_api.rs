@@ -16,10 +16,10 @@ use std::sync::{LazyLock, Mutex};
 
 use super::conv;
 use super::with_editor;
-use kernel::extension::Capability;
 use evil_janet::*;
 use kernel::event::keys;
 use kernel::event::payload::*;
+use kernel::extension::Capability;
 
 /// Send+Sync wrapper for Janet function references.
 #[derive(Clone, Copy)]
@@ -326,11 +326,13 @@ unsafe extern "C-unwind" fn c_task_detect_project(argc: i32, argv: *mut Janet) -
                     &toolchains,
                     &mut configs,
                 );
-                logging::LogErr::log_warn(sender.send(kernel::runtime::BackgroundEvent::TasksDetected {
-                    generation,
-                    language,
-                    configs,
-                }));
+                logging::LogErr::log_warn(sender.send(
+                    kernel::runtime::BackgroundEvent::TasksDetected {
+                        generation,
+                        language,
+                        configs,
+                    },
+                ));
             },
         );
         conv::nil()

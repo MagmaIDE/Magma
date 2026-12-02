@@ -1,6 +1,5 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 #[test]
 fn vc_register_backend_adds_backend() {

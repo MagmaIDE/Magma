@@ -51,16 +51,11 @@ pub fn resolve_conflict_reload(ed: &mut Editor, buf_key: usize) {
         .iter()
         .position(|c| c.buf_key == buf_key)
         .map(|i| ed.file_conflicts.remove(i));
-    let path = conflict
-        .map(|c| c.path)
-        .or_else(|| {
-            ed.buffers.get(buf_key).and_then(|arc| {
-                arc.lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .path
-                    .clone()
-            })
-        });
+    let path = conflict.map(|c| c.path).or_else(|| {
+        ed.buffers
+            .get(buf_key)
+            .and_then(|arc| arc.lock().unwrap_or_else(|e| e.into_inner()).path.clone())
+    });
     let Some(path) = path else {
         return;
     };
@@ -163,8 +158,10 @@ pub fn handle_file_changed(ed: &mut Editor, disk_path: &str, kind: &str) {
             let sender = bg.sender.clone();
             bg.spawn_blocking(move || {
                 let content = std::fs::read_to_string(&path).map_err(|e| e.to_string());
-                logging::LogErr::log_warn(sender
-                    .send(crate::runtime::BackgroundEvent::BufferReloaded { buf_key, content }));
+                logging::LogErr::log_warn(
+                    sender
+                        .send(crate::runtime::BackgroundEvent::BufferReloaded { buf_key, content }),
+                );
             });
         }
         // Without a pool (tests, embedders) the read is cheap enough to do
@@ -319,7 +316,10 @@ mod tests {
         ed.io.saves_in_flight.remove(&key);
         ed.io.record_recent_save(key);
         handle_file_changed(&mut ed, &canon, "modified");
-        assert!(ed.status_message.is_none(), "recent save echo must not warn");
+        assert!(
+            ed.status_message.is_none(),
+            "recent save echo must not warn"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

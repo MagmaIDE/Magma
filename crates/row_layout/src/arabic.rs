@@ -99,9 +99,8 @@ pub fn shape_leads(leads: &mut [char]) {
         let Some(curr) = classes[i] else {
             continue;
         };
-        let join_prev = curr.joins_right()
-            && i > 0
-            && classes[i - 1].is_some_and(Joining::joins_left);
+        let join_prev =
+            curr.joins_right() && i > 0 && classes[i - 1].is_some_and(Joining::joins_left);
         let join_next = curr.joins_left()
             && i + 1 < leads.len()
             && classes[i + 1].is_some_and(Joining::joins_right);

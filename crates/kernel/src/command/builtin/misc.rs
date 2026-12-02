@@ -55,7 +55,11 @@ pub(super) fn register(editor: &mut Editor) {
         ("zoom-reset", "Reset the editor font size to 15px", 0.0),
     ] {
         cmds.register_fn(name, description, vec![], move |editor, _args| {
-            let base = if delta == 0.0 { 15.0 } else { editor.font_config.size + delta };
+            let base = if delta == 0.0 {
+                15.0
+            } else {
+                editor.font_config.size + delta
+            };
             editor.font_config.size = base.clamp(6.0, 72.0);
             editor
                 .options

@@ -11,11 +11,11 @@
 //! that plugin as owner, so unloading the plugin removes its themes.
 
 use super::conv;
-use super::extension_api::{current_context, ExecContext};
+use super::extension_api::{ExecContext, current_context};
 use super::jtable;
 use super::with_editor;
 use evil_janet::*;
-use kernel::state::themes::{Palette, Rgb, Syntax, ThemeDef, ThemeMode, TerminalPalette};
+use kernel::state::themes::{Palette, Rgb, Syntax, TerminalPalette, ThemeDef, ThemeMode};
 
 /// One `[r g b]` array/tuple of 0-255 integers.
 unsafe fn parse_rgb(v: Janet) -> Option<Rgb> {
@@ -81,13 +81,13 @@ unsafe fn read_terminal(spec: Janet) -> TerminalPalette {
             conv::signal_err("theme/register: :terminal :ansi must hold 16 [r g b] slots");
         }
         let mut ansi = [(0, 0, 0); 16];
-        for i in 0..16usize {
+        for (i, slot_out) in ansi.iter_mut().enumerate() {
             let slot = if is_array {
                 *(*janet_unwrap_array(ansi_v)).data.add(i)
             } else {
                 *janet_unwrap_tuple(ansi_v).add(i)
             };
-            ansi[i] = match parse_rgb(slot) {
+            *slot_out = match parse_rgb(slot) {
                 Some(c) => c,
                 None => {
                     conv::signal_err("theme/register: every :ansi slot must be [r g b]");
@@ -177,20 +177,12 @@ unsafe fn theme_table(t: &ThemeDef) -> Janet {
         let t_tbl = janet_unwrap_table(tbl);
         janet_table_put(t_tbl, conv::keyword("name"), conv::string(&t.name));
         janet_table_put(t_tbl, conv::keyword("label"), conv::string(&t.label));
-        janet_table_put(
-            t_tbl,
-            conv::keyword("mode"),
-            conv::keyword(t.mode.as_str()),
-        );
+        janet_table_put(t_tbl, conv::keyword("mode"), conv::keyword(t.mode.as_str()));
         let aliases = janet_array(t.aliases.len().max(1) as i32);
         for a in &t.aliases {
             janet_array_push(aliases, conv::string(a));
         }
-        janet_table_put(
-            t_tbl,
-            conv::keyword("aliases"),
-            janet_wrap_array(aliases),
-        );
+        janet_table_put(t_tbl, conv::keyword("aliases"), janet_wrap_array(aliases));
         tbl
     }
 }

@@ -334,8 +334,14 @@ mod tests {
         assert_eq!(restored.db.sources[0].name, "local-pg");
         // Stored params round-trip verbatim; schema defaults apply at
         // connect time, not at load.
-        assert_eq!(restored.db.sources[0].config.params.get("port"), Some("5433"));
-        assert_eq!(restored.db.sources[0].config.params.get("trust-cert"), Some("true"));
+        assert_eq!(
+            restored.db.sources[0].config.params.get("port"),
+            Some("5433")
+        );
+        assert_eq!(
+            restored.db.sources[0].config.params.get("trust-cert"),
+            Some("true")
+        );
         assert_eq!(restored.db.active, Some(restored.db.sources[0].id()));
         let _ = std::fs::remove_dir_all(&dir);
     }

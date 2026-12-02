@@ -22,7 +22,10 @@ Content-Type: application/json
     assert_eq!(reqs[0].name.as_deref(), Some("List users"));
     assert_eq!(reqs[0].method, "GET");
     assert_eq!(reqs[0].url, "http://localhost:8080/users");
-    assert_eq!(reqs[0].headers, vec![("Accept".into(), "application/json".into())]);
+    assert_eq!(
+        reqs[0].headers,
+        vec![("Accept".into(), "application/json".into())]
+    );
 
     assert_eq!(reqs[1].method, "POST");
     assert_eq!(reqs[1].body, r#"{"name": "Ada"}"#);
@@ -49,7 +52,10 @@ fn discovers_tests_across_rust_ts_python_and_go() {
     assert!(explorer.set_status("src/lib.rs::runs_async", TestStatus::Failed));
     assert_eq!(explorer.summary(), (1, 1, 2));
 
-    assert_eq!(discover_tests_in_text("a.test.ts", "typescript", ts).len(), 2);
+    assert_eq!(
+        discover_tests_in_text("a.test.ts", "typescript", ts).len(),
+        2
+    );
     assert_eq!(discover_tests_in_text("test_a.py", "python", py).len(), 1);
     assert_eq!(discover_tests_in_text("a_test.go", "go", go).len(), 1);
 }

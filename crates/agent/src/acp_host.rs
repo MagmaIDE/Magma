@@ -65,7 +65,11 @@ pub struct AcpHostProcess {
 }
 
 impl AcpHostProcess {
-    pub fn spawn(config: AcpAgentConfig, root_uri: &str, model: Option<&str>) -> Result<Self, String> {
+    pub fn spawn(
+        config: AcpAgentConfig,
+        root_uri: &str,
+        model: Option<&str>,
+    ) -> Result<Self, String> {
         let mut child = Command::new(&config.command)
             .args(&config.args)
             .stdin(Stdio::piped())
@@ -100,7 +104,9 @@ impl AcpHostProcess {
             return Err(format!("acp session/new failed: {}", err.message));
         }
         let parsed: SessionNewResult = serde_json::from_value(
-            new_res.result.ok_or_else(|| "acp session/new missing result".to_string())?,
+            new_res
+                .result
+                .ok_or_else(|| "acp session/new missing result".to_string())?,
         )
         .map_err(|e| format!("acp session/new parse failed: {e}"))?;
         host.session_id = Some(parsed.session_id);
@@ -110,7 +116,9 @@ impl AcpHostProcess {
     fn write_json<T: Serialize>(&mut self, msg: &T) -> Result<(), String> {
         let line = serde_json::to_string(msg).map_err(|e| e.to_string())?;
         writeln!(self.stdin, "{line}").map_err(|e| format!("acp write failed: {e}"))?;
-        self.stdin.flush().map_err(|e| format!("acp flush failed: {e}"))
+        self.stdin
+            .flush()
+            .map_err(|e| format!("acp flush failed: {e}"))
     }
 
     fn roundtrip_request(&mut self, req: &JsonRpcRequest) -> Result<JsonRpcResponse, String> {
@@ -204,7 +212,8 @@ impl AcpHostProcess {
             // Streaming notification (`session/update`)
             if v.get("method").and_then(Value::as_str) == Some("session/update")
                 && let Some(params) = v.get("params")
-                && let Ok(note) = serde_json::from_value::<SessionUpdateNotification>(params.clone())
+                && let Ok(note) =
+                    serde_json::from_value::<SessionUpdateNotification>(params.clone())
             {
                 if note.update_type == "message" {
                     final_text.push_str(&note.content);
@@ -246,7 +255,11 @@ mod tests {
 
         let agents = load_acp_agents(Some(&dir));
         assert!(agents.iter().any(|a| a.id == "acp:claude"));
-        assert!(agents.iter().any(|a| a.id == "acp:custom" && a.args == vec!["--stdio"]));
+        assert!(
+            agents
+                .iter()
+                .any(|a| a.id == "acp:custom" && a.args == vec!["--stdio"])
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -86,11 +86,13 @@ unsafe extern "C-unwind" fn c_process_spawn(argc: i32, argv: *mut Janet) -> Jane
             use std::io::BufRead;
             let reader = std::io::BufReader::new(stdout);
             for line in reader.lines().map_while(Result::ok) {
-                logging::LogErr::log_warn(sender_out.send(kernel::runtime::BackgroundEvent::ProcessOutput {
-                    id,
-                    line,
-                    stream: "stdout".to_string(),
-                }));
+                logging::LogErr::log_warn(sender_out.send(
+                    kernel::runtime::BackgroundEvent::ProcessOutput {
+                        id,
+                        line,
+                        stream: "stdout".to_string(),
+                    },
+                ));
             }
         });
 
@@ -98,22 +100,26 @@ unsafe extern "C-unwind" fn c_process_spawn(argc: i32, argv: *mut Janet) -> Jane
             use std::io::BufRead;
             let reader = std::io::BufReader::new(stderr);
             for line in reader.lines().map_while(Result::ok) {
-                logging::LogErr::log_warn(sender_err.send(kernel::runtime::BackgroundEvent::ProcessOutput {
-                    id: exit_id,
-                    line,
-                    stream: "stderr".to_string(),
-                }));
+                logging::LogErr::log_warn(sender_err.send(
+                    kernel::runtime::BackgroundEvent::ProcessOutput {
+                        id: exit_id,
+                        line,
+                        stream: "stderr".to_string(),
+                    },
+                ));
             }
         });
 
         // Spawn a wait task to detect process exit
         bg.spawn_blocking(move || {
             let exit_code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
-            logging::LogErr::log_warn(sender_exit.send(kernel::runtime::BackgroundEvent::ProcessExited {
-                id: exit_id,
-                exit_code,
-                cmd: exit_cmd,
-            }));
+            logging::LogErr::log_warn(sender_exit.send(
+                kernel::runtime::BackgroundEvent::ProcessExited {
+                    id: exit_id,
+                    exit_code,
+                    cmd: exit_cmd,
+                },
+            ));
         });
 
         // Phase 9: register process in the work scheduler for progress tracking
@@ -294,8 +300,7 @@ unsafe extern "C-unwind" fn c_process_run(argc: i32, argv: *mut Janet) -> Janet 
         let args = conv::get_str_array(argc, argv, 1).unwrap_or_default();
         let input = conv::get_opt_str(argc, argv, 2).flatten();
 
-        let mut command =
-            std::process::Command::new(kernel::util::exec::resolve_command(&cmd));
+        let mut command = std::process::Command::new(kernel::util::exec::resolve_command(&cmd));
         command.args(&args);
         command.stdin(std::process::Stdio::piped());
         command.stdout(std::process::Stdio::piped());
@@ -380,7 +385,9 @@ unsafe extern "C-unwind" fn c_task_spawn(argc: i32, argv: *mut Janet) -> Janet {
         let sender = bg.sender.clone();
         bg.spawn(async move {
             tokio::task::yield_now().await;
-            logging::LogErr::log_warn(sender.send(kernel::runtime::BackgroundEvent::TaskReady { id }));
+            logging::LogErr::log_warn(
+                sender.send(kernel::runtime::BackgroundEvent::TaskReady { id }),
+            );
         });
 
         ed.io

@@ -34,12 +34,8 @@ fn cursor_anchor(ed: &kernel::state::Editor, row_w: f32, row_h: f32) -> (f32, f3
         .unwrap_or(1);
     let gutter = kernel::render::frame::gutter_cols(ed, buf_id, total_lines);
     let scroll_left = kernel::render::frame::pane_scroll_left(pane, buf_id);
-    let inline_shift = kernel::render::decorations::inline_shift_at(
-        ed,
-        buf_id,
-        st.cursor_line,
-        st.cursor_col,
-    );
+    let inline_shift =
+        kernel::render::decorations::inline_shift_at(ed, buf_id, st.cursor_line, st.cursor_col);
     let screen_col = st.cursor_col + inline_shift;
     let x = (pane.x as usize + gutter + screen_col.saturating_sub(scroll_left)) as f32 * row_w;
     let y = (pane.y as f32 + header_rows as f32 + st.cursor_vis_row as f32) * row_h;
@@ -144,8 +140,8 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     let breadcrumb_enabled =
         ed.options.get("breadcrumb-enabled").map(|v| v.as_str()) != Some("false");
     app.set_breadcrumb_enabled(breadcrumb_enabled);
-    let has_buffer = crate::projection::focused_key(ed)
-        .is_some_and(|k| ed.buffers.get(k).is_some());
+    let has_buffer =
+        crate::projection::focused_key(ed).is_some_and(|k| ed.buffers.get(k).is_some());
     {
         let enabled = ed.options.get("minimap-enabled").map(|v| v.as_str()) == Some("true");
         app.set_minimap_visible(enabled && has_buffer);
@@ -190,14 +186,8 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
         let (row_w, row_h) = pane::logical_cell(state.cell_w, state.cell_h, state.atlas_ppx);
         let (cx, cy, in_view) = cursor_anchor(ed, row_w, row_h);
         app.set_cursor_x(cx);
-        // The cell's top leading is empty: glyphs hang from a baseline at the
-        // row's ascent, so the beam starts at the cap line or it reads as
-        // sitting above the text.  Both the inset and the beam height are
-        // measured from the atlas pixels (sync's atlas-rebuild pass), so the
-        // beam covers exactly the capital's ink span — no more, no less.
-        let caret_h = row_h * 0.75;
-        app.set_cursor_y(cy + (row_h - caret_h) / 2.0);
-        app.set_cursor_height(caret_h.max(1.0));
+        app.set_cursor_y(cy);
+        app.set_cursor_height(row_h.max(1.0));
         app.set_caret_visible(has_buffer && focused && in_view && state.caret_blink_on);
         let (cr, cg, cb) = ed.theme_color("cursor");
         app.set_caret_color(slint::Color::from_rgb_u8(cr, cg, cb));
@@ -206,16 +196,8 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
         let panes = kernel::render::frame::frame_panes(ed);
         let focused_win = ed.view_tree.focused_window();
         if panes.len() > 1 {
-            let max_right = panes
-                .iter()
-                .map(|(_, a)| a.x + a.width)
-                .max()
-                .unwrap_or(0);
-            let max_bottom = panes
-                .iter()
-                .map(|(_, a)| a.y + a.height)
-                .max()
-                .unwrap_or(0);
+            let max_right = panes.iter().map(|(_, a)| a.x + a.width).max().unwrap_or(0);
+            let max_bottom = panes.iter().map(|(_, a)| a.y + a.height).max().unwrap_or(0);
             let view_w = app.get_editor_view_width();
             let view_h = app.get_editor_view_height();
             let overlays: Vec<crate::SplitPaneOverlay> = panes
@@ -271,10 +253,46 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
                 app.set_focused_pane_width(0.0);
             }
             app.set_split_panes(slint::ModelRc::new(slint::VecModel::from(overlays)));
+            let dividers: Vec<crate::SplitDividerOverlay> = ed
+                .view_tree
+                .split_dividers()
+                .into_iter()
+                .map(|d| {
+                    let horizontal =
+                        d.direction == kernel::render::view_tree::SplitDirection::Horizontal;
+                    crate::SplitDividerOverlay {
+                        split_id: d.split_id as i32,
+                        horizontal,
+                        x: d.x as f32 * row_w,
+                        y: d.y as f32 * row_h,
+                        length: if horizontal {
+                            d.length as f32 * row_h
+                        } else {
+                            d.length as f32 * row_w
+                        },
+                        container_start: if horizontal {
+                            d.container_start as f32 * row_w
+                        } else {
+                            d.container_start as f32 * row_h
+                        },
+                        container_size: if horizontal {
+                            (d.container_size as f32 * row_w).max(1.0)
+                        } else {
+                            (d.container_size as f32 * row_h).max(1.0)
+                        },
+                    }
+                })
+                .collect();
+            app.set_split_dividers(slint::ModelRc::new(slint::VecModel::from(dividers)));
         } else {
-            app.set_split_panes(slint::ModelRc::new(slint::VecModel::from(
-                Vec::<crate::SplitPaneOverlay>::new(),
-            )));
+            app.set_split_panes(slint::ModelRc::new(slint::VecModel::from(Vec::<
+                crate::SplitPaneOverlay,
+            >::new(
+            ))));
+            app.set_split_dividers(slint::ModelRc::new(slint::VecModel::from(Vec::<
+                crate::SplitDividerOverlay,
+            >::new(
+            ))));
             app.set_focused_pane_x(0.0);
             app.set_focused_pane_width(0.0);
         }

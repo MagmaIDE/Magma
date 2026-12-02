@@ -119,7 +119,11 @@ fn discover_justfile_targets(root: &Path, out: &mut Vec<DiscoveredTarget>) {
         return;
     };
     for line in raw.lines() {
-        if line.starts_with(' ') || line.starts_with('\t') || line.starts_with('#') || line.starts_with('@') {
+        if line.starts_with(' ')
+            || line.starts_with('\t')
+            || line.starts_with('#')
+            || line.starts_with('@')
+        {
             continue;
         }
         if line.contains(":=") {
@@ -177,9 +181,14 @@ fn discover_cargo_bins(root: &Path, out: &mut Vec<DiscoveredTarget>) {
 }
 
 fn discover_docker_compose_services(root: &Path, out: &mut Vec<DiscoveredTarget>) {
-    let file = ["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"]
-        .into_iter()
-        .find(|f| root.join(f).exists());
+    let file = [
+        "docker-compose.yml",
+        "docker-compose.yaml",
+        "compose.yml",
+        "compose.yaml",
+    ]
+    .into_iter()
+    .find(|f| root.join(f).exists());
     let Some(name) = file else {
         return;
     };
@@ -203,7 +212,9 @@ fn discover_docker_compose_services(root: &Path, out: &mut Vec<DiscoveredTarget>
             continue;
         }
         let target_indent = *service_indent.get_or_insert(indent);
-        if indent == target_indent && let Some(svc) = trimmed.strip_suffix(':') {
+        if indent == target_indent
+            && let Some(svc) = trimmed.strip_suffix(':')
+        {
             let svc = svc.trim();
             if !svc.is_empty() {
                 out.push(DiscoveredTarget {
@@ -287,9 +298,10 @@ fn collect_package_json_workspaces(root: &Path, out: &mut BTreeSet<String>) {
     let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
         return;
     };
-    let arr = val
-        .get("workspaces")
-        .and_then(|w| w.as_array().or_else(|| w.get("packages").and_then(|p| p.as_array())));
+    let arr = val.get("workspaces").and_then(|w| {
+        w.as_array()
+            .or_else(|| w.get("packages").and_then(|p| p.as_array()))
+    });
     if let Some(list) = arr {
         for item in list.iter().filter_map(|v| v.as_str()) {
             if !item.starts_with('!') {

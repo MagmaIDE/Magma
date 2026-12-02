@@ -34,7 +34,11 @@ pub struct PendingRefactor {
 
 impl PendingRefactor {
     /// Stage a WorkspaceEdit, capturing current revisions of all open target buffers.
-    pub fn stage(ed: &Editor, title: impl Into<String>, edit_json: serde_json::Value) -> Option<Self> {
+    pub fn stage(
+        ed: &Editor,
+        title: impl Into<String>,
+        edit_json: serde_json::Value,
+    ) -> Option<Self> {
         let files = summarize_workspace_edit(&edit_json);
         if files.is_empty() {
             return None;

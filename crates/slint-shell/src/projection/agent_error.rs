@@ -24,7 +24,9 @@ pub struct FriendlyError {
 pub fn humanize(raw: &str) -> FriendlyError {
     let raw = raw.trim();
     let (status, body) = split_status(raw);
-    let json = body.find('{').and_then(|i| serde_json::from_str::<serde_json::Value>(&body[i..]).ok());
+    let json = body
+        .find('{')
+        .and_then(|i| serde_json::from_str::<serde_json::Value>(&body[i..]).ok());
 
     let message = json
         .as_ref()
@@ -37,8 +39,17 @@ pub fn humanize(raw: &str) -> FriendlyError {
         Some(v) => serde_json::to_string_pretty(v).unwrap_or_else(|_| raw.to_string()),
         None => raw.to_string(),
     };
-    let raw = if soft_breaks(detail.trim()) == message.trim() { String::new() } else { detail };
-    FriendlyError { title, message, badge, raw }
+    let raw = if soft_breaks(detail.trim()) == message.trim() {
+        String::new()
+    } else {
+        detail
+    };
+    FriendlyError {
+        title,
+        message,
+        badge,
+        raw,
+    }
 }
 
 /// Word-wrap only breaks at spaces, so a long URL or identifier would push
@@ -127,20 +138,36 @@ mod tests {
             e.message.replace('\u{200B}', ""),
             "Rate limit exceeded: free-models-per-day. Add 10 credits."
         );
-        assert!(e.raw.contains("\"X-RateLimit-Limit\": \"50\""), "details are pretty-printed");
+        assert!(
+            e.raw.contains("\"X-RateLimit-Limit\": \"50\""),
+            "details are pretty-printed"
+        );
     }
 
     #[test]
     fn auth_and_server_statuses_get_their_own_headlines() {
-        assert_eq!(humanize(r#"HTTP 401: {"error":"bad key"}"#).title, "Authentication failed");
-        assert_eq!(humanize(r#"HTTP 401: {"error":"bad key"}"#).message, "bad key");
-        assert_eq!(humanize("HTTP 503: upstream down").title, "Provider unavailable");
+        assert_eq!(
+            humanize(r#"HTTP 401: {"error":"bad key"}"#).title,
+            "Authentication failed"
+        );
+        assert_eq!(
+            humanize(r#"HTTP 401: {"error":"bad key"}"#).message,
+            "bad key"
+        );
+        assert_eq!(
+            humanize("HTTP 503: upstream down").title,
+            "Provider unavailable"
+        );
     }
 
     #[test]
     fn long_urls_get_break_points_but_short_words_do_not() {
         let e = humanize("HTTP 429: see https://openrouter.ai/settings/credits?utm_source=api now");
-        assert!(e.message.contains("https:\u{200B}/\u{200B}/"), "{:?}", e.message);
+        assert!(
+            e.message.contains("https:\u{200B}/\u{200B}/"),
+            "{:?}",
+            e.message
+        );
         assert!(e.message.starts_with("see "), "short words are untouched");
     }
 

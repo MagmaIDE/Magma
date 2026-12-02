@@ -64,7 +64,11 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                     }
                     kernel::agent::rules::SlashAction::Rewind(turn) => {
                         if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
-                            match kernel::agent::session_ops::rewind_to_turn(&mut s.editor, id, turn) {
+                            match kernel::agent::session_ops::rewind_to_turn(
+                                &mut s.editor,
+                                id,
+                                turn,
+                            ) {
                                 Ok(msg) => {
                                     s.editor.frame_dirty = true;
                                     s.message = msg;
@@ -77,7 +81,11 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                     }
                     kernel::agent::rules::SlashAction::Fork(turn) => {
                         if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
-                            match kernel::agent::session_ops::fork_session_at_turn(&mut s.editor, id, turn) {
+                            match kernel::agent::session_ops::fork_session_at_turn(
+                                &mut s.editor,
+                                id,
+                                turn,
+                            ) {
                                 Ok(new_id) => {
                                     s.agent_active = Some(new_id);
                                     s.message = format!("forked into session {new_id}");
@@ -90,7 +98,11 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                     }
                     kernel::agent::rules::SlashAction::Worktree(branch) => {
                         if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
-                            match kernel::agent::worktree::create_session_worktree(&mut s.editor, id, &branch) {
+                            match kernel::agent::worktree::create_session_worktree(
+                                &mut s.editor,
+                                id,
+                                &branch,
+                            ) {
                                 Ok(wt) => s.message = format!("session isolated in worktree {wt}"),
                                 Err(e) => s.message = e,
                             }
@@ -138,8 +150,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 })
                 .unwrap_or(false);
 
-            let res = if can_continue && active_id.is_some() {
-                let id = active_id.unwrap();
+            let res = if can_continue && let Some(id) = active_id {
                 kernel::agent::loop_::continue_session_with_mode(&mut s.editor, id, &composed, mode)
                     .map(|()| id)
             } else {
@@ -377,10 +388,10 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let weak = app.as_weak();
         app.on_agent_continue_turns(move || {
             let mut s = state.borrow_mut();
-            if let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
-                if let Err(e) = kernel::agent::loop_::continue_turns(&mut s.editor, id, 20) {
-                    s.message = e;
-                }
+            if let Some(id) = projection::active_session_id(&s.editor, s.agent_active)
+                && let Err(e) = kernel::agent::loop_::continue_turns(&mut s.editor, id, 20)
+            {
+                s.message = e;
             }
             refresh(&weak, &mut s);
         });
@@ -390,9 +401,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let weak = app.as_weak();
         app.on_agent_open_file(move |path, modified| {
             let mut s = state.borrow_mut();
-            if modified
-                && let Some(id) = projection::active_session_id(&s.editor, s.agent_active)
-            {
+            if modified && let Some(id) = projection::active_session_id(&s.editor, s.agent_active) {
                 match kernel::agent::checkpoints::open_agent_diff(&mut s.editor, id, &path) {
                     Ok(()) => s.message.clear(),
                     Err(e) => s.message = e,
@@ -464,9 +473,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             s.build_open = false;
             s.agent_mode = kernel::agent::AgentMode::Agent;
             if let Some(app) = weak.upgrade() {
-                app.set_agent_prompt(
-                    format!("Fix the diagnostic at {path}:{line}: {msg}").into(),
-                );
+                app.set_agent_prompt(format!("Fix the diagnostic at {path}:{line}: {msg}").into());
             }
             refresh(&weak, &mut s);
         });

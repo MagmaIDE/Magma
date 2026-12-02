@@ -55,7 +55,11 @@ unsafe extern "C-unwind" fn c_db_provider_list(_argc: i32, _argv: *mut Janet) ->
             let tbl = janet_table(4);
             janet_table_put(tbl, conv::keyword("id"), conv::string(p.id.as_str()));
             janet_table_put(tbl, conv::keyword("label"), conv::string(&p.label));
-            janet_table_put(tbl, conv::keyword("version"), conv::integer(p.version as i32));
+            janet_table_put(
+                tbl,
+                conv::keyword("version"),
+                conv::integer(p.version as i32),
+            );
             let cat = serde_json::to_value(p.category)
                 .ok()
                 .and_then(|v| v.as_str().map(String::from))
@@ -74,22 +78,22 @@ pub fn register() -> Vec<JanetReg> {
             cfun: Some(
                 c_db_provider_register as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
             ),
-            documentation: c"Validate and register a declarative HTTP/JSON database provider from JSON."
-                .as_ptr() as *const _,
+            documentation:
+                c"Validate and register a declarative HTTP/JSON database provider from JSON."
+                    .as_ptr() as *const _,
         },
         JanetReg {
             name: c"db/provider-unregister".as_ptr() as *const _,
             cfun: Some(
                 c_db_provider_unregister as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
             ),
-            documentation: c"Unregister a dynamically registered database provider by id."
-                .as_ptr() as *const _,
+            documentation: c"Unregister a dynamically registered database provider by id.".as_ptr()
+                as *const _,
         },
         JanetReg {
             name: c"db/provider-list".as_ptr() as *const _,
             cfun: Some(c_db_provider_list as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"List registered database provider descriptors."
-                .as_ptr() as *const _,
+            documentation: c"List registered database provider descriptors.".as_ptr() as *const _,
         },
     ]
 }

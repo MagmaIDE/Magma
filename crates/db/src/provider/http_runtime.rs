@@ -18,9 +18,7 @@ use super::http_def::{
     HttpReadDef,
 };
 use super::registry::{ConnectionConfig, Credentials, ProviderDescriptor, ProviderFactory};
-use super::request::{
-    Filter, OutputColumn, QueryRequest, ReadRequest, StatementResult,
-};
+use super::request::{Filter, OutputColumn, QueryRequest, ReadRequest, StatementResult};
 use super::session::{CapabilitySet, SessionHandle};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
@@ -399,7 +397,11 @@ fn json_to_record_set(
         .map(|(identity, doc)| {
             let values = if let Some(obj) = doc.as_object() {
                 keys.iter()
-                    .map(|k| obj.get(k).map(DataValue::from_json).unwrap_or(DataValue::Null))
+                    .map(|k| {
+                        obj.get(k)
+                            .map(DataValue::from_json)
+                            .unwrap_or(DataValue::Null)
+                    })
                     .collect()
             } else {
                 vec![DataValue::from_json(doc)]
@@ -444,8 +446,16 @@ fn base64_encode(input: &[u8]) -> String {
         let n = (b0 << 16) | (b1 << 8) | b2;
         out.push(TABLE[((n >> 18) & 63) as usize] as char);
         out.push(TABLE[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -465,7 +475,10 @@ mod tests {
             auth_header: Option<(&str, &str)>,
             _body: Option<&str>,
         ) -> Result<String, String> {
-            assert_eq!(auth_header, Some(("Authorization", "Bearer top-secret-token")));
+            assert_eq!(
+                auth_header,
+                Some(("Authorization", "Bearer top-secret-token"))
+            );
             if url.ends_with("/_cat/indices?format=json") {
                 Ok(r#"[{"index":"logs-2026"}]"#.to_string())
             } else {
@@ -562,7 +575,13 @@ mod tests {
         let session = factory.open(&config, &creds).unwrap();
         assert!(!session.label().contains("top-secret-token"));
 
-        let nodes = session.capabilities().catalog.as_ref().unwrap().children(None).unwrap();
+        let nodes = session
+            .capabilities()
+            .catalog
+            .as_ref()
+            .unwrap()
+            .children(None)
+            .unwrap();
         assert_eq!(nodes.len(), 1);
         assert_eq!(nodes[0].id.as_str(), "logs-2026");
 

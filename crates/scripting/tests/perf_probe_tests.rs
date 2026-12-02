@@ -7,7 +7,6 @@
 // keystroke, full tree-sitter re-highlight per keystroke) fails these.
 
 use kernel::input;
-use scripting;
 #[macro_use]
 mod helpers;
 

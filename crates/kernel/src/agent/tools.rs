@@ -61,14 +61,13 @@ pub fn record_side_effects(ed: &mut Editor, session_id: u64, call: &ToolCall) {
         }
         "run_editor_command" => {
             let command = args.get("command").and_then(Value::as_str).unwrap_or("");
-            if command == "open-file" {
-                if let Some(path) = args
+            if command == "open-file"
+                && let Some(path) = args
                     .get("args")
                     .and_then(|a| a.get("path"))
                     .and_then(Value::as_str)
-                {
-                    ed.agent.record_file(session_id, path);
-                }
+            {
+                ed.agent.record_file(session_id, path);
             }
         }
         _ => {}
@@ -112,7 +111,10 @@ pub fn tool_summary(call: &ToolCall) -> String {
             format!("find {pat}")
         }
         "workspace_diagnostics" => {
-            let p = args.get("path").and_then(Value::as_str).unwrap_or("workspace");
+            let p = args
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or("workspace");
             format!("diagnostics {p}")
         }
         "get_symbols" => {
@@ -120,11 +122,18 @@ pub fn tool_summary(call: &ToolCall) -> String {
             format!("symbols {q}")
         }
         "todo_write" => {
-            let n = args.get("todos").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
+            let n = args
+                .get("todos")
+                .and_then(Value::as_array)
+                .map(|a| a.len())
+                .unwrap_or(0);
             format!("update checklist ({n} items)")
         }
         "spawn_subagent" => {
-            let r = args.get("role").and_then(Value::as_str).unwrap_or("Researcher");
+            let r = args
+                .get("role")
+                .and_then(Value::as_str)
+                .unwrap_or("Researcher");
             format!("subagent: {r}")
         }
         "run_editor_command" => {
@@ -212,10 +221,8 @@ pub fn execute_tool(ed: &mut Editor, call: &ToolCall) -> String {
             let Some(path_str) = args.get("path").and_then(Value::as_str) else {
                 return "error: read_file requires a path".to_string();
             };
-            let resolved = crate::project::resolve_path(
-                ed.project_manager.project.root.as_deref(),
-                path_str,
-            );
+            let resolved =
+                crate::project::resolve_path(ed.project_manager.project.root.as_deref(), path_str);
             match std::fs::read_to_string(&resolved) {
                 Ok(content) => {
                     let start_line = args
@@ -255,10 +262,8 @@ pub fn execute_tool(ed: &mut Editor, call: &ToolCall) -> String {
             let Some(content) = args.get("content").and_then(Value::as_str) else {
                 return "error: write_file requires content".to_string();
             };
-            let resolved = crate::project::resolve_path(
-                ed.project_manager.project.root.as_deref(),
-                path_str,
-            );
+            let resolved =
+                crate::project::resolve_path(ed.project_manager.project.root.as_deref(), path_str);
             let path_obj = Path::new(&resolved);
             if let Some(parent) = path_obj.parent() {
                 let _ = std::fs::create_dir_all(parent);
@@ -291,10 +296,8 @@ pub fn execute_tool(ed: &mut Editor, call: &ToolCall) -> String {
                 .get("replace_all")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
-            let resolved = crate::project::resolve_path(
-                ed.project_manager.project.root.as_deref(),
-                path_str,
-            );
+            let resolved =
+                crate::project::resolve_path(ed.project_manager.project.root.as_deref(), path_str);
             let path_obj = Path::new(&resolved);
             match std::fs::read_to_string(path_obj) {
                 Ok(content) => {
@@ -315,13 +318,10 @@ pub fn execute_tool(ed: &mut Editor, call: &ToolCall) -> String {
                     match std::fs::write(path_obj, &updated) {
                         Ok(()) => {
                             reload_buffer_if_open(ed, &resolved, &updated);
-                            let mut msg = format!(
-                                "ok: replaced {occurrences} occurrence(s) in '{path_str}'"
-                            );
+                            let mut msg =
+                                format!("ok: replaced {occurrences} occurrence(s) in '{path_str}'");
                             if let Some(diags) = crate::agent::search_tools::diagnostics_for_path(
-                                ed,
-                                &resolved,
-                                path_str,
+                                ed, &resolved, path_str,
                             ) {
                                 msg.push_str(&format!("\nDiagnostics for {path_str}:\n{diags}"));
                             }
@@ -356,14 +356,9 @@ pub fn execute_tool(ed: &mut Editor, call: &ToolCall) -> String {
             crate::agent::search_tools::get_symbols(ed, query)
         }
         "list_directory" => {
-            let path_str = args
-                .get("path")
-                .and_then(Value::as_str)
-                .unwrap_or(".");
-            let resolved = crate::project::resolve_path(
-                ed.project_manager.project.root.as_deref(),
-                path_str,
-            );
+            let path_str = args.get("path").and_then(Value::as_str).unwrap_or(".");
+            let resolved =
+                crate::project::resolve_path(ed.project_manager.project.root.as_deref(), path_str);
             match std::fs::read_dir(&resolved) {
                 Ok(entries) => {
                     let mut items = Vec::new();

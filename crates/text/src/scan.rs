@@ -25,7 +25,11 @@ impl Buffer {
     /// `pred`, scanning backwards: the cost is the distance to the match
     /// (geometrically growing windows), never the prefix length.  `before`
     /// must be a char boundary.
-    pub fn rfind_char_backwards(&self, before: usize, pred: impl Fn(char) -> bool) -> Option<usize> {
+    pub fn rfind_char_backwards(
+        &self,
+        before: usize,
+        pred: impl Fn(char) -> bool,
+    ) -> Option<usize> {
         let len = self.len();
         let before = before.min(len);
         if before == 0 {

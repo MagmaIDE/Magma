@@ -29,12 +29,13 @@ unsafe extern "C-unwind" fn c_picker_register_source(argc: i32, argv: *mut Janet
             super::extension_api::ExecContext::Extension(name) => Some(name),
             _ => None,
         };
-        ed.picker_sources.register(kernel::state::picker::PickerSource {
-            id,
-            title,
-            placeholder,
-            owner,
-        });
+        ed.picker_sources
+            .register(kernel::state::picker::PickerSource {
+                id,
+                title,
+                placeholder,
+                owner,
+            });
         super::extension_api::record_if_plugin(
             ed,
             kernel::state::contributions::Contribution::PickerSource(
@@ -70,15 +71,15 @@ unsafe extern "C-unwind" fn c_picker_push_items(argc: i32, argv: *mut Janet) -> 
                 *janet_unwrap_tuple(v).add(i as usize)
             };
             if jtable::is_spec(entry) {
-                let get = |key: &str| -> String {
-                    jtable::get_str(entry, key).unwrap_or_default()
-                };
-                ed.picker_state.items.push(kernel::state::picker::PickerEntry {
-                    title: get("title"),
-                    detail: get("detail"),
-                    meta: get("meta"),
-                    payload: get("payload"),
-                });
+                let get = |key: &str| -> String { jtable::get_str(entry, key).unwrap_or_default() };
+                ed.picker_state
+                    .items
+                    .push(kernel::state::picker::PickerEntry {
+                        title: get("title"),
+                        detail: get("detail"),
+                        meta: get("meta"),
+                        payload: get("payload"),
+                    });
             }
         }
         conv::keyword("ok")
@@ -111,11 +112,10 @@ pub fn register() -> Vec<JanetReg> {
         JanetReg {
             name: c"picker/register-source".as_ptr() as *const _,
             cfun: Some(
-                c_picker_register_source
-                    as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
+                c_picker_register_source as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
             ),
-            documentation: c"Register a picker search surface by id, title and placeholder"
-                .as_ptr() as *const _,
+            documentation: c"Register a picker search surface by id, title and placeholder".as_ptr()
+                as *const _,
         },
         JanetReg {
             name: c"picker/push-items".as_ptr() as *const _,
@@ -127,9 +127,7 @@ pub fn register() -> Vec<JanetReg> {
         },
         JanetReg {
             name: c"picker/sources".as_ptr() as *const _,
-            cfun: Some(
-                c_picker_sources as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
-            ),
+            cfun: Some(c_picker_sources as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
             documentation: c"List registered picker sources".as_ptr() as *const _,
         },
     ]

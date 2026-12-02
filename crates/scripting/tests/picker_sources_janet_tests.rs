@@ -1,6 +1,5 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 // Picker sources: plugins register search surfaces; the query event
 // collects entries through (picker/push-items) and they land in the
@@ -36,7 +35,11 @@ fn picker_source_collects_entries_for_the_query() {
         .unwrap();
         ed.events.drain_and_dispatch();
 
-        assert_eq!(ed.picker_state.items.len(), 3, "empty query lists everything");
+        assert_eq!(
+            ed.picker_state.items.len(),
+            3,
+            "empty query lists everything"
+        );
         assert_eq!(ed.picker_state.items[0].title, "Alpha");
         assert_eq!(
             ed.picker_state.items[0].payload,
@@ -49,8 +52,12 @@ fn picker_source_collects_entries_for_the_query() {
         )
         .unwrap();
         ed.events.drain_and_dispatch();
-        let titles: Vec<&str> =
-            ed.picker_state.items.iter().map(|i| i.title.as_str()).collect();
+        let titles: Vec<&str> = ed
+            .picker_state
+            .items
+            .iter()
+            .map(|i| i.title.as_str())
+            .collect();
         assert_eq!(titles, vec!["Alpha", "Alpine"], "the query filters");
     });
 }
@@ -59,11 +66,13 @@ fn picker_source_collects_entries_for_the_query() {
 #[test]
 fn builtin_sources_are_registered_at_startup() {
     janet_test!(_ed, {
-        let ids = scripting::eval_result(
-            r#"(string/join (map |(get $ :id) (picker/sources)) ",")"#,
-        )
-        .unwrap_or_default();
-        assert!(ids.contains("document-symbols"), "file symbols source: {ids}");
+        let ids =
+            scripting::eval_result(r#"(string/join (map |(get $ :id) (picker/sources)) ",")"#)
+                .unwrap_or_default();
+        assert!(
+            ids.contains("document-symbols"),
+            "file symbols source: {ids}"
+        );
         assert!(ids.contains("tags"), "tags source: {ids}");
     });
 }

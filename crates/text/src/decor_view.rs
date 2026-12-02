@@ -37,17 +37,13 @@ impl BufferView {
 
     pub fn decor_set_eol(&mut self, layer: &str, line: usize, text: String, face: String) {
         let v = self.decoration_layers.entry(layer.to_string()).or_default();
-        v.retain(
-            |d| !matches!(d, Decoration::EndOfLine { line: l, .. } if *l == line),
-        );
+        v.retain(|d| !matches!(d, Decoration::EndOfLine { line: l, .. } if *l == line));
         v.push(Decoration::EndOfLine { line, text, face });
     }
 
     pub fn decor_set_prefix(&mut self, layer: &str, line: usize, text: String, face: String) {
         let v = self.decoration_layers.entry(layer.to_string()).or_default();
-        v.retain(
-            |d| !matches!(d, Decoration::LinePrefix { line: l, .. } if *l == line),
-        );
+        v.retain(|d| !matches!(d, Decoration::LinePrefix { line: l, .. } if *l == line));
         v.push(Decoration::LinePrefix { line, text, face });
     }
 
@@ -87,15 +83,14 @@ impl BufferView {
                 };
                 let byte = match col {
                     Some(c) if c > 0 => {
-                        let end = buf
-                            .line_start_offset(line + 1)
-                            .unwrap_or_else(|| buf.len());
+                        let end = buf.line_start_offset(line + 1).unwrap_or_else(|| buf.len());
                         let line_text = buf.slice(start, end);
-                        start + line_text
-                            .chars()
-                            .take(c)
-                            .map(|ch| ch.len_utf8())
-                            .sum::<usize>()
+                        start
+                            + line_text
+                                .chars()
+                                .take(c)
+                                .map(|ch| ch.len_utf8())
+                                .sum::<usize>()
                     }
                     _ => start,
                 };

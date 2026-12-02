@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex};
 
 use crate::render::damage::InvalidationState;
 use crate::render::view_tree::ViewTree;
+use crate::state::Editor;
 use crate::state::id::WindowId;
 use crate::state::tool_windows::ToolWindowRegistry;
-use crate::state::Editor;
 use crate::text_engine::{Buffer, BufferView};
 
 /// Type-erased registry of optional IDE subsystem services owned by the kernel.
@@ -214,6 +214,12 @@ mod tests {
             domains.services.get::<DummyService>(),
             Some(&DummyService { hits: 1 })
         );
-        assert!(domains.ui.invalidation.mask.contains(DirtyMask::TOOL_WINDOWS));
+        assert!(
+            domains
+                .ui
+                .invalidation
+                .mask
+                .contains(DirtyMask::TOOL_WINDOWS)
+        );
     }
 }

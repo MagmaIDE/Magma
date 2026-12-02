@@ -117,9 +117,16 @@ unsafe extern "C-unwind" fn c_run_config_get(argc: i32, argv: *mut Janet) -> Jan
         janet_table_put(
             t,
             conv::keyword("cwd"),
-            cfg.cwd.as_deref().map(conv::string).unwrap_or_else(conv::nil),
+            cfg.cwd
+                .as_deref()
+                .map(conv::string)
+                .unwrap_or_else(conv::nil),
         );
-        janet_table_put(t, conv::keyword("debuggable"), conv::boolean(cfg.debuggable));
+        janet_table_put(
+            t,
+            conv::keyword("debuggable"),
+            conv::boolean(cfg.debuggable),
+        );
         janet_table_put(
             t,
             conv::keyword("build-before"),

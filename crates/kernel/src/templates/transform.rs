@@ -38,7 +38,7 @@ pub fn apply(modifier: &str, value: &str) -> Result<String, String> {
         other => {
             return Err(format!(
                 "unknown modifier {other:?} (known: camel, kebab, lower, pascal, snake, upper)"
-            ))
+            ));
         }
     };
     Ok(rendered)
@@ -126,6 +126,9 @@ mod tests {
     fn unknown_modifiers_are_errors() {
         let err = apply("pascall", "x").unwrap_err();
         assert!(err.contains("unknown modifier"), "got: {err}");
-        assert!(err.contains("known:"), "error must list the known set: {err}");
+        assert!(
+            err.contains("known:"),
+            "error must list the known set: {err}"
+        );
     }
 }

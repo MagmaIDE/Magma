@@ -9,8 +9,8 @@
 //! flow, and cached model catalogs.  `flows` owns the state transitions.
 
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use agent::registry;
 use agent::{AuthInstruction, Credential, ModelInfo, ReasoningLevel, ReasoningSupport};
@@ -90,7 +90,10 @@ pub fn secret_option(method: &str, provider: &str) -> String {
 
 const OAUTH_ACCOUNT_PREFIX: &str = "agent.oauth-account.";
 
-fn credential_of(options: &HashMap<String, String>, provider: &str) -> Option<(String, Credential)> {
+fn credential_of(
+    options: &HashMap<String, String>,
+    provider: &str,
+) -> Option<(String, Credential)> {
     let key = options
         .get(&format!("agent.api-key.{provider}"))
         .filter(|k| !k.trim().is_empty())
@@ -319,15 +322,22 @@ mod tests {
         assert_eq!(conn.provider, "zai");
 
         let (provider, _) = conns.active(&opts(&[])).unwrap();
-        assert_eq!(provider.meta().id, "openai", "falls back to the first sorted");
+        assert_eq!(
+            provider.meta().id,
+            "openai",
+            "falls back to the first sorted"
+        );
 
         let missing = opts(&[("agent.provider", "anthropic-nope")]);
-        assert!(conns.active(&missing).is_some(), "unknown selection falls back");
+        assert!(
+            conns.active(&missing).is_some(),
+            "unknown selection falls back"
+        );
     }
 
     #[test]
     fn model_selection_validates_against_the_catalog() {
-        use agent::catalog::{effort_levels, ReasoningSupport};
+        use agent::catalog::{ReasoningSupport, effort_levels};
         let conn = Connection {
             provider: "openai".into(),
             method: "api-key".into(),
@@ -371,15 +381,14 @@ mod tests {
         let gpt5 = conn.models.last().unwrap();
         let reasoning = selected_reasoning(gpt5, &opts(&[])).unwrap();
         assert_eq!(reasoning.id, "minimal", "default is the first level");
-        let reasoning =
-            selected_reasoning(gpt5, &opts(&[("agent.reasoning", "high")])).unwrap();
+        let reasoning = selected_reasoning(gpt5, &opts(&[("agent.reasoning", "high")])).unwrap();
         assert_eq!(reasoning.id, "high");
-        let reasoning = selected_reasoning(
-            gpt5,
-            &opts(&[("agent.reasoning", "turbo-infinite")]),
-        )
-        .unwrap();
-        assert_eq!(reasoning.id, "minimal", "unknown level falls back to default");
+        let reasoning =
+            selected_reasoning(gpt5, &opts(&[("agent.reasoning", "turbo-infinite")])).unwrap();
+        assert_eq!(
+            reasoning.id, "minimal",
+            "unknown level falls back to default"
+        );
     }
 
     #[test]

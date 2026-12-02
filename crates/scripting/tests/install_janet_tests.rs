@@ -3,7 +3,6 @@
 
 #[macro_use]
 mod helpers;
-use scripting;
 
 const FAKE_SERVER: &str = r#"#!/usr/bin/env python3
 import sys, json
@@ -42,12 +41,19 @@ while True:
 
 fn fixture_plugin(tag_for_name: &str) -> String {
     // A plugin root with the fake server under servers/, platform-suffixed.
-    let dir =
-        std::env::temp_dir().join(format!("magma_bundled_{}_{}", tag_for_name, std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "magma_bundled_{}_{}",
+        tag_for_name,
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     let servers = dir.join("servers");
     std::fs::create_dir_all(&servers).unwrap();
-    let tag = if cfg!(target_os = "macos") { "macos" } else { "linux" };
+    let tag = if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "linux"
+    };
     let script = servers.join(format!("fake-server.{tag}"));
     std::fs::write(&script, FAKE_SERVER).unwrap();
     #[cfg(unix)]
@@ -79,12 +85,7 @@ fn register_zzbin(spec_literal: &str) {
 fn attach_buffer_of_language(ed: &mut kernel::state::Editor, name: &str) {
     let buf = ed.create_buffer_from_str(name, "let x = 1;\n");
     let path = std::env::temp_dir().join(name);
-    ed.buffers
-        .get(buf)
-        .unwrap()
-        .lock()
-        .unwrap()
-        .path = Some(path.to_string_lossy().into_owned());
+    ed.buffers.get(buf).unwrap().lock().unwrap().path = Some(path.to_string_lossy().into_owned());
     let ok = scripting::eval_result(&format!(
         r#"(do (event/emit "buffer-created" {{"buffer-id" "{buf}" "path" "{}"}}) true)"#,
         path.to_str().unwrap().replace('\\', "/")
@@ -127,8 +128,8 @@ fn bundled_command_starts_a_server_without_the_option() {
         // :starting means resolve-command returned the bundled path —
         // no option was consulted, nothing was downloaded.  (string :kw)
         // drops the colon.
-        let state = scripting::eval_result(r#"(string (get *lsp-servers* "zzbin"))"#)
-            .unwrap_or_default();
+        let state =
+            scripting::eval_result(r#"(string (get *lsp-servers* "zzbin"))"#).unwrap_or_default();
         assert_eq!(state, r#""starting""#, "bundled server must be starting");
     });
 }
@@ -198,16 +199,15 @@ fn a_missing_server_posts_an_offer_and_fetches_nothing() {
         register_zzbin(&format!(r#"{{:single-file true {ZZ_INSTALL_SPEC}}}"#));
         scripting::eval(r#"(option/set "servers-offer-install" "true")"#);
         attach_buffer_of_language(&mut ed, "y.zbd");
-        let pending =
-            scripting::eval_result(r#"(string (offer/pending "server" "zzbin"))"#)
-                .unwrap_or_default();
+        let pending = scripting::eval_result(r#"(string (offer/pending "server" "zzbin"))"#)
+            .unwrap_or_default();
         assert_eq!(pending, r#""true""#, "the question must await the user");
         // Nothing fetched, nothing tried to spawn.
         let in_flight = scripting::eval_result(r#"(string (install/in-flight? "servers/zzbin"))"#)
             .unwrap_or_default();
         assert_eq!(in_flight, r#""false""#);
-        let state = scripting::eval_result(r#"(describe (get *lsp-servers* "zzbin"))"#)
-            .unwrap_or_default();
+        let state =
+            scripting::eval_result(r#"(describe (get *lsp-servers* "zzbin"))"#).unwrap_or_default();
         assert_eq!(state, r#""nil""#);
         let _ = ed;
     });
@@ -249,9 +249,8 @@ fn declining_the_offer_never_re_prompts_this_session() {
         );
         // A second attach of the same language must not re-ask.
         attach_buffer_of_language(&mut ed, "z2.zbd");
-        let pending =
-            scripting::eval_result(r#"(string (offer/pending "server" "zzbin"))"#)
-                .unwrap_or_default();
+        let pending = scripting::eval_result(r#"(string (offer/pending "server" "zzbin"))"#)
+            .unwrap_or_default();
         assert_eq!(pending, r#""false""#, "a declined offer stays declined");
         let _ = ed;
     });
@@ -263,14 +262,15 @@ fn offers_off_reports_missing_and_posts_nothing() {
         register_zzbin(&format!(r#"{{:single-file true {ZZ_INSTALL_SPEC}}}"#));
         scripting::eval(r#"(option/set "servers-offer-install" "false")"#);
         attach_buffer_of_language(&mut ed, "z.zbd");
-        let pending =
-            scripting::eval_result(r#"(string (offer/pending "server" "zzbin"))"#)
+        let pending = scripting::eval_result(r#"(string (offer/pending "server" "zzbin"))"#)
+            .unwrap_or_default();
+        assert_eq!(
+            pending, r#""false""#,
+            "nothing may be offered when opted out"
+        );
+        let cards =
+            scripting::eval_result(r#"(string/join (map |(get $ :title) (notifications)) "|")"#)
                 .unwrap_or_default();
-        assert_eq!(pending, r#""false""#, "nothing may be offered when opted out");
-        let cards = scripting::eval_result(
-            r#"(string/join (map |(get $ :title) (notifications)) "|")"#,
-        )
-        .unwrap_or_default();
         assert!(
             cards.contains("Language server not found"),
             "the opt-out must not go silent: {cards}"
@@ -351,10 +351,7 @@ fn bootstrap_discovers_plugins_without_loading_them() {
         );
         let status = scripting::eval_result(r#"(string (get (plugin/status "zzlazy") :loaded))"#)
             .unwrap_or_default();
-        assert_eq!(
-            status, r#""false""#,
-            "bootstrap must discover but not load"
-        );
+        assert_eq!(status, r#""false""#, "bootstrap must discover but not load");
     });
 }
 
@@ -374,9 +371,8 @@ fn a_project_matching_an_unloaded_plugin_offers_to_enable_it() {
         .unwrap();
         assert_eq!(ok, "true");
         ed.dispatch_events_scoped();
-        let pending =
-            scripting::eval_result(r#"(string (offer/pending "plugin" "zzlazy"))"#)
-                .unwrap_or_default();
+        let pending = scripting::eval_result(r#"(string (offer/pending "plugin" "zzlazy"))"#)
+            .unwrap_or_default();
         assert_eq!(pending, r#""true""#, "the enable question must be asked");
         std::fs::remove_dir_all(&project).ok();
         let _ = ed;
@@ -397,10 +393,8 @@ fn accepting_the_plugin_offer_loads_it_and_relights_the_project() {
         ))
         .unwrap();
         assert_eq!(ok, "true");
-        scripting::eval_result(
-            r#"(do (event/emit "tasks-detected" {"language" "zzlazy"}) true)"#,
-        )
-        .unwrap();
+        scripting::eval_result(r#"(do (event/emit "tasks-detected" {"language" "zzlazy"}) true)"#)
+            .unwrap();
         ed.dispatch_events_scoped();
         assert_eq!(
             scripting::eval(r#"(editor/run-command "offer-resolved" "plugin zzlazy yes")"#),

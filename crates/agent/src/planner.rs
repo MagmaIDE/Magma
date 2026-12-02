@@ -29,7 +29,8 @@ impl Planner for BuiltinPlanner {
                 }],
                 rationale: format!("Looking up definition of '{symbol}' in the symbol index"),
             }
-        } else if let Some(cmd) = goal.strip_prefix("sh:")
+        } else if let Some(cmd) = goal
+            .strip_prefix("sh:")
             .or_else(|| goal.strip_prefix("cmd:"))
             .or_else(|| goal.strip_prefix("exec:"))
         {

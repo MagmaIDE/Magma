@@ -5,8 +5,6 @@
 #[macro_use]
 mod helpers;
 
-use scripting;
-
 #[test]
 fn mutual_janet_event_emission_terminates() {
     janet_test!(ed, {

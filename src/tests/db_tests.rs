@@ -966,7 +966,7 @@ fn sql_console_gutter_renders_play_icon_and_executes_statement_on_click() {
     }
 
     let mut surface = crate::kernel::render::surface::Surface::new(80, 24);
-    crate::kernel::render::frame::render_frame(&mut ed, &mut surface);
+    crate::kernel::render::frame::render_frame(&ed, &mut surface);
     assert_eq!(surface.cell(0, 0).map(|c| c.ch), Some(' '));
     assert_eq!(surface.cell(0, 1).map(|c| c.ch), Some('▶'));
     assert_eq!(surface.cell(0, 2).map(|c| c.ch), Some('▶'));

@@ -263,10 +263,7 @@ pub fn parse_pods_json(raw: &str) -> Vec<K8sPod> {
                     if c.get("ready").and_then(Value::as_bool).unwrap_or(false) {
                         ready_count += 1;
                     }
-                    restarts += c
-                        .get("restartCount")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0) as u32;
+                    restarts += c.get("restartCount").and_then(Value::as_u64).unwrap_or(0) as u32;
                     if let Some(reason) = c.pointer("/state/waiting/reason").and_then(Value::as_str)
                     {
                         phase = reason.to_string();
@@ -308,7 +305,10 @@ pub fn parse_deployments_json(raw: &str) -> Vec<K8sDeployment> {
         .map(|item| K8sDeployment {
             name: ptr_str(item, "/metadata/name"),
             namespace: ptr_str(item, "/metadata/namespace"),
-            desired: item.pointer("/spec/replicas").and_then(Value::as_u64).unwrap_or(1) as u32,
+            desired: item
+                .pointer("/spec/replicas")
+                .and_then(Value::as_u64)
+                .unwrap_or(1) as u32,
             ready: item
                 .pointer("/status/readyReplicas")
                 .and_then(Value::as_u64)
@@ -370,12 +370,21 @@ pub fn parse_generic_json(raw: &str, kind: &str) -> Vec<K8sResource> {
         .map(|item| {
             let detail = match kind {
                 "ConfigMap" => {
-                    let count = item.get("data").and_then(Value::as_object).map_or(0, |m| m.len());
+                    let count = item
+                        .get("data")
+                        .and_then(Value::as_object)
+                        .map_or(0, |m| m.len());
                     format!("{count} keys")
                 }
                 "Job" => {
-                    let succ = item.pointer("/status/succeeded").and_then(Value::as_u64).unwrap_or(0);
-                    let active = item.pointer("/status/active").and_then(Value::as_u64).unwrap_or(0);
+                    let succ = item
+                        .pointer("/status/succeeded")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
+                    let active = item
+                        .pointer("/status/active")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
                     format!("{succ} done, {active} active")
                 }
                 "Ingress" => item
@@ -386,9 +395,18 @@ pub fn parse_generic_json(raw: &str, kind: &str) -> Vec<K8sResource> {
                 _ => String::new(),
             };
             let status = if kind == "Job" {
-                if item.pointer("/status/failed").and_then(Value::as_u64).unwrap_or(0) > 0 {
+                if item
+                    .pointer("/status/failed")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+                    > 0
+                {
                     "Failed".into()
-                } else if item.pointer("/status/succeeded").and_then(Value::as_u64).unwrap_or(0) > 0
+                } else if item
+                    .pointer("/status/succeeded")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+                    > 0
                 {
                     "Succeeded".into()
                 } else {

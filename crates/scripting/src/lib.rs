@@ -235,16 +235,17 @@ pub(crate) fn with_editor<F: FnOnce(&mut kernel::state::Editor) -> evil_janet::J
     f: F,
 ) -> evil_janet::Janet {
     EDITOR_PTR.with(|cell| match cell.get() {
-        Some(ptr) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
-            f(&mut *ptr)
-        })) {
-            Ok(v) => v,
-            Err(payload) => {
-                let msg = panic_payload_string(payload);
-                logging::error!("panic caught at Janet FFI boundary: {msg}");
-                conv::signal_err(&format!("internal panic: {msg}"))
+        Some(ptr) => {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { f(&mut *ptr) }))
+            {
+                Ok(v) => v,
+                Err(payload) => {
+                    let msg = panic_payload_string(payload);
+                    logging::error!("panic caught at Janet FFI boundary: {msg}");
+                    conv::signal_err(&format!("internal panic: {msg}"))
+                }
             }
-        },
+        }
         None => conv::signal_err("editor not initialised"),
     })
 }
@@ -316,6 +317,8 @@ mod command_api;
 #[cfg(feature = "janet")]
 mod containers_api;
 #[cfg(feature = "janet")]
+mod db_provider_api;
+#[cfg(feature = "janet")]
 mod debug_api;
 #[cfg(feature = "janet")]
 mod decoration_api;
@@ -382,15 +385,15 @@ mod net_http_api;
 #[cfg(feature = "janet")]
 mod net_tcp_api;
 #[cfg(feature = "janet")]
-mod option_api;
-#[cfg(feature = "janet")]
 mod notifications_api;
+#[cfg(feature = "janet")]
+mod option_api;
 #[cfg(feature = "janet")]
 mod overlay_api;
 #[cfg(feature = "janet")]
-mod plugin_api;
-#[cfg(feature = "janet")]
 mod picker_api;
+#[cfg(feature = "janet")]
+mod plugin_api;
 #[cfg(feature = "janet")]
 mod plugin_query_api;
 #[cfg(feature = "janet")]
@@ -417,8 +420,6 @@ mod selection_api;
 mod semantic_api;
 mod semantic_publish_api;
 #[cfg(feature = "janet")]
-mod db_provider_api;
-#[cfg(feature = "janet")]
 mod snippet_api;
 #[cfg(feature = "janet")]
 mod special_buffer_api;
@@ -434,13 +435,13 @@ mod task_parser_api;
 mod template_api;
 #[cfg(feature = "janet")]
 mod theme_api;
+mod tool_window_api;
 #[cfg(feature = "janet")]
 mod toolchain_api;
 #[cfg(feature = "janet")]
 mod treesitter_api;
 #[cfg(feature = "janet")]
 mod ui_api;
-mod tool_window_api;
 #[cfg(feature = "janet")]
 mod vc_api;
 #[cfg(feature = "janet")]
@@ -505,7 +506,10 @@ pub fn eval_result(expr: &str) -> Result<String, String> {
             result.as_mut_ptr(),
         );
         if status != 0 {
-            logging::error!("Janet error in eval: {}", describe_janet(result.assume_init()));
+            logging::error!(
+                "Janet error in eval: {}",
+                describe_janet(result.assume_init())
+            );
             Err("Janet error in eval".to_string())
         } else {
             let v = result.assume_init();

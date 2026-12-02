@@ -76,12 +76,16 @@ fn encode_element(buf: &mut Vec<u8>, key: &str, val: &DataValue) {
             buf.push(0x04);
             buf.extend_from_slice(u.as_bytes());
         }
-        DataValue::Custom(c) if c.provider.as_ref() == "mongodb" && c.tag == "ObjectId" && c.data.len() == 12 => {
+        DataValue::Custom(c)
+            if c.provider.as_ref() == "mongodb" && c.tag == "ObjectId" && c.data.len() == 12 =>
+        {
             buf.push(0x07);
             encode_cstring(buf, key);
             buf.extend_from_slice(&c.data);
         }
-        DataValue::Custom(c) if c.provider.as_ref() == "mongodb" && c.tag == "Decimal128" && c.data.len() == 16 => {
+        DataValue::Custom(c)
+            if c.provider.as_ref() == "mongodb" && c.tag == "Decimal128" && c.data.len() == 16 =>
+        {
             buf.push(0x13);
             encode_cstring(buf, key);
             buf.extend_from_slice(&c.data);
@@ -255,7 +259,11 @@ impl MongoConn {
 
     /// Execute one MongoDB command document via `OP_MSG` (opcode 2013) and
     /// return the server's BSON reply document.
-    pub async fn command(&mut self, db: &str, mut cmd: Vec<(String, DataValue)>) -> Result<Obj, String> {
+    pub async fn command(
+        &mut self,
+        db: &str,
+        mut cmd: Vec<(String, DataValue)>,
+    ) -> Result<Obj, String> {
         cmd.push(("$db".to_string(), DataValue::text(db)));
         let doc_bytes = encode_document(&Obj::from_pairs(cmd));
         let req_id = self.next_req_id;
@@ -312,10 +320,16 @@ mod tests {
 
     #[test]
     fn round_trips_bson_object_id_uuid_datetime_and_nested_documents() {
-        let oid = DataValue::custom("mongodb", "ObjectId", vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        let oid = DataValue::custom(
+            "mongodb",
+            "ObjectId",
+            vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+        );
         let dec128 = DataValue::custom("mongodb", "Decimal128", vec![0xAA; 16]);
-        let uid = DataValue::Uuid(uuid::Uuid::parse_str("550e8400-e29b-41d4-a716-446655440000").unwrap());
-        let ts = DataValue::DateTime(DateTime::<Utc>::from_timestamp_millis(1_700_000_000_000).unwrap());
+        let uid =
+            DataValue::Uuid(uuid::Uuid::parse_str("550e8400-e29b-41d4-a716-446655440000").unwrap());
+        let ts =
+            DataValue::DateTime(DateTime::<Utc>::from_timestamp_millis(1_700_000_000_000).unwrap());
         let doc = Obj::from_pairs([
             ("_id".into(), oid.clone()),
             ("price".into(), dec128.clone()),
@@ -323,8 +337,14 @@ mod tests {
             ("created".into(), ts.clone()),
             ("active".into(), DataValue::Bool(true)),
             ("count".into(), DataValue::Int(42)),
-            ("tags".into(), DataValue::array([DataValue::text("a"), DataValue::text("b")])),
-            ("meta".into(), DataValue::object(Obj::from_pairs([("k".into(), DataValue::text("v"))]))),
+            (
+                "tags".into(),
+                DataValue::array([DataValue::text("a"), DataValue::text("b")]),
+            ),
+            (
+                "meta".into(),
+                DataValue::object(Obj::from_pairs([("k".into(), DataValue::text("v"))])),
+            ),
         ]);
         let bytes = encode_document(&doc);
         let decoded = decode_document(&bytes).expect("decode");
@@ -336,7 +356,10 @@ mod tests {
         assert_eq!(decoded.get("count"), Some(&DataValue::Int(42)));
         assert_eq!(
             decoded.get("tags"),
-            Some(&DataValue::array([DataValue::text("a"), DataValue::text("b")]))
+            Some(&DataValue::array([
+                DataValue::text("a"),
+                DataValue::text("b")
+            ]))
         );
     }
 }

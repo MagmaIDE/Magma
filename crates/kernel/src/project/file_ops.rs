@@ -41,11 +41,7 @@ pub enum FileOp {
 impl FileOp {
     pub fn label(&self) -> String {
         match self {
-            FileOp::Rename { from, to } => format!(
-                "rename {} → {}",
-                basename(from),
-                basename(to),
-            ),
+            FileOp::Rename { from, to } => format!("rename {} → {}", basename(from), basename(to),),
             FileOp::Delete { original, .. } => format!("delete {}", basename(original)),
             FileOp::CreateFile { path, .. } => format!("create {}", basename(path)),
             FileOp::CreateDir { path, .. } => format!("create folder {}", basename(path)),
@@ -74,10 +70,8 @@ impl FileOpHistory {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let stage_dir = std::env::temp_dir().join(format!(
-            "magma-fileops-{}-{nonce}",
-            std::process::id()
-        ));
+        let stage_dir =
+            std::env::temp_dir().join(format!("magma-fileops-{}-{nonce}", std::process::id()));
         Self {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
@@ -171,8 +165,9 @@ pub fn move_entry(from: &Path, to: &Path) -> Result<(), String> {
                     .map_err(|e| format!("Cannot remove {}: {e}", from.display()))?;
                 Ok(())
             } else if from.is_file() {
-                std::fs::copy(from, to)
-                    .map_err(|e| format!("Cannot move {}: {e} (rename: {rename_err})", from.display()))?;
+                std::fs::copy(from, to).map_err(|e| {
+                    format!("Cannot move {}: {e} (rename: {rename_err})", from.display())
+                })?;
                 std::fs::remove_file(from)
                     .map_err(|e| format!("Cannot remove {}: {e}", from.display()))?;
                 Ok(())
@@ -291,9 +286,11 @@ pub fn sync_project_files_remove(editor: &mut Editor, abs_path: &Path) {
     let prefix = format!("{rel}/");
     let proj = &mut editor.project_manager.project;
     proj.files.retain(|f| f != &rel && !f.starts_with(&prefix));
-    proj.files_hash.retain(|f| f != &rel && !f.starts_with(&prefix));
+    proj.files_hash
+        .retain(|f| f != &rel && !f.starts_with(&prefix));
     proj.dirs.retain(|d| d != &rel && !d.starts_with(&prefix));
-    proj.ignored_files.retain(|f| f != &rel && !f.starts_with(&prefix));
+    proj.ignored_files
+        .retain(|f| f != &rel && !f.starts_with(&prefix));
     proj.files_epoch += 1;
 }
 
@@ -364,7 +361,10 @@ pub fn delete_batch(editor: &mut Editor, raw_paths: &[String]) -> Result<usize, 
     // Drop any path whose ancestor directory is already in the batch.
     let mut top_level: Vec<PathBuf> = Vec::new();
     for p in resolved {
-        if !top_level.iter().any(|parent| p == *parent || p.starts_with(parent)) {
+        if !top_level
+            .iter()
+            .any(|parent| p == *parent || p.starts_with(parent))
+        {
             top_level.push(p);
         }
     }
@@ -406,9 +406,15 @@ fn undo_single(editor: &mut Editor, op: &FileOp) -> Result<(), String> {
     match op {
         FileOp::Rename { from, to } => {
             if !to.exists() {
-                Err(format!("Cannot undo rename: {} no longer exists", to.display()))
+                Err(format!(
+                    "Cannot undo rename: {} no longer exists",
+                    to.display()
+                ))
             } else if from.exists() {
-                Err(format!("Cannot undo rename: {} already exists", from.display()))
+                Err(format!(
+                    "Cannot undo rename: {} already exists",
+                    from.display()
+                ))
             } else {
                 move_entry(to, from)?;
                 retarget_buffers(editor, to, from);
@@ -416,11 +422,19 @@ fn undo_single(editor: &mut Editor, op: &FileOp) -> Result<(), String> {
                 Ok(())
             }
         }
-        FileOp::Delete { original, staged, .. } => {
+        FileOp::Delete {
+            original, staged, ..
+        } => {
             if !staged.exists() {
-                Err(format!("Cannot undo delete: staged backup missing for {}", basename(original)))
+                Err(format!(
+                    "Cannot undo delete: staged backup missing for {}",
+                    basename(original)
+                ))
             } else if original.exists() {
-                Err(format!("Cannot undo delete: {} already exists", original.display()))
+                Err(format!(
+                    "Cannot undo delete: {} already exists",
+                    original.display()
+                ))
             } else {
                 move_entry(staged, original)?;
                 sync_project_files_add(editor, original);
@@ -429,7 +443,10 @@ fn undo_single(editor: &mut Editor, op: &FileOp) -> Result<(), String> {
         }
         FileOp::CreateFile { path, staged } | FileOp::CreateDir { path, staged } => {
             if !path.exists() {
-                Err(format!("Cannot undo create: {} no longer exists", path.display()))
+                Err(format!(
+                    "Cannot undo create: {} no longer exists",
+                    path.display()
+                ))
             } else {
                 move_entry(path, staged)?;
                 close_buffers_under(editor, path);
@@ -450,9 +467,15 @@ fn redo_single(editor: &mut Editor, op: &FileOp) -> Result<(), String> {
     match op {
         FileOp::Rename { from, to } => {
             if !from.exists() {
-                Err(format!("Cannot redo rename: {} no longer exists", from.display()))
+                Err(format!(
+                    "Cannot redo rename: {} no longer exists",
+                    from.display()
+                ))
             } else if to.exists() {
-                Err(format!("Cannot redo rename: {} already exists", to.display()))
+                Err(format!(
+                    "Cannot redo rename: {} already exists",
+                    to.display()
+                ))
             } else {
                 move_entry(from, to)?;
                 retarget_buffers(editor, from, to);
@@ -460,9 +483,14 @@ fn redo_single(editor: &mut Editor, op: &FileOp) -> Result<(), String> {
                 Ok(())
             }
         }
-        FileOp::Delete { original, staged, .. } => {
+        FileOp::Delete {
+            original, staged, ..
+        } => {
             if !original.exists() {
-                Err(format!("Cannot redo delete: {} no longer exists", original.display()))
+                Err(format!(
+                    "Cannot redo delete: {} no longer exists",
+                    original.display()
+                ))
             } else {
                 move_entry(original, staged)?;
                 close_buffers_under(editor, original);
@@ -472,7 +500,10 @@ fn redo_single(editor: &mut Editor, op: &FileOp) -> Result<(), String> {
         }
         FileOp::CreateFile { path, staged } => {
             if path.exists() {
-                Err(format!("Cannot redo create: {} already exists", path.display()))
+                Err(format!(
+                    "Cannot redo create: {} already exists",
+                    path.display()
+                ))
             } else if staged.exists() {
                 move_entry(staged, path)?;
                 sync_project_files_add(editor, path);
@@ -490,7 +521,10 @@ fn redo_single(editor: &mut Editor, op: &FileOp) -> Result<(), String> {
         }
         FileOp::CreateDir { path, staged } => {
             if path.exists() {
-                Err(format!("Cannot redo create folder: {} already exists", path.display()))
+                Err(format!(
+                    "Cannot redo create folder: {} already exists",
+                    path.display()
+                ))
             } else if staged.exists() {
                 move_entry(staged, path)?;
                 sync_project_files_add(editor, path);

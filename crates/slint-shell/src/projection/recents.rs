@@ -6,7 +6,9 @@ pub fn split(path: &str, home: Option<&str>) -> (String, String) {
     let name = trimmed.rsplit('/').next().unwrap_or(trimmed);
     let name = if name.is_empty() { trimmed } else { name };
     let display = match home {
-        Some(h) if !h.is_empty() && trimmed.starts_with(h) && trimmed[h.len()..].starts_with('/') => {
+        Some(h)
+            if !h.is_empty() && trimmed.starts_with(h) && trimmed[h.len()..].starts_with('/') =>
+        {
             format!("~{}", &trimmed[h.len()..])
         }
         _ => trimmed.to_string(),

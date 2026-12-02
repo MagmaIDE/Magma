@@ -79,9 +79,11 @@ unsafe fn call_janet_fn1(fn_val: Janet, arg: Janet, ctx: ExecContext) -> Option<
     result
 }
 
+type ParserSnapshot = (Option<Vec<String>>, Option<Janet>, Janet, ExecContext);
+
 unsafe fn run_parsers_on_janet_ctx(ctx_val: Janet) -> Option<Janet> {
     let command = unsafe { jtable::get_str(ctx_val, "command") }.unwrap_or_default();
-    let snapshot: Vec<(Option<Vec<String>>, Option<Janet>, Janet, ExecContext)> = {
+    let snapshot: Vec<ParserSnapshot> = {
         let guard = TASK_PARSERS.lock().unwrap_or_else(|e| e.into_inner());
         guard
             .iter()
@@ -131,7 +133,11 @@ unsafe fn build_ctx_table(input: &TaskParseInput) -> Janet {
             janet_array_push(janet_unwrap_array(args_arr), conv::string(a));
         }
         janet_table_put(t, conv::keyword("args"), args_arr);
-        janet_table_put(t, conv::keyword("exit-code"), conv::integer(input.exit_code));
+        janet_table_put(
+            t,
+            conv::keyword("exit-code"),
+            conv::integer(input.exit_code),
+        );
         janet_table_put(t, conv::keyword("stdout"), conv::string(&input.stdout));
         janet_table_put(t, conv::keyword("stderr"), conv::string(&input.stderr));
         janet_table_put(

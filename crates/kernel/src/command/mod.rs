@@ -243,13 +243,11 @@ fn dispatch_command(
 /// other).  Cursors ride right-sticky anchors, the selection anchor stays
 /// before inserted text like a mark.  Typing does not pass through here:
 /// the multi-cursor input path transforms its own cursors.
-fn transform_editor_positions(
-    editor: &mut Editor,
-    focused: Option<usize>,
-    seq_before: u64,
-) {
+fn transform_editor_positions(editor: &mut Editor, focused: Option<usize>, seq_before: u64) {
     let Some(id) = focused else { return };
-    let Some(arc) = editor.buffers.get(id) else { return };
+    let Some(arc) = editor.buffers.get(id) else {
+        return;
+    };
     let txns = arc
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -259,7 +257,9 @@ fn transform_editor_positions(
     }
     for ec in &mut editor.multi_cursor.extra_cursors {
         for txn in &txns {
-            ec.pos = txn.transform_anchor(crate::text_engine::anchor::Anchor::after(ec.pos)).offset;
+            ec.pos = txn
+                .transform_anchor(crate::text_engine::anchor::Anchor::after(ec.pos))
+                .offset;
         }
     }
     if let Some(sel) = &mut editor.selection {
@@ -318,7 +318,6 @@ pub fn execute_command_line(editor: &mut Editor, input: &str) -> CommandResult {
     }
     execute_command(editor, name, &args)
 }
-
 
 // Make commands field accessible from execute_command
 impl CommandRegistry {

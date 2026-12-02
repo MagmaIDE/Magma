@@ -41,7 +41,10 @@ pub(super) fn check_destination(template: &ProjectTemplate, dest: &Path) -> Resu
         ));
     }
     match std::fs::symlink_metadata(dest) {
-        Err(e) => { logging::error!("destination.rs:39: {e}"); Ok(()) }
+        Err(e) => {
+            logging::error!("destination.rs:39: {e}");
+            Ok(())
+        }
         Ok(meta) if meta.is_dir() => {
             let empty = std::fs::read_dir(dest)
                 .map(|mut d| d.next().is_none())

@@ -251,13 +251,15 @@ impl TaskScheduler {
                             for line in std::io::BufReader::new(s).lines().map_while(Result::ok) {
                                 sink.push_str(&line);
                                 sink.push('\n');
-                                logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::Task(
-                                    super::Event::OutputLine {
-                                        id,
-                                        stream: stream_name.into(),
-                                        line,
-                                    },
-                                )));
+                                logging::LogErr::log_warn(sender.send(
+                                    crate::runtime::BackgroundEvent::Task(
+                                        super::Event::OutputLine {
+                                            id,
+                                            stream: stream_name.into(),
+                                            line,
+                                        },
+                                    ),
+                                ));
                             }
                             sink
                         })
@@ -272,11 +274,7 @@ impl TaskScheduler {
                     let err_handle = stream_lines(err, "stderr", id, sender.clone());
                     let out = out_handle.join().unwrap_or_default();
                     let err = err_handle.join().unwrap_or_default();
-                    let code = child
-                        .wait()
-                        .ok()
-                        .and_then(|s| s.code())
-                        .unwrap_or(-1);
+                    let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
                     (code, out, err)
                 }
                 Err(e) => (-1, String::new(), e.to_string()),

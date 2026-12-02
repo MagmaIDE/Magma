@@ -129,7 +129,13 @@ pub fn apply(ed: &mut Editor, buf_id: usize, revision: u64, result: &str) {
     ed.for_each_view_of_buffer_mut(buf_id, |view| {
         view.decor_clear_layer(LAYER);
         for (line, col, label) in &hints {
-            view.decor_set_inline(LAYER, *line, *col, label.clone(), "comment-face".to_string());
+            view.decor_set_inline(
+                LAYER,
+                *line,
+                *col,
+                label.clone(),
+                "comment-face".to_string(),
+            );
         }
     });
     ed.frame_dirty = true;

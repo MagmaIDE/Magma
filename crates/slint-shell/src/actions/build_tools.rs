@@ -60,10 +60,10 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let weak = app.as_weak();
         app.on_build_row_clicked(move |key| {
             let mut s = state.borrow_mut();
-            if let Some(id) = key.strip_prefix("tool:") {
-                if !s.build_collapsed.remove(id) {
-                    s.build_collapsed.insert(id.to_string());
-                }
+            if let Some(id) = key.strip_prefix("tool:")
+                && !s.build_collapsed.remove(id)
+            {
+                s.build_collapsed.insert(id.to_string());
             }
             refresh(&weak, &mut s);
         });
@@ -102,7 +102,11 @@ fn parse_action_key(key: &str) -> Option<(&str, &str)> {
     rest.rsplit_once(':')
 }
 
-fn build_run_config(s: &AppState, tc_id: &str, action_name: &str) -> Option<(RunConfig, Option<String>)> {
+fn build_run_config(
+    s: &AppState,
+    tc_id: &str,
+    action_name: &str,
+) -> Option<(RunConfig, Option<String>)> {
     let tc = s.editor.toolchains.get(tc_id)?;
     let action = tc.actions.get(action_name)?;
     let existing_same = s
@@ -111,7 +115,12 @@ fn build_run_config(s: &AppState, tc_id: &str, action_name: &str) -> Option<(Run
         .run_configs
         .named(action_name)
         .is_some_and(|c| c.command == action.program && c.args == action.args);
-    let name = if existing_same || s.editor.project_manager.run_configs.named(action_name).is_none()
+    let name = if existing_same
+        || s.editor
+            .project_manager
+            .run_configs
+            .named(action_name)
+            .is_none()
     {
         action_name.to_string()
     } else {

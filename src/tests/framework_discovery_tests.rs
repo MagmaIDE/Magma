@@ -21,7 +21,10 @@ fn detects_nextjs_react_and_tailwind_from_package_json() {
     let ids: Vec<&str> = found.iter().map(|m| m.id.as_str()).collect();
     assert!(ids.contains(&"nextjs"), "expected nextjs in {ids:?}");
     assert!(ids.contains(&"react"), "expected react in {ids:?}");
-    assert!(ids.contains(&"tailwindcss"), "expected tailwindcss in {ids:?}");
+    assert!(
+        ids.contains(&"tailwindcss"),
+        "expected tailwindcss in {ids:?}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -33,11 +36,7 @@ fn detects_python_and_rust_frameworks_from_manifests() {
         "[project]\ndependencies = [\"fastapi>=0.110\"]\n",
     )
     .unwrap();
-    std::fs::write(
-        dir.join("Cargo.toml"),
-        "[dependencies]\nslint = \"1.9\"\n",
-    )
-    .unwrap();
+    std::fs::write(dir.join("Cargo.toml"), "[dependencies]\nslint = \"1.9\"\n").unwrap();
 
     let found = detect_frameworks(&dir, &[]);
     let ids: Vec<&str> = found.iter().map(|m| m.id.as_str()).collect();
@@ -52,8 +51,8 @@ fn custom_framework_registry_matches_and_validates() {
     std::fs::write(dir.join("remix.config.mjs"), "export default {}").unwrap();
 
     let mut reg = FrameworkRegistry::default();
-    assert!(reg
-        .register(FrameworkRule {
+    assert!(
+        reg.register(FrameworkRule {
             id: "".into(),
             name: "Bad".into(),
             kind: "web".into(),
@@ -61,7 +60,8 @@ fn custom_framework_registry_matches_and_validates() {
             dep_file: None,
             dep_keys: vec![],
         })
-        .is_err());
+        .is_err()
+    );
 
     reg.register(FrameworkRule {
         id: "remix".into(),
@@ -74,7 +74,11 @@ fn custom_framework_registry_matches_and_validates() {
     .unwrap();
 
     let found = reg.detect(&dir);
-    assert!(found.iter().any(|m| m.id == "remix" && m.source == "remix.config.mjs"));
+    assert!(
+        found
+            .iter()
+            .any(|m| m.id == "remix" && m.source == "remix.config.mjs")
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -109,11 +113,7 @@ fn discovers_scripts_make_just_cargo_and_docker_targets() {
     .unwrap();
 
     let targets = discover_targets(&dir);
-    let has = |name: &str, cmd: &str| {
-        targets
-            .iter()
-            .any(|t| t.name == name && t.command == cmd)
-    };
+    let has = |name: &str, cmd: &str| targets.iter().any(|t| t.name == name && t.command == cmd);
     assert!(has("script:dev", "pnpm"), "targets={targets:?}");
     assert!(has("script:lint", "pnpm"), "targets={targets:?}");
     assert!(has("make:build", "make"), "targets={targets:?}");
@@ -129,11 +129,7 @@ fn discovers_scripts_make_just_cargo_and_docker_targets() {
 #[test]
 fn discovers_monorepo_subprojects_with_languages_and_frameworks() {
     let dir = temp_dir("mono");
-    std::fs::write(
-        dir.join("pnpm-workspace.yaml"),
-        "packages:\n  - 'apps/*'\n",
-    )
-    .unwrap();
+    std::fs::write(dir.join("pnpm-workspace.yaml"), "packages:\n  - 'apps/*'\n").unwrap();
     std::fs::create_dir_all(dir.join("apps/web")).unwrap();
     std::fs::write(
         dir.join("apps/web/package.json"),
@@ -148,10 +144,16 @@ fn discovers_monorepo_subprojects_with_languages_and_frameworks() {
     .unwrap();
 
     let subs = discover_subprojects(&dir, &[]);
-    let web = subs.iter().find(|s| s.path == "apps/web").expect("apps/web");
+    let web = subs
+        .iter()
+        .find(|s| s.path == "apps/web")
+        .expect("apps/web");
     assert_eq!(web.language.as_deref(), Some("node"));
     assert!(web.frameworks.contains(&"vite".to_string()));
-    let api = subs.iter().find(|s| s.path == "apps/api").expect("apps/api");
+    let api = subs
+        .iter()
+        .find(|s| s.path == "apps/api")
+        .expect("apps/api");
     assert_eq!(api.language.as_deref(), Some("rust"));
     let _ = std::fs::remove_dir_all(&dir);
 }

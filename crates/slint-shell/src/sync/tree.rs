@@ -7,8 +7,8 @@
 
 use std::collections::HashSet;
 
-use slint::ComponentHandle;
 use kernel::project::tree::{ancestor_dirs, build, collect_dirs, insert_dirs};
+use slint::ComponentHandle;
 
 use crate::actions::tree_ops::{INLINE_NEW_PATH, TreeInlineMode};
 use crate::{AppState, AppWindow, projection};
@@ -161,13 +161,7 @@ fn insert_inline_row(
     } else {
         (0, 0)
     };
-    let item = projection::inline_placeholder_row(
-        ed,
-        INLINE_NEW_PATH,
-        placeholder,
-        is_dir,
-        depth,
-        scale,
-    );
+    let item =
+        projection::inline_placeholder_row(ed, INLINE_NEW_PATH, placeholder, is_dir, depth, scale);
     rows.insert(insert_at, item);
 }

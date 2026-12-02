@@ -72,7 +72,10 @@ fn compact_middle_collapses_single_child_dir_chains() {
     let tree = build(&paths, &HashSet::new());
     let compacted = compact_middle(&tree);
 
-    let crates = compacted.iter().find(|n| n.path == "crates/kernel/src").unwrap();
+    let crates = compacted
+        .iter()
+        .find(|n| n.path == "crates/kernel/src")
+        .unwrap();
     assert_eq!(crates.name, "crates/kernel/src");
     assert_eq!(crates.children.len(), 2);
 
@@ -88,7 +91,10 @@ fn filter_tree_keeps_matching_files_and_ancestors() {
 
     let filtered = filter_tree(&tree, "MOD.RS");
     let rows = visible_rows_all_expanded(&filtered);
-    assert_eq!(row_paths(&rows), vec!["src", "src/kernel", "src/kernel/mod.rs"]);
+    assert_eq!(
+        row_paths(&rows),
+        vec!["src", "src/kernel", "src/kernel/mod.rs"]
+    );
     assert!(rows[0].expanded && rows[1].expanded);
 
     // Matching a directory name keeps its full subtree.

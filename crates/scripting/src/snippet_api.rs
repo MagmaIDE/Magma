@@ -40,11 +40,7 @@ unsafe extern "C-unwind" fn c_snippet_remove(argc: i32, argv: *mut Janet) -> Jan
             None => return conv::nil(),
         };
         let language = unsafe { conv::get_opt_str(argc, argv, 1) }.flatten();
-        if ed
-            .snippet
-            .registry
-            .remove(&trigger, language.as_deref())
-        {
+        if ed.snippet.registry.remove(&trigger, language.as_deref()) {
             conv::keyword("ok")
         } else {
             conv::nil()
@@ -84,25 +80,22 @@ pub fn register() -> Vec<JanetReg> {
     vec![
         JanetReg {
             name: c"snippet/register".as_ptr() as *const _,
-            cfun: Some(
-                c_snippet_register as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
-            ),
-            documentation: c"Register a snippet: trigger, LSP-syntax body, optional language and description"
-                .as_ptr() as *const _,
+            cfun: Some(c_snippet_register as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
+            documentation:
+                c"Register a snippet: trigger, LSP-syntax body, optional language and description"
+                    .as_ptr() as *const _,
         },
         JanetReg {
             name: c"snippet/remove".as_ptr() as *const _,
-            cfun: Some(
-                c_snippet_remove as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
-            ),
+            cfun: Some(c_snippet_remove as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
             documentation: c"Remove a snippet by trigger and optional language".as_ptr()
                 as *const _,
         },
         JanetReg {
             name: c"snippet/list".as_ptr() as *const _,
             cfun: Some(c_snippet_list as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"List registered snippets for a language (nil = globals only)"
-                .as_ptr() as *const _,
+            documentation: c"List registered snippets for a language (nil = globals only)".as_ptr()
+                as *const _,
         },
     ]
 }

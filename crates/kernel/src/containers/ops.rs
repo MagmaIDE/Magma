@@ -39,9 +39,9 @@ pub fn refresh_docker(ed: &mut Editor) {
     let sender = bg.sender.clone();
     bg.spawn_blocking(move || {
         let snap = containers::docker::fetch_snapshot();
-        logging::LogErr::log_warn(
-            sender.send(BackgroundEvent::Containers(ContainersEvent::DockerSnapshot(snap))),
-        );
+        logging::LogErr::log_warn(sender.send(BackgroundEvent::Containers(
+            ContainersEvent::DockerSnapshot(snap),
+        )));
     });
 }
 

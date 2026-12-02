@@ -66,25 +66,25 @@ pub fn expand_lsp(src: &str) -> (String, Vec<TabStop>) {
                 i = end;
                 continue;
             }
-            if bytes[i + 1] == b'{' {
-                if let Some(rel) = src[i + 2..].find('}') {
-                    let inner = &src[i + 2..i + 2 + rel];
-                    let (num_str, text) = match inner.find(':') {
-                        Some(c) => (&inner[..c], &inner[c + 1..]),
-                        None => (inner, ""),
-                    };
-                    if let Ok(number) = num_str.parse::<usize>() {
-                        let offset = out.len();
-                        out.push_str(text);
-                        stops.push(TabStop {
-                            number,
-                            offset,
-                            text: text.to_string(),
-                            text_len: text.len(),
-                        });
-                        i += 2 + rel + 1;
-                        continue;
-                    }
+            if bytes[i + 1] == b'{'
+                && let Some(rel) = src[i + 2..].find('}')
+            {
+                let inner = &src[i + 2..i + 2 + rel];
+                let (num_str, text) = match inner.find(':') {
+                    Some(c) => (&inner[..c], &inner[c + 1..]),
+                    None => (inner, ""),
+                };
+                if let Ok(number) = num_str.parse::<usize>() {
+                    let offset = out.len();
+                    out.push_str(text);
+                    stops.push(TabStop {
+                        number,
+                        offset,
+                        text: text.to_string(),
+                        text_len: text.len(),
+                    });
+                    i += 2 + rel + 1;
+                    continue;
                 }
             }
         }

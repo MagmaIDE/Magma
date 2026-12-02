@@ -164,7 +164,10 @@ pub fn parse_markdown_blocks(md: &str) -> Vec<MarkdownBlock> {
                 let mut body_parts = Vec::new();
                 while idx < lines.len() {
                     let next = lines[idx].trim();
-                    if let Some(more) = next.strip_prefix("> ").or_else(|| (next == ">").then_some("")) {
+                    if let Some(more) = next
+                        .strip_prefix("> ")
+                        .or_else(|| (next == ">").then_some(""))
+                    {
                         if !more.trim().is_empty() {
                             body_parts.push(more.trim());
                         }
@@ -338,7 +341,9 @@ fn clean_inline_with_links(input: &str) -> (String, Vec<MarkdownLink>) {
             let rest: String = chars[i..].iter().collect();
             if rest.starts_with("https://") || rest.starts_with("http://") {
                 let end = rest
-                    .find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '>' | ',' | '"' | '\''))
+                    .find(|c: char| {
+                        c.is_whitespace() || matches!(c, ')' | ']' | '>' | ',' | '"' | '\'')
+                    })
                     .unwrap_or(rest.len());
                 let url = rest[..end].trim_end_matches('.');
                 if url.len() > 8 {

@@ -167,7 +167,9 @@ fn lsp_progress_populates_and_clears_the_strip() {
         }),
     );
     assert_eq!(
-        ed.lsp_progress.get("rustAnalyser/workspaceLoading").map(|s| s.as_str()),
+        ed.lsp_progress
+            .get("rustAnalyser/workspaceLoading")
+            .map(|s| s.as_str()),
         Some("indexing"),
         "an in-flight report is visible to the strip"
     );
@@ -180,7 +182,8 @@ fn lsp_progress_populates_and_clears_the_strip() {
         }),
     );
     assert!(
-        !ed.lsp_progress.contains_key("rustAnalyser/workspaceLoading"),
+        !ed.lsp_progress
+            .contains_key("rustAnalyser/workspaceLoading"),
         "the completion report clears the pill"
     );
 }

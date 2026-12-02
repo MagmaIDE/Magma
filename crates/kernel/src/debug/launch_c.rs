@@ -46,8 +46,12 @@ pub(super) fn resolve_cmake_launch(
     } else {
         Path::new(cwd).join(&build_dir)
     };
-    let executable = find_built_executable(&search_root)
-        .ok_or_else(|| format!("no debuggable executable found in {}", search_root.display()))?;
+    let executable = find_built_executable(&search_root).ok_or_else(|| {
+        format!(
+            "no debuggable executable found in {}",
+            search_root.display()
+        )
+    })?;
     apply_resolved_executable(config, executable, session_id, bg)
 }
 
@@ -173,8 +177,22 @@ fn is_candidate_executable(path: &Path) -> bool {
         let ext = ext.to_ascii_lowercase();
         if matches!(
             ext.as_str(),
-            "o" | "obj" | "a" | "lib" | "so" | "dylib" | "dll" | "cmake" | "txt" | "json" | "sh"
-                | "py" | "c" | "h" | "cpp" | "hpp" | "md"
+            "o" | "obj"
+                | "a"
+                | "lib"
+                | "so"
+                | "dylib"
+                | "dll"
+                | "cmake"
+                | "txt"
+                | "json"
+                | "sh"
+                | "py"
+                | "c"
+                | "h"
+                | "cpp"
+                | "hpp"
+                | "md"
         ) {
             return false;
         }
@@ -201,7 +219,12 @@ mod tests {
     #[test]
     fn extract_cmake_build_dir_reads_split_and_equals_forms() {
         assert_eq!(
-            extract_cmake_build_dir(&["--build".into(), "out".into(), "--target".into(), "run".into()]),
+            extract_cmake_build_dir(&[
+                "--build".into(),
+                "out".into(),
+                "--target".into(),
+                "run".into()
+            ]),
             Some("out".into())
         );
         assert_eq!(

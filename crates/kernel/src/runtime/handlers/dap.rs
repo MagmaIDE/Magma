@@ -7,9 +7,8 @@ use crate::state::Editor;
 use super::super::BackgroundEvent;
 
 pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
-    match event {
-        BackgroundEvent::Dap(event) => handle_dap_event(ed, event),
-        _ => {}
+    if let BackgroundEvent::Dap(event) = event {
+        handle_dap_event(ed, event)
     }
 }
 

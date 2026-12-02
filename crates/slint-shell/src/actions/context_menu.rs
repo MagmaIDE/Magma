@@ -64,24 +64,14 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
 
 /// The editor's right-click: raise the menu at the pointer after the mouse
 /// event itself has been dispatched (cursor first, then the menu).
-pub(super) fn raise_editor_menu(
-    weak: &slint::Weak<AppWindow>,
-    s: &mut AppState,
-    x: f32,
-    y: f32,
-) {
+pub(super) fn raise_editor_menu(weak: &slint::Weak<AppWindow>, s: &mut AppState, x: f32, y: f32) {
     s.context_menu = Some(ContextTarget::Editor);
     show(weak, s, x, y);
 }
 
 /// Raise the shared overlay menu at a screen position (the database
 /// explorer's right-click uses this).
-pub(crate) fn raise(
-    weak: &slint::Weak<AppWindow>,
-    s: &mut AppState,
-    x: f32,
-    y: f32,
-) {
+pub(crate) fn raise(weak: &slint::Weak<AppWindow>, s: &mut AppState, x: f32, y: f32) {
     show(weak, s, x, y);
 }
 
@@ -111,8 +101,11 @@ fn show(weak: &slint::Weak<AppWindow>, s: &mut AppState, x: f32, y: f32) {
 fn run_command(weak: &slint::Weak<AppWindow>, s: &mut AppState, cmd: &str) {
     let target = s.context_menu.clone();
     match cmd {
-        "context:tab-close" | "context:tab-close-others" | "context:tab-close-right"
-        | "context:tab-close-all" | "context:tab-copy-path" => {
+        "context:tab-close"
+        | "context:tab-close-others"
+        | "context:tab-close-right"
+        | "context:tab-close-all"
+        | "context:tab-copy-path" => {
             let index = match target {
                 Some(ContextTarget::Tab(i)) => i,
                 _ => return,
@@ -145,10 +138,11 @@ fn run_command(weak: &slint::Weak<AppWindow>, s: &mut AppState, cmd: &str) {
                     closed += 1;
                 }
             }
-            if cmd == "context:tab-close-others" && index >= all.len() {
-                if let Some(&db_id) = db_ids.get(index - all.len()) {
-                    s.editor.db.active_tab = Some(db_id);
-                }
+            if cmd == "context:tab-close-others"
+                && index >= all.len()
+                && let Some(&db_id) = db_ids.get(index - all.len())
+            {
+                s.editor.db.active_tab = Some(db_id);
             }
             s.editor.frame_dirty = true;
             s.message = format!("Closed {closed} tab(s)");

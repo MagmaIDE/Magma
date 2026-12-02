@@ -106,7 +106,7 @@ impl BufferView {
                 self.set_cursor(anchor.offset);
             }
             self.remap_decorations(&decor, &txns);
-                self.mark_synced();
+            self.mark_synced();
         } else {
             // Evicted tail: bring the cursor somewhere legal and let the
             // derived layers be re-published.
@@ -421,5 +421,4 @@ impl BufferView {
     pub fn clear_all_highlight_layers(&mut self) {
         self.highlight_layers.clear();
     }
-
 }

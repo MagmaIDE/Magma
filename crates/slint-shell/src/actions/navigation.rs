@@ -58,6 +58,14 @@ fn picker_callbacks(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             picker::row_clicked(&weak, &mut s, row);
         });
     }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_picker_scope_selected(move |idx| {
+            let mut s = state.borrow_mut();
+            picker::select_scope(&weak, &mut s, idx);
+        });
+    }
 }
 
 fn status_callbacks(app: &AppWindow, state: Rc<RefCell<AppState>>) {
@@ -80,23 +88,34 @@ fn status_callbacks(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let weak = app.as_weak();
         app.on_breadcrumb_clicked(move |index| {
             let mut s = state.borrow_mut();
-            let segments = projection::breadcrumb_segments(&s.editor);
+            let entries = projection::breadcrumb_entries(&s.editor);
             let index = index.max(0) as usize;
-            if index < segments.len() {
-                // Reveal the clicked directory: expand it and every ancestor
-                // the tree knows about, and put the tree in front.
-                let mut prefix = String::new();
-                for seg in segments.iter().take(index + 1) {
-                    if !prefix.is_empty() {
-                        prefix.push('/');
-                    }
-                    prefix.push_str(seg);
-                    if s.dirs.contains(&prefix) {
-                        s.expanded.insert(prefix.clone());
+            if let Some(entry) = entries.get(index) {
+                if entry.is_symbol {
+                    let mut args = std::collections::HashMap::new();
+                    args.insert(
+                        "line".to_string(),
+                        kernel::command::args::ArgValue::Integer((entry.line + 1) as i64),
+                    );
+                    let _ = kernel::command::execute_command(&mut s.editor, "goto-line", &args);
+                    s.editor.frame_dirty = true;
+                } else {
+                    let segments = projection::breadcrumb_segments(&s.editor);
+                    if index < segments.len() {
+                        let mut prefix = String::new();
+                        for seg in segments.iter().take(index + 1) {
+                            if !prefix.is_empty() {
+                                prefix.push('/');
+                            }
+                            prefix.push_str(seg);
+                            if s.dirs.contains(&prefix) {
+                                s.expanded.insert(prefix.clone());
+                            }
+                        }
+                        s.rail = 0;
+                        s.sidebar_open = true;
                     }
                 }
-                s.rail = 0;
-                s.sidebar_open = true;
             }
             refresh(&weak, &mut s);
         });

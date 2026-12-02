@@ -113,7 +113,10 @@ pub fn parse_hover_markdown(contents: &str) -> Vec<HoverLine> {
         if lead.starts_with('#') {
             flush(&mut out, &mut paragraph);
             push_gap(&mut out);
-            out.push(line("heading", clean_inline(lead.trim_start_matches('#').trim())));
+            out.push(line(
+                "heading",
+                clean_inline(lead.trim_start_matches('#').trim()),
+            ));
             continue;
         }
         if let Some(rest) = lead
@@ -145,7 +148,10 @@ pub fn parse_hover_markdown(contents: &str) -> Vec<HoverLine> {
     while out.first().is_some_and(|l| l.kind == "gap") {
         out.remove(0);
     }
-    while out.last().is_some_and(|l| l.kind == "gap" || l.kind == "rule") {
+    while out
+        .last()
+        .is_some_and(|l| l.kind == "gap" || l.kind == "rule")
+    {
         out.pop();
     }
     out

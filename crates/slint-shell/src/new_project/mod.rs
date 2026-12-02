@@ -209,9 +209,7 @@ pub fn sync(app: &AppWindow, s: &mut AppState) {
     // recreate the child widgets and drop keyboard focus / open popups.
     if s.new_project.vars_template_id != selected_id {
         s.new_project.vars_template_id = selected_id;
-        s.new_project.vars = selected_template
-            .map(build_var_values)
-            .unwrap_or_default();
+        s.new_project.vars = selected_template.map(build_var_values).unwrap_or_default();
         let vars = build_template_vars(selected_template, &s.new_project.vars);
         app.set_new_project_vars(slint::ModelRc::new(slint::VecModel::from(vars)));
     }

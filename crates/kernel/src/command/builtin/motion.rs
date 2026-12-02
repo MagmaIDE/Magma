@@ -56,7 +56,11 @@ pub(super) fn register(editor: &mut Editor) {
                     // Word-wise left: the cursor already inside a word goes
                     // to that word's start; from a delimiter it skips the
                     // non-word run and lands on the previous word's start.
-                    if buf.char_at(pos.saturating_sub(1)).map(is_word_char).unwrap_or(false) {
+                    if buf
+                        .char_at(pos.saturating_sub(1))
+                        .map(is_word_char)
+                        .unwrap_or(false)
+                    {
                         buf.rfind_char_backwards(pos, |c| !is_word_char(c))
                             .map(|i| i + 1)
                             .unwrap_or(0)

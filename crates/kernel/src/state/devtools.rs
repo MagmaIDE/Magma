@@ -14,9 +14,7 @@ pub struct HttpRequestSpec {
     pub end_line: usize,
 }
 
-const HTTP_METHODS: &[&str] = &[
-    "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS",
-];
+const HTTP_METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
 /// Parse `.http` / `.rest` files into executable request blocks.
 /// Supports `###` separators, `@var = value` file-level variables (`{{var}}`),
@@ -88,7 +86,11 @@ fn parse_single_block(
     for (i, raw) in slice.iter().enumerate() {
         let trimmed = raw.trim();
         if method.is_empty() {
-            if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with("//") || trimmed.starts_with('@') {
+            if trimmed.is_empty()
+                || trimmed.starts_with('#')
+                || trimmed.starts_with("//")
+                || trimmed.starts_with('@')
+            {
                 continue;
             }
             let mut parts = trimmed.split_whitespace();
@@ -203,8 +205,16 @@ impl TestExplorerState {
     }
 
     pub fn summary(&self) -> (usize, usize, usize) {
-        let passed = self.items.iter().filter(|i| i.status == TestStatus::Passed).count();
-        let failed = self.items.iter().filter(|i| i.status == TestStatus::Failed).count();
+        let passed = self
+            .items
+            .iter()
+            .filter(|i| i.status == TestStatus::Passed)
+            .count();
+        let failed = self
+            .items
+            .iter()
+            .filter(|i| i.status == TestStatus::Failed)
+            .count();
         (passed, failed, self.items.len())
     }
 }
@@ -222,7 +232,11 @@ pub fn discover_tests_in_text(file: &str, language: &str, text: &str) -> Vec<Tes
                     saw_attr = true;
                     continue;
                 }
-                if saw_attr && let Some(rest) = t.strip_prefix("fn ").or_else(|| t.strip_prefix("async fn ")) {
+                if saw_attr
+                    && let Some(rest) = t
+                        .strip_prefix("fn ")
+                        .or_else(|| t.strip_prefix("async fn "))
+                {
                     let name = rest.split('(').next().unwrap_or("").trim();
                     if !name.is_empty() {
                         out.push(TestItem {
@@ -267,7 +281,10 @@ pub fn discover_tests_in_text(file: &str, language: &str, text: &str) -> Vec<Tes
         "python" => {
             for (idx, line) in lines.iter().enumerate() {
                 let t = line.trim();
-                if let Some(rest) = t.strip_prefix("def test_").or_else(|| t.strip_prefix("async def test_")) {
+                if let Some(rest) = t
+                    .strip_prefix("def test_")
+                    .or_else(|| t.strip_prefix("async def test_"))
+                {
                     let tail = rest.split('(').next().unwrap_or("").trim();
                     let name = format!("test_{tail}");
                     out.push(TestItem {
@@ -314,7 +331,8 @@ pub fn parse_lcov(text: &str) -> HashMap<String, Vec<(usize, u64)>> {
         } else if let Some(da) = trimmed.strip_prefix("DA:") {
             if let Some(file) = &current_file
                 && let Some((ln_s, hits_s)) = da.split_once(',')
-                && let (Ok(ln), Ok(hits)) = (ln_s.trim().parse::<usize>(), hits_s.trim().parse::<u64>())
+                && let (Ok(ln), Ok(hits)) =
+                    (ln_s.trim().parse::<usize>(), hits_s.trim().parse::<u64>())
             {
                 map.entry(file.clone()).or_default().push((ln, hits));
             }

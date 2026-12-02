@@ -2,8 +2,6 @@
 mod helpers;
 // Janet API tests for the GutterProvider architecture (Phase 7).
 
-use scripting;
-
 // ── gutter/add-provider ───────────────────────────────────────────────────────
 
 #[test]
@@ -229,7 +227,10 @@ fn run_gutter_marks_main_function_with_green_play_icon() {
         let py_buf = ed.create_buffer("app.py");
         {
             let mut b = ed.buffers.get(py_buf).unwrap().lock().unwrap();
-            b.insert(0, "def helper(): pass\nif __name__ == \"__main__\":\n    helper()\n");
+            b.insert(
+                0,
+                "def helper(): pass\nif __name__ == \"__main__\":\n    helper()\n",
+            );
             b.major_mode = kernel::text_engine::MajorMode::Custom("python-mode".to_string());
         }
         scripting::eval(&format!(r#"(run-gutter/refresh {py_buf})"#));

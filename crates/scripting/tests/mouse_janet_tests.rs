@@ -1,7 +1,6 @@
 use kernel::input::event::{MouseButton, MouseEvent, MouseEventKind};
 use kernel::input::mouse;
 use kernel::render::decorations::prefix_margin_width;
-use scripting;
 #[macro_use]
 mod helpers;
 

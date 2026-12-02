@@ -197,7 +197,10 @@ fn walk_batches_apply_incrementally_and_stale_generations_are_dropped() {
         }),
     );
     assert!(
-        !ed.project_manager.project.files.contains(&"late-ghost.rs".to_string()),
+        !ed.project_manager
+            .project
+            .files
+            .contains(&"late-ghost.rs".to_string()),
         "a superseded re-walk's late batch never joins the accumulated list"
     );
 }
@@ -232,7 +235,11 @@ fn projects_larger_than_one_batch_are_not_truncated() {
     }
 
     let proj = &ed.project_manager.project;
-    assert_eq!(proj.files.len(), total, "every walked file survives batching");
+    assert_eq!(
+        proj.files.len(),
+        total,
+        "every walked file survives batching"
+    );
     assert_eq!(proj.files_hash.len(), total);
     assert_eq!(proj.files[0], "src/file_0.rs");
     assert_eq!(proj.files[total - 1], format!("src/file_{}.rs", total - 1));
@@ -252,7 +259,11 @@ fn walk_delivers_all_files_across_batch_boundaries() {
 
     let files = crate::kernel::project::walk_files_for_test(&root);
 
-    assert_eq!(files.len(), 1_200, "no file may be lost at a batch boundary");
+    assert_eq!(
+        files.len(),
+        1_200,
+        "no file may be lost at a batch boundary"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

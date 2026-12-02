@@ -46,7 +46,13 @@ pub fn capture(ed: &Editor) -> SessionState {
         .window_views
         .iter()
         .filter_map(|((win, buf), _)| {
-            let path = ed.buffers.get(*buf)?.lock().unwrap_or_else(|e| e.into_inner()).path.clone()?;
+            let path = ed
+                .buffers
+                .get(*buf)?
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .path
+                .clone()?;
             Some((win.0, path))
         })
         .collect();
@@ -132,11 +138,14 @@ pub fn restore(ed: &mut Editor, root: &std::path::Path) {
 /// `focused` file.
 pub fn restore_splits(ed: &mut Editor, splits: &[String]) {
     for path in splits {
-        let path =
-            crate::project::resolve_path(ed.project_manager.project.root.as_deref(), path);
+        let path = crate::project::resolve_path(ed.project_manager.project.root.as_deref(), path);
         let Some(key) = ed.buffers.iter().find_map(|(k, arc)| {
-            (arc.lock().unwrap_or_else(|e| e.into_inner()).path.as_deref() == Some(path.as_str()))
-                .then_some(k)
+            (arc.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .path
+                .as_deref()
+                == Some(path.as_str()))
+            .then_some(k)
         }) else {
             continue;
         };
@@ -183,18 +192,22 @@ pub fn restore_async(ed: &mut Editor, root: &std::path::Path) {
             for entry in state.buffers {
                 let path = crate::project::resolve_path(Some(&root), &entry.path);
                 let content = std::fs::read_to_string(&path).map_err(|e| e.to_string());
-                logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::SessionBufferLoaded {
-                    generation,
-                    path,
-                    cursor: entry.cursor,
-                    content,
-                }));
+                logging::LogErr::log_warn(sender.send(
+                    crate::runtime::BackgroundEvent::SessionBufferLoaded {
+                        generation,
+                        path,
+                        cursor: entry.cursor,
+                        content,
+                    },
+                ));
             }
-            logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::SessionRestoreDone {
-                generation,
-                focused,
-                splits: state.split_buffers.clone(),
-            }));
+            logging::LogErr::log_warn(sender.send(
+                crate::runtime::BackgroundEvent::SessionRestoreDone {
+                    generation,
+                    focused,
+                    splits: state.split_buffers.clone(),
+                },
+            ));
         },
     );
 }

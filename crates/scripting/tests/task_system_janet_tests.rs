@@ -3,7 +3,6 @@ mod helpers;
 // Janet API tests for the Task System (Phase 4).
 
 use kernel::task::TaskStatus;
-use scripting;
 
 fn setup_background_editor() -> kernel::state::Editor {
     let mut ed = kernel::state::Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));

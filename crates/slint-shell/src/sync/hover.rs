@@ -110,23 +110,26 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
                     Some(build_card(ed, t, state.last_px, state.last_py, since))
                 }
             };
-            if target.is_none() {
-                ed.hover = None;
-            } else if let Some(card) = new_card {
-                let t = target.as_ref().unwrap();
-                // Language plugins may augment the card (markdown link
-                // targets, heading context); the payload reaches `event/on`
-                // subscribers on the next refresh's event dispatch.
-                ed.events.emit_typed(
-                    kernel::event::keys::events::HOVER_CARD,
-                    kernel::event::payload::HoverCardPayload {
-                        word: t.word.clone(),
-                        line_text: t.line_text.clone(),
-                        line: t.line.to_string(),
-                        path: t.path.clone(),
-                    },
-                );
-                ed.hover = Some(card);
+            match (target.as_ref(), new_card) {
+                (None, _) => {
+                    ed.hover = None;
+                }
+                (Some(t), Some(card)) => {
+                    // Language plugins may augment the card (markdown link
+                    // targets, heading context); the payload reaches `event/on`
+                    // subscribers on the next refresh's event dispatch.
+                    ed.events.emit_typed(
+                        kernel::event::keys::events::HOVER_CARD,
+                        kernel::event::payload::HoverCardPayload {
+                            word: t.word.clone(),
+                            line_text: t.line_text.clone(),
+                            line: t.line.to_string(),
+                            path: t.path.clone(),
+                        },
+                    );
+                    ed.hover = Some(card);
+                }
+                (Some(_), None) => {}
             }
         }
     } else if !state.hovering {
@@ -196,7 +199,11 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     }
 }
 
-fn hover_target(ed: &mut kernel::state::Editor, buf_id: usize, offset: usize) -> Option<HoverTarget> {
+fn hover_target(
+    ed: &mut kernel::state::Editor,
+    buf_id: usize,
+    offset: usize,
+) -> Option<HoverTarget> {
     let arc = ed.buffers.get(buf_id)?;
     let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
     let (ws, we) = kernel::input::mouse::word_range_at(&buf, offset)?;
@@ -330,4 +337,3 @@ fn build_card(
         lines,
     }
 }
-

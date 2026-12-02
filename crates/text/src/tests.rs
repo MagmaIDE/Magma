@@ -391,7 +391,10 @@ fn delete_many_one_undo_step_restores_everything() {
 #[test]
 fn read_only_blocks_insert_delete_and_replace() {
     let view = buf_view("frozen text");
-    view.buffer.lock().unwrap_or_else(|e| e.into_inner()).read_only = true;
+    view.buffer
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .read_only = true;
     let mut view = view;
     view.insert(0, "X");
     view.delete(0, 3);
@@ -409,10 +412,7 @@ fn an_insert_above_moves_decorations_down_with_their_lines() {
     let mut view = buf_view("alpha\nbeta\ngamma");
     view.decor_set_eol("hints", 2, " <- end of gamma".into(), "hint".into());
     view.insert(0, "one\ntwo\n");
-    let decs = view
-        .decoration_layers
-        .get("hints")
-        .expect("layer survives");
+    let decs = view.decoration_layers.get("hints").expect("layer survives");
     match &decs[0] {
         crate::decoration::Decoration::EndOfLine { line, text, .. } => {
             assert_eq!(*line, 4, "gamma moved from line 2 to line 4");
@@ -421,7 +421,10 @@ fn an_insert_above_moves_decorations_down_with_their_lines() {
         other => panic!("unexpected decoration {other:?}"),
     }
     assert!(view.undo());
-    let decs = view.decoration_layers.get("hints").expect("layer after undo");
+    let decs = view
+        .decoration_layers
+        .get("hints")
+        .expect("layer after undo");
     match &decs[0] {
         crate::decoration::Decoration::EndOfLine { line, .. } => assert_eq!(*line, 2),
         other => panic!("unexpected decoration {other:?}"),
@@ -436,7 +439,11 @@ fn an_insert_inside_the_decorated_line_keeps_its_column() {
     view.insert(0, "XX"); // before the column
     match &view.decoration_layers.get("hints").unwrap()[0] {
         crate::decoration::Decoration::InlineText { line, col, .. } => {
-            assert_eq!((*line, *col), (0, 8), "the column shifts with the line text");
+            assert_eq!(
+                (*line, *col),
+                (0, 8),
+                "the column shifts with the line text"
+            );
         }
         other => panic!("unexpected decoration {other:?}"),
     }

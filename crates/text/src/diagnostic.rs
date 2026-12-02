@@ -95,7 +95,11 @@ mod tests {
 
     #[test]
     fn diagnostics_track_inserts_deletes_and_undo() {
-        let mut buf = crate::Buffer::from_string(id::BufferId::from_u64(1), "a.rs", "line0\nline1\nfoo bar\n");
+        let mut buf = crate::Buffer::from_string(
+            id::BufferId::from_u64(1),
+            "a.rs",
+            "line0\nline1\nfoo bar\n",
+        );
         buf.set_lsp_diagnostics(vec![Diagnostic {
             message: "bad".into(),
             severity: DiagnosticSeverity::Error,

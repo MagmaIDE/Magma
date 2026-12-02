@@ -89,7 +89,10 @@ fn workspace_edit_updates_unopened_disk_files_and_resource_ops() {
     );
     assert!(to_create.exists());
     assert!(!to_rename_src.exists());
-    assert_eq!(std::fs::read_to_string(&to_rename_dst).unwrap(), "// moved\n");
+    assert_eq!(
+        std::fs::read_to_string(&to_rename_dst).unwrap(),
+        "// moved\n"
+    );
     assert!(!to_delete.exists());
 
     let _ = std::fs::remove_dir_all(&dir);

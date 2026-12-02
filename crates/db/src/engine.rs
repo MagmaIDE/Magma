@@ -204,7 +204,6 @@ impl Connection {
         self.with_engine(|e| e.table_detail(node))
     }
 
-
     #[cfg(test)]
     pub(crate) fn execute_script(
         &self,
@@ -217,8 +216,6 @@ impl Connection {
     pub fn interrupt(&self) {
         (self.interruptor)();
     }
-
-    /// "PostgreSQL 16.2" style label for the status line.
 
     /// Locked engine access for the provider adapters in this crate.
     pub(crate) fn with_engine<R>(&self, f: impl FnOnce(&mut dyn DbEngine) -> R) -> R {

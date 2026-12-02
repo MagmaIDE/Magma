@@ -32,9 +32,12 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
             ed.frame_dirty = true;
             ed.events.emit(
                 "containers-k8s-updated",
-                [("context".to_string(), ed.containers.k8s.current_context.clone())]
-                    .into_iter()
-                    .collect(),
+                [(
+                    "context".to_string(),
+                    ed.containers.k8s.current_context.clone(),
+                )]
+                .into_iter()
+                .collect(),
             );
         }
         ContainersEvent::ActionDone {

@@ -124,12 +124,37 @@ impl Default for PreviewRegistry {
             last_dev_server_url: None,
         };
         let defaults = [
-            ("builtin.image", ViewerKind::Image, &["png", "jpg", "jpeg", "webp", "gif", "bmp"][..], "Image Viewer"),
+            (
+                "builtin.image",
+                ViewerKind::Image,
+                &["png", "jpg", "jpeg", "webp", "gif", "bmp"][..],
+                "Image Viewer",
+            ),
             ("builtin.svg", ViewerKind::Svg, &["svg"][..], "SVG Preview"),
-            ("builtin.markdown", ViewerKind::Markdown, &["md", "mdx", "markdown"][..], "Markdown Preview"),
-            ("builtin.csv", ViewerKind::Csv, &["csv", "tsv"][..], "Table Viewer"),
-            ("builtin.diagram", ViewerKind::Diagram, &["excalidraw", "drawio", "mmd", "mermaid"][..], "Diagram Canvas"),
-            ("builtin.design", ViewerKind::Design, &["tokens.json", "fig"][..], "Design Inspector"),
+            (
+                "builtin.markdown",
+                ViewerKind::Markdown,
+                &["md", "mdx", "markdown"][..],
+                "Markdown Preview",
+            ),
+            (
+                "builtin.csv",
+                ViewerKind::Csv,
+                &["csv", "tsv"][..],
+                "Table Viewer",
+            ),
+            (
+                "builtin.diagram",
+                ViewerKind::Diagram,
+                &["excalidraw", "drawio", "mmd", "mermaid"][..],
+                "Diagram Canvas",
+            ),
+            (
+                "builtin.design",
+                ViewerKind::Design,
+                &["tokens.json", "fig"][..],
+                "Design Inspector",
+            ),
         ];
         for (id, kind, exts, title) in defaults {
             reg.viewers.push(CustomViewerSpec {
@@ -149,7 +174,10 @@ impl PreviewRegistry {
             return Err("viewer :id is required".into());
         }
         if spec.extensions.is_empty() {
-            return Err(format!("viewer {}: at least one extension is required", spec.id));
+            return Err(format!(
+                "viewer {}: at least one extension is required",
+                spec.id
+            ));
         }
         match self.viewers.iter_mut().find(|v| v.id == spec.id) {
             Some(slot) => *slot = spec,
@@ -243,7 +271,9 @@ impl PreviewRegistry {
     }
 
     pub fn session_for_buffer(&self, buffer_id: usize) -> Option<&PreviewSession> {
-        self.sessions.iter().find(|s| s.buffer_id == Some(buffer_id))
+        self.sessions
+            .iter()
+            .find(|s| s.buffer_id == Some(buffer_id))
     }
 
     pub fn session_for_buffer_mut(&mut self, buffer_id: usize) -> Option<&mut PreviewSession> {
@@ -270,7 +300,12 @@ impl PreviewRegistry {
         if let Some(active) = self.active_session
             && self.get(active).is_none()
         {
-            self.active_session = self.sessions.iter().rev().find(|s| s.buffer_id.is_none()).map(|s| s.id);
+            self.active_session = self
+                .sessions
+                .iter()
+                .rev()
+                .find(|s| s.buffer_id.is_none())
+                .map(|s| s.id);
         }
         self.sessions.len() < before
     }
@@ -296,7 +331,12 @@ impl PreviewRegistry {
         let before = self.sessions.len();
         self.sessions.retain(|s| s.id != id);
         if self.active_session == Some(id) {
-            self.active_session = self.sessions.iter().rev().find(|s| s.buffer_id.is_none()).map(|s| s.id);
+            self.active_session = self
+                .sessions
+                .iter()
+                .rev()
+                .find(|s| s.buffer_id.is_none())
+                .map(|s| s.id);
         }
         if self.active_session.is_none() {
             self.mode = PreviewMode::Editor;
@@ -320,4 +360,3 @@ impl PreviewRegistry {
         &self.sessions
     }
 }
-

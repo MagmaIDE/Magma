@@ -137,9 +137,10 @@ pub fn is_readonly_shell_command(cmd: &str) -> bool {
     }
     let parts: Vec<&str> = trimmed.split_whitespace().collect();
     match parts.as_slice() {
-        ["ls" | "pwd" | "whoami" | "which" | "wc" | "head" | "tail" | "cat" | "rg" | "grep", ..] => {
-            true
-        }
+        [
+            "ls" | "pwd" | "whoami" | "which" | "wc" | "head" | "tail" | "cat" | "rg" | "grep",
+            ..,
+        ] => true,
         ["git", sub, ..] => matches!(
             *sub,
             "status" | "diff" | "log" | "show" | "branch" | "rev-parse" | "ls-files"

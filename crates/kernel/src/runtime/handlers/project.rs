@@ -36,7 +36,10 @@ fn handle_tasks_detected(
     // The toolchain-install layer listens for this to fetch a missing
     // toolchain the manifest pinned; nothing fires without one.
     let mut data = std::collections::HashMap::new();
-    data.insert("language".to_string(), ed.project_manager.project.language.clone());
+    data.insert(
+        "language".to_string(),
+        ed.project_manager.project.language.clone(),
+    );
     ed.events.emit("tasks-detected", data);
     if ed.project_manager.project.language.is_empty() {
         ed.show_message(

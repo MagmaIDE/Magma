@@ -147,10 +147,7 @@ fn walk_w3c_tokens(
     let Some(obj) = val.as_object() else {
         return;
     };
-    let cur_type = obj
-        .get("$type")
-        .and_then(|v| v.as_str())
-        .or(inherited_type);
+    let cur_type = obj.get("$type").and_then(|v| v.as_str()).or(inherited_type);
 
     if let Some(raw_val) = obj.get("$value") {
         let value = match raw_val {

@@ -1,6 +1,5 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 // ── editor/define-face ─────────────────────────────────────────────────
 
@@ -704,10 +703,8 @@ fn every_semantic_legend_name_resolves_to_a_face() {
             ("unsafe", "unsafe-face"),
         ];
         for (scope, face) in expected {
-            let resolved = scripting::eval_result(&format!(
-                r#"(face/resolve-scope "{scope}")"#
-            ))
-            .expect("resolve-scope eval must not error");
+            let resolved = scripting::eval_result(&format!(r#"(face/resolve-scope "{scope}")"#))
+                .expect("resolve-scope eval must not error");
             // eval_result prints Janet values: strings come back quoted.
             assert_eq!(
                 resolved,

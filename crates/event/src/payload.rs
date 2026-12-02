@@ -73,7 +73,12 @@ event_payload!(GutterProviderUpdatedPayload { provider, buffer });
 event_payload!(HelpShownPayload { buffer_id });
 // Emitted when the pointer-dwell hover card is created; language plugins
 // augment the card from this event.
-event_payload!(HoverCardPayload { word, line_text, line, path });
+event_payload!(HoverCardPayload {
+    word,
+    line_text,
+    line,
+    path
+});
 event_payload!(HttpErrorPayload { id, error });
 event_payload!(HttpResponsePayload { id, status, body });
 event_payload!(LspCodeActionsPayload { path, actions });
@@ -174,8 +179,18 @@ event_payload!(SchedulerWorkProgressPayload {
 });
 event_payload!(SchedulerWorkCompletedPayload { id, name });
 event_payload!(SchedulerWorkFailedPayload { id, name, error });
-event_payload!(InstallCompletedPayload { name, kind, id, path });
-event_payload!(InstallFailedPayload { name, kind, id, error });
+event_payload!(InstallCompletedPayload {
+    name,
+    kind,
+    id,
+    path
+});
+event_payload!(InstallFailedPayload {
+    name,
+    kind,
+    id,
+    error
+});
 event_payload!(ExtensionDeclaredPayload { name, version });
 event_payload!(ExtensionUndeclaredPayload { name });
 event_payload!(AgentThoughtPayload {

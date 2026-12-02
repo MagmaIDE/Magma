@@ -3,8 +3,8 @@
 
 use std::collections::HashSet;
 
-use kernel::state::Editor;
 use kernel::semantic::lsp::DocumentSymbolItem;
+use kernel::state::Editor;
 
 use crate::OutlineRow;
 
@@ -34,10 +34,7 @@ fn build_tree(items: &[DocumentSymbolItem]) -> Vec<OutlineNode> {
                 break;
             }
         }
-        let parent_prefix = stack
-            .last()
-            .map(|(_, n)| n.id.as_str())
-            .unwrap_or("");
+        let parent_prefix = stack.last().map(|(_, n)| n.id.as_str()).unwrap_or("");
         let id = if parent_prefix.is_empty() {
             format!("{}:{idx}", item.name)
         } else {
@@ -63,11 +60,7 @@ fn build_tree(items: &[DocumentSymbolItem]) -> Vec<OutlineNode> {
     roots
 }
 
-fn attach(
-    stack: &mut [(usize, OutlineNode)],
-    roots: &mut Vec<OutlineNode>,
-    node: OutlineNode,
-) {
+fn attach(stack: &mut [(usize, OutlineNode)], roots: &mut Vec<OutlineNode>, node: OutlineNode) {
     if let Some((_, parent)) = stack.last_mut() {
         parent.children.push(node);
     } else {
@@ -197,7 +190,14 @@ pub fn outline_rows(
             }
         }
     }
-    flatten(&tree, 0, collapsed, filtering, active_id.as_deref(), &mut out);
+    flatten(
+        &tree,
+        0,
+        collapsed,
+        filtering,
+        active_id.as_deref(),
+        &mut out,
+    );
     out
 }
 
@@ -232,6 +232,7 @@ mod tests {
             detail: String::new(),
             line,
             column: 0,
+            end_line: None,
             depth,
         }
     }
@@ -250,7 +251,10 @@ mod tests {
         assert!(all[0].has_children);
         assert!(all[0].expanded);
         assert!(!all[1].has_children);
-        assert!(all[1].active, "cursor on line 22 highlights `open` (line 20)");
+        assert!(
+            all[1].active,
+            "cursor on line 22 highlights `open` (line 20)"
+        );
 
         let mut collapsed = HashSet::new();
         collapsed.insert(all[0].id.to_string());

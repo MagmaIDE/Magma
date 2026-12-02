@@ -45,9 +45,15 @@ fn spawn_system_sound(sound: AgentSound) {
 #[cfg(target_os = "linux")]
 fn spawn_system_sound(sound: AgentSound) {
     let (id, file) = match sound {
-        AgentSound::Completed => ("complete", "/usr/share/sounds/freedesktop/stereo/complete.oga"),
+        AgentSound::Completed => (
+            "complete",
+            "/usr/share/sounds/freedesktop/stereo/complete.oga",
+        ),
         AgentSound::Approval => ("bell", "/usr/share/sounds/freedesktop/stereo/bell.oga"),
-        AgentSound::Error => ("dialog-error", "/usr/share/sounds/freedesktop/stereo/dialog-error.oga"),
+        AgentSound::Error => (
+            "dialog-error",
+            "/usr/share/sounds/freedesktop/stereo/dialog-error.oga",
+        ),
     };
     if std::process::Command::new("canberra-gtk-play")
         .args(["-i", id])

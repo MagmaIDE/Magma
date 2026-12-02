@@ -4,7 +4,6 @@ use kernel::command::builtin;
 use kernel::keymap::KeymapManager;
 use kernel::state::Editor;
 use kernel::storage::disk::DiskFileSystem;
-use scripting;
 
 /// Create an editor with a clean keymap state after Janet init.
 /// We reset keymaps after `init()` so tests are not polluted by the

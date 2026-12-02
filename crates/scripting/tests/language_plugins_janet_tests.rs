@@ -26,7 +26,10 @@ mod tests {
         janet_test!(ed, {
             load_plugin("rust");
 
-            let tc = ed.toolchains.get("rust.cargo").expect("rust.cargo registered");
+            let tc = ed
+                .toolchains
+                .get("rust.cargo")
+                .expect("rust.cargo registered");
             assert!(tc.actions.contains_key("test-doc"));
             assert!(tc.actions.contains_key("bench"));
             assert!(tc.actions.contains_key("doc"));
@@ -81,7 +84,10 @@ mod tests {
             assert!(init_opts.contains("\"semanticTokens\":true"));
             assert!(init_opts.contains("\"hints\""));
 
-            let tc = ed.toolchains.get("go.toolchain").expect("go.toolchain registered");
+            let tc = ed
+                .toolchains
+                .get("go.toolchain")
+                .expect("go.toolchain registered");
             assert!(tc.actions.contains_key("test-race"));
             assert!(tc.actions.contains_key("bench"));
             assert!(tc.actions.contains_key("tidy"));
@@ -155,7 +161,10 @@ mod tests {
         janet_test!(ed, {
             load_plugin("cpp");
 
-            let cmake = ed.toolchains.get("cpp.cmake").expect("cpp.cmake registered");
+            let cmake = ed
+                .toolchains
+                .get("cpp.cmake")
+                .expect("cpp.cmake registered");
             assert!(
                 cmake.actions["configure"]
                     .args
@@ -192,11 +201,14 @@ mod tests {
         janet_test!(ed, {
             load_plugin("python");
 
-            let uv = ed.toolchains.get("python.uv").expect("python.uv registered");
+            let uv = ed
+                .toolchains
+                .get("python.uv")
+                .expect("python.uv registered");
             assert!(uv.actions.contains_key("lint"));
             assert!(uv.actions["test"].debuggable);
             assert!(ed.toolchains.get("python.toolchain").is_some());
-            assert!(ed.options.get("python-lsp-init-options").is_some());
+            assert!(ed.options.contains_key("python-lsp-init-options"));
 
             for cmd in [
                 "python-toggle-test-file",
@@ -208,7 +220,10 @@ mod tests {
                 assert!(ed.commands.exists(cmd), "missing python command `{cmd}`");
             }
 
-            let key = ed.create_buffer_from_str("test_math.py", "def test_adds():\n    assert 1 + 1 == 2\n");
+            let key = ed.create_buffer_from_str(
+                "test_math.py",
+                "def test_adds():\n    assert 1 + 1 == 2\n",
+            );
             ed.buffers.get(key).unwrap().lock().unwrap().major_mode =
                 kernel::text_engine::MajorMode::Custom("python-mode".into());
             let matched = scripting::eval_result(&format!(
@@ -245,7 +260,8 @@ mod tests {
                 assert!(ed.commands.exists(cmd), "missing ts/js command `{cmd}`");
             }
 
-            let key = ed.create_buffer_from_str("app.test.ts", "test(\"adds numbers\", () => {});\n");
+            let key =
+                ed.create_buffer_from_str("app.test.ts", "test(\"adds numbers\", () => {});\n");
             ed.buffers.get(key).unwrap().lock().unwrap().major_mode =
                 kernel::text_engine::MajorMode::Custom("typescript-mode".into());
             let matched = scripting::eval_result(&format!(
@@ -264,7 +280,13 @@ mod tests {
 
             assert!(ed.toolchains.get("java.maven").unwrap().actions["test"].debuggable);
             assert!(ed.toolchains.get("java.gradle").is_some());
-            assert!(ed.toolchains.get("kotlin.gradle").unwrap().actions.contains_key("lint"));
+            assert!(
+                ed.toolchains
+                    .get("kotlin.gradle")
+                    .unwrap()
+                    .actions
+                    .contains_key("lint")
+            );
             assert!(ed.toolchains.get("kotlin.maven").is_some());
 
             for cmd in [

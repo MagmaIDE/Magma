@@ -120,10 +120,7 @@ where
     ))
 }
 
-pub(crate) fn decode_raw(
-    ty: &Type,
-    raw: &[u8],
-) -> Result<DbValue, Box<dyn Error + Sync + Send>> {
+pub(crate) fn decode_raw(ty: &Type, raw: &[u8]) -> Result<DbValue, Box<dyn Error + Sync + Send>> {
     match *ty {
         Type::BOOL => Ok(DbValue::Bool(bool::from_sql(ty, raw)?)),
         Type::INT2 => Ok(DbValue::Integer(i16::from_sql(ty, raw)? as i64)),
@@ -184,7 +181,10 @@ mod tests {
         assert_eq!(round_trip(Type::UUID, &id), DbValue::Uuid(id));
 
         let payload = serde_json::json!({"ok": true, "n": [1, 2]});
-        assert_eq!(round_trip(Type::JSON, &payload), DbValue::Json(payload.clone()));
+        assert_eq!(
+            round_trip(Type::JSON, &payload),
+            DbValue::Json(payload.clone())
+        );
         assert_eq!(round_trip(Type::JSONB, &payload), DbValue::Json(payload));
 
         let date = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
@@ -194,10 +194,16 @@ mod tests {
         assert_eq!(round_trip(Type::TIME, &time), DbValue::Time(time));
 
         let naive = date.and_time(time);
-        assert_eq!(round_trip(Type::TIMESTAMP, &naive), DbValue::Timestamp(naive));
+        assert_eq!(
+            round_trip(Type::TIMESTAMP, &naive),
+            DbValue::Timestamp(naive)
+        );
 
         let aware = DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc);
-        assert_eq!(round_trip(Type::TIMESTAMPTZ, &aware), DbValue::DateTime(aware));
+        assert_eq!(
+            round_trip(Type::TIMESTAMPTZ, &aware),
+            DbValue::DateTime(aware)
+        );
     }
 
     #[test]
@@ -205,7 +211,11 @@ mod tests {
         let ints = vec![Some(1_i32), None, Some(3_i32)];
         assert_eq!(
             round_trip(Type::INT4_ARRAY, &ints),
-            DbValue::Array(vec![DbValue::Integer(1), DbValue::Null, DbValue::Integer(3)])
+            DbValue::Array(vec![
+                DbValue::Integer(1),
+                DbValue::Null,
+                DbValue::Integer(3)
+            ])
         );
 
         let texts = vec![Some("a".to_string()), Some("b".to_string())];

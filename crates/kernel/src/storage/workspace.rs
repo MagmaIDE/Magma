@@ -99,9 +99,7 @@ impl PersistedDataSource {
             (None, None) => return None,
         };
         // Providers the runtime does not know are skipped, not fatal.
-        if crate::db::registry().get(&provider).is_none() {
-            return None;
-        }
+        crate::db::registry().get(&provider)?;
         let params = if self.provider.is_some() {
             db::provider::ConnectionParams::from_pairs(self.params.clone())
         } else {

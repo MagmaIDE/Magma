@@ -5,7 +5,7 @@
 //! `QUICKFIX_MAX_RESULTS`.  Each new search bumps `ed.search.generation` and
 //! uses the `"project-search"` coalesce key so stale scans drop cleanly.
 
-use std::path::PathBuf;
+use std::path::Path;
 
 use crate::project::Event;
 use crate::runtime::{BackgroundEvent, Lane};
@@ -26,10 +26,7 @@ pub struct ProjectSearchOptions {
 
 /// Start an asynchronous project-wide search.  Returns the search generation.
 /// When no background pool is attached (e.g. headless tests), runs inline.
-pub fn start_project_search(
-    ed: &mut Editor,
-    opts: ProjectSearchOptions,
-) -> Result<u64, String> {
+pub fn start_project_search(ed: &mut Editor, opts: ProjectSearchOptions) -> Result<u64, String> {
     let needle = opts.pattern.trim().to_string();
     if needle.is_empty() {
         return Err("Empty search pattern".into());
@@ -139,7 +136,7 @@ impl Matcher {
 }
 
 fn scan_files(
-    root: &PathBuf,
+    root: &Path,
     files: &[String],
     matcher: &Matcher,
     include: Option<&regex::Regex>,

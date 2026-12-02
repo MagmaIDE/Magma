@@ -35,19 +35,28 @@ pub fn build_approval_preview(ed: &Editor, call: &ToolCall) -> (String, String, 
     let args: Value = serde_json::from_str(&call.arguments).unwrap_or(json!({}));
     match call.name.as_str() {
         "edit_file" => {
-            let path = args.get("path").and_then(Value::as_str).unwrap_or("").to_string();
+            let path = args
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
             let target = args.get("target").and_then(Value::as_str).unwrap_or("");
-            let replacement = args.get("replacement").and_then(Value::as_str).unwrap_or("");
+            let replacement = args
+                .get("replacement")
+                .and_then(Value::as_str)
+                .unwrap_or("");
             let preview = compact_inline_diff(target, replacement, 18);
             ("edit".to_string(), path, preview)
         }
         "write_file" => {
-            let path = args.get("path").and_then(Value::as_str).unwrap_or("").to_string();
+            let path = args
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
             let content = args.get("content").and_then(Value::as_str).unwrap_or("");
-            let resolved = crate::project::resolve_path(
-                ed.project_manager.project.root.as_deref(),
-                &path,
-            );
+            let resolved =
+                crate::project::resolve_path(ed.project_manager.project.root.as_deref(), &path);
             let existing = std::fs::read_to_string(&resolved).ok();
             let preview = match existing {
                 Some(old) => compact_inline_diff(&old, content, 18),
@@ -58,7 +67,7 @@ pub fn build_approval_preview(ed: &Editor, call: &ToolCall) -> (String, String, 
                         out.push_str(&format!("+ {l}\n"));
                     }
                     if content.lines().count() > 12 {
-                        out.push_str("…");
+                        out.push('…');
                     }
                     out.trim_end().to_string()
                 }
@@ -119,10 +128,8 @@ pub fn snapshot_before_edit(ed: &mut Editor, session_id: u64, call: &ToolCall) {
     let Some(path_str) = args.get("path").and_then(Value::as_str) else {
         return;
     };
-    let resolved = crate::project::resolve_path(
-        ed.project_manager.project.root.as_deref(),
-        path_str,
-    );
+    let resolved =
+        crate::project::resolve_path(ed.project_manager.project.root.as_deref(), path_str);
     let before = std::fs::read_to_string(&resolved).ok();
     ed.agent.record_checkpoint(session_id, path_str, before);
     ed.agent.record_modified_file(session_id, path_str);
@@ -173,10 +180,7 @@ pub fn open_agent_diff(ed: &mut Editor, session_id: u64, path: &str) -> Result<(
         .and_then(|s| s.checkpoints.iter().find(|c| c.path == path))
         .and_then(|c| c.before.clone())
         .unwrap_or_default();
-    let resolved = crate::project::resolve_path(
-        ed.project_manager.project.root.as_deref(),
-        path,
-    );
+    let resolved = crate::project::resolve_path(ed.project_manager.project.root.as_deref(), path);
     let current = std::fs::read_to_string(&resolved).unwrap_or_default();
     let patch = unified_patch(path, &before, &current);
     let data = vcs::diff::DiffData {
@@ -232,7 +236,8 @@ fn unified_patch(path: &str, before: &str, after: &str) -> String {
     let old_lines: Vec<&str> = before.lines().collect();
     let new_lines: Vec<&str> = after.lines().collect();
     let mut start = 0;
-    while start < old_lines.len() && start < new_lines.len() && old_lines[start] == new_lines[start] {
+    while start < old_lines.len() && start < new_lines.len() && old_lines[start] == new_lines[start]
+    {
         start += 1;
     }
     let mut old_end = old_lines.len();
@@ -319,12 +324,15 @@ mod tests {
 
         let mut ed = Editor::new(Box::new(crate::storage::disk::DiskFileSystem::new()));
         ed.project_manager.project.root = Some(dir.clone());
-        let sid = ed.agent.create_session_with_mode("refactor", "openai", "gpt-4o", AgentMode::Agent);
+        let sid =
+            ed.agent
+                .create_session_with_mode("refactor", "openai", "gpt-4o", AgentMode::Agent);
 
         let edit_call = ToolCall {
             id: "c1".into(),
             name: "edit_file".into(),
-            arguments: r#"{"path":"existing.rs","target":"fn a() {}","replacement":"fn b() {}"}"#.into(),
+            arguments: r#"{"path":"existing.rs","target":"fn a() {}","replacement":"fn b() {}"}"#
+                .into(),
         };
         let (kind, path, diff) = build_approval_preview(&ed, &edit_call);
         assert_eq!(kind, "edit");

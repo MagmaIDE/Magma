@@ -87,7 +87,11 @@ unsafe extern "C-unwind" fn c_ts_injections(argc: i32, argv: *mut Janet) -> Jane
         let arr = janet_array(ranges.len() as i32);
         for r in ranges {
             let tbl = janet_table(3);
-            janet_table_put(tbl, conv::keyword("start"), conv::integer(r.start_byte as i32));
+            janet_table_put(
+                tbl,
+                conv::keyword("start"),
+                conv::integer(r.start_byte as i32),
+            );
             janet_table_put(tbl, conv::keyword("end"), conv::integer(r.end_byte as i32));
             janet_table_put(tbl, conv::keyword("language"), conv::string(&r.language));
             janet_array_push(arr, janet_wrap_table(tbl));

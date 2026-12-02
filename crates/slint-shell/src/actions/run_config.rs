@@ -211,26 +211,26 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             if let (Some(a), Some(dlg)) = (weak.upgrade(), s.run_config_dialog.as_mut()) {
                 read_text_fields(&a, dlg);
             }
-            if let Some(mut copy) = s.run_config_dialog.clone() {
-                if copy.has_selection {
-                    let base = if copy.name.trim().is_empty() {
-                        "custom"
-                    } else {
-                        copy.name.trim()
-                    };
-                    let mut name = format!("{base}-copy");
-                    let mut n = 2;
-                    while s.editor.project_manager.run_configs.named(&name).is_some() {
-                        name = format!("{base}-copy-{n}");
-                        n += 1;
-                    }
-                    copy.original_name = None;
-                    copy.name = name;
-                    copy.note = "Unsaved copy".to_string();
-                    copy.note_error = false;
-                    copy.needs_hydration = true;
-                    s.run_config_dialog = Some(copy);
+            if let Some(mut copy) = s.run_config_dialog.clone()
+                && copy.has_selection
+            {
+                let base = if copy.name.trim().is_empty() {
+                    "custom"
+                } else {
+                    copy.name.trim()
+                };
+                let mut name = format!("{base}-copy");
+                let mut n = 2;
+                while s.editor.project_manager.run_configs.named(&name).is_some() {
+                    name = format!("{base}-copy-{n}");
+                    n += 1;
                 }
+                copy.original_name = None;
+                copy.name = name;
+                copy.note = "Unsaved copy".to_string();
+                copy.note_error = false;
+                copy.needs_hydration = true;
+                s.run_config_dialog = Some(copy);
             }
             refresh(&weak, &mut s);
         });

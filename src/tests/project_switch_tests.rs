@@ -60,10 +60,7 @@ fn open_file_anchors_project_relative_paths_to_the_root() {
     // The absolute form focuses the same buffer — never a duplicate.
     run_open_file(&mut ed, &expected).unwrap();
     assert_eq!(
-        buffer_paths(&ed)
-            .iter()
-            .filter(|p| **p == expected)
-            .count(),
+        buffer_paths(&ed).iter().filter(|p| **p == expected).count(),
         1
     );
 
@@ -115,9 +112,11 @@ fn switching_with_unsaved_work_is_refused_and_changes_nothing() {
 
     let err = run_open(&mut ed, &b).unwrap_err();
     assert!(err.contains("modified"), "{err}");
-    assert_eq!(ed.project_manager.project.root.as_deref(), Some(a.as_path()));
-    assert!(buffer_paths(&ed)
-        .contains(&a.join("top.txt").to_string_lossy().into_owned()));
+    assert_eq!(
+        ed.project_manager.project.root.as_deref(),
+        Some(a.as_path())
+    );
+    assert!(buffer_paths(&ed).contains(&a.join("top.txt").to_string_lossy().into_owned()));
 
     std::fs::remove_dir_all(&a).ok();
     std::fs::remove_dir_all(&b).ok();
@@ -150,7 +149,10 @@ fn create_file_anchors_relative_paths_to_the_root() {
     );
     execute_command(&mut ed, "create-file", &args).unwrap();
     let created = root.join("a/b/new.txt").to_string_lossy().into_owned();
-    assert!(Path::new(&created).is_file(), "file must land inside the project");
+    assert!(
+        Path::new(&created).is_file(),
+        "file must land inside the project"
+    );
     assert!(buffer_paths(&ed).contains(&created));
 
     std::fs::remove_dir_all(&root).ok();

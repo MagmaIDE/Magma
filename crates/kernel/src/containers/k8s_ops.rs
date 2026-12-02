@@ -17,9 +17,9 @@ pub fn refresh_k8s(ed: &mut Editor) {
     let sender = bg.sender.clone();
     bg.spawn_blocking(move || {
         let snap = containers::k8s::fetch_snapshot(&ns);
-        logging::LogErr::log_warn(
-            sender.send(BackgroundEvent::Containers(ContainersEvent::K8sSnapshot(snap))),
-        );
+        logging::LogErr::log_warn(sender.send(BackgroundEvent::Containers(
+            ContainersEvent::K8sSnapshot(snap),
+        )));
     });
 }
 

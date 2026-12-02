@@ -15,7 +15,10 @@ unsafe fn request_to_janet(req: &HttpRequestSpec) -> Janet {
         janet_table_put(
             tbl,
             conv::keyword("name"),
-            req.name.as_deref().map(conv::string).unwrap_or_else(conv::nil),
+            req.name
+                .as_deref()
+                .map(conv::string)
+                .unwrap_or_else(conv::nil),
         );
         janet_table_put(tbl, conv::keyword("method"), conv::string(&req.method));
         janet_table_put(tbl, conv::keyword("url"), conv::string(&req.url));
@@ -25,8 +28,16 @@ unsafe fn request_to_janet(req: &HttpRequestSpec) -> Janet {
         }
         janet_table_put(tbl, conv::keyword("headers"), janet_wrap_table(hdrs));
         janet_table_put(tbl, conv::keyword("body"), conv::string(&req.body));
-        janet_table_put(tbl, conv::keyword("start-line"), conv::integer(req.start_line as i32));
-        janet_table_put(tbl, conv::keyword("end-line"), conv::integer(req.end_line as i32));
+        janet_table_put(
+            tbl,
+            conv::keyword("start-line"),
+            conv::integer(req.start_line as i32),
+        );
+        janet_table_put(
+            tbl,
+            conv::keyword("end-line"),
+            conv::integer(req.end_line as i32),
+        );
         janet_wrap_table(tbl)
     }
 }
@@ -90,7 +101,11 @@ unsafe extern "C-unwind" fn c_test_discover_buffer(argc: i32, argv: *mut Janet) 
             janet_table_put(tbl, conv::keyword("file"), conv::string(&item.file));
             janet_table_put(tbl, conv::keyword("line"), conv::integer(item.line as i32));
             janet_table_put(tbl, conv::keyword("runner"), conv::string(&item.runner));
-            janet_table_put(tbl, conv::keyword("status"), conv::string(item.status.as_str()));
+            janet_table_put(
+                tbl,
+                conv::keyword("status"),
+                conv::string(item.status.as_str()),
+            );
             janet_array_push(arr, janet_wrap_table(tbl));
         }
         ed.tests.upsert_for_file(&file, discovered);

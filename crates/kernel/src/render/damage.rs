@@ -8,8 +8,8 @@ use crate::render::frame::{frame_panes, render_frame_with};
 use crate::render::host::FrameHost;
 use crate::render::surface::{Style, Surface};
 use crate::render::view::{CursorPaint, Rect, RenderCtx, View};
-use crate::state::id::WindowId;
 use crate::state::Editor;
+use crate::state::id::WindowId;
 
 /// Fine-grained invalidation mask so noisy background events (LSP progress,
 /// task logs, agent deltas, DB/container polls) only dirty the chrome or tool

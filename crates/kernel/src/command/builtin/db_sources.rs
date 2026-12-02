@@ -307,7 +307,7 @@ pub(super) fn introspect_dispatch(
         .cloned()
         .ok_or_else(|| "source is not connected".to_string())?;
     editor.db.loading.insert((source_id, path.to_string()));
-    let kind = node_kind(&editor.db.tree(source_id), path);
+    let kind = node_kind(editor.db.tree(source_id), path);
     let path = path.to_string();
     match editor.background.as_ref() {
         Some(bg) => {

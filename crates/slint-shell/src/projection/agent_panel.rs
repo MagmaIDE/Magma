@@ -45,7 +45,10 @@ pub fn provider_cards(ed: &Editor) -> Vec<ProviderCard> {
 /// the theme's primary icon color.  Falls back to an empty image when a
 /// provider has no asset, so the UI keeps showing its glyph.
 fn provider_logo(ed: &Editor, id: &str, px: u32) -> slint::Image {
-    let name = format!("providers/{}", if id == "copilot" { "githubcopilot" } else { id });
+    let name = format!(
+        "providers/{}",
+        if id == "copilot" { "githubcopilot" } else { id }
+    );
     let (r, g, b) = ed.theme_color("icon-primary");
     crate::icons::image_for(&name, px, [r, g, b])
 }
@@ -75,10 +78,7 @@ pub fn auth_panel(ed: &Editor) -> (bool, AuthPanelView) {
     let meta = kernel::agent::registry::by_id(&pending.provider)
         .map(|p| p.meta())
         .unwrap_or_else(|| unreachable_default_meta());
-    let method = meta
-        .auth_methods
-        .iter()
-        .find(|m| m.id == pending.method);
+    let method = meta.auth_methods.iter().find(|m| m.id == pending.method);
     let (instruction, instructions, key_url, verification_url, user_code, message) =
         match &pending.instruction {
             AuthInstruction::EnterKey {
@@ -97,7 +97,9 @@ pub fn auth_panel(ed: &Editor) -> (bool, AuthPanelView) {
                 user_code,
             } => (
                 "device-code",
-                method.map(|m| m.instructions.to_string()).unwrap_or_default(),
+                method
+                    .map(|m| m.instructions.to_string())
+                    .unwrap_or_default(),
                 String::new(),
                 verification_url.clone(),
                 user_code.clone(),
@@ -169,22 +171,25 @@ pub fn provider_choices(ed: &Editor) -> Vec<PickerChoice> {
         })
         .collect();
     // Keep the active selection first.
-    if let Some(active) = ed.options.get("agent.provider") {
-        if let Some(pos) = choices.iter().position(|c| c.id.as_str() == active) {
-            let chosen = choices.remove(pos);
-            choices.insert(0, chosen);
-        }
+    if let Some(active) = ed.options.get("agent.provider")
+        && let Some(pos) = choices.iter().position(|c| c.id.as_str() == active)
+    {
+        let chosen = choices.remove(pos);
+        choices.insert(0, chosen);
     }
     choices
 }
 
 /// The active provider chip.
 pub fn active_provider_choice(ed: &Editor) -> PickerChoice {
-    provider_choices(ed).first().cloned().unwrap_or(PickerChoice {
-        id: "".into(),
-        label: "No provider".into(),
-        hint: "".into(),
-    })
+    provider_choices(ed)
+        .first()
+        .cloned()
+        .unwrap_or(PickerChoice {
+            id: "".into(),
+            label: "No provider".into(),
+            hint: "".into(),
+        })
 }
 
 /// Models of the active connection as toolbar choices with capability hints.
@@ -199,13 +204,17 @@ pub fn model_choices(ed: &Editor, search: &str) -> Vec<PickerChoice> {
             if needle.is_empty() {
                 return true;
             }
-            m.label().to_lowercase().contains(&needle)
-                || m.id.to_lowercase().contains(&needle)
+            m.label().to_lowercase().contains(&needle) || m.id.to_lowercase().contains(&needle)
         })
         .map(|m| {
             let mut hints: Vec<String> = Vec::new();
             if !m.reasoning.levels().is_empty() {
-                let names: Vec<&str> = m.reasoning.levels().iter().map(|l| l.label.as_str()).collect();
+                let names: Vec<&str> = m
+                    .reasoning
+                    .levels()
+                    .iter()
+                    .map(|l| l.label.as_str())
+                    .collect();
                 hints.push(format!("reasoning: {}", names.join("/").to_lowercase()));
             }
             if m.tools {

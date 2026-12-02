@@ -108,9 +108,8 @@ fn sync_docker_tab(app: &AppWindow, state: &mut AppState) {
     app.set_containers_status_kind(status_kind.into());
 
     let filter = state.containers_filter.trim().to_ascii_lowercase();
-    let matches_filter = |haystack: &str| {
-        filter.is_empty() || haystack.to_ascii_lowercase().contains(&filter)
-    };
+    let matches_filter =
+        |haystack: &str| filter.is_empty() || haystack.to_ascii_lowercase().contains(&filter);
 
     let mut rows = Vec::new();
 
@@ -127,11 +126,7 @@ fn sync_docker_tab(app: &AppWindow, state: &mut AppState) {
         if expanded {
             for svc in &proj.services {
                 let matched = containers::compose::match_container(proj, svc, &c.docker.containers);
-                let img = svc
-                    .image
-                    .as_deref()
-                    .or(svc.build.as_deref())
-                    .unwrap_or("");
+                let img = svc.image.as_deref().or(svc.build.as_deref()).unwrap_or("");
                 let ports = if !svc.ports.is_empty() {
                     svc.ports.join(", ")
                 } else {
@@ -170,12 +165,11 @@ fn sync_docker_tab(app: &AppWindow, state: &mut AppState) {
         .containers
         .iter()
         .filter(|ctr| {
-            if state.containers_project_only {
-                if let Some(ref proj) = c.compose {
-                    if !containers::compose::belongs_to_project(proj, ctr) {
-                        return false;
-                    }
-                }
+            if state.containers_project_only
+                && let Some(ref proj) = c.compose
+                && !containers::compose::belongs_to_project(proj, ctr)
+            {
+                return false;
             }
             matches_filter(&format!("{} {} {}", ctr.name, ctr.image, ctr.ports))
         })

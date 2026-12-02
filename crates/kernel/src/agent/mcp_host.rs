@@ -70,7 +70,10 @@ impl McpHost {
 
     /// OpenAI-compatible function tool schemas for all discovered MCP tools.
     pub fn tool_schemas(&self) -> Vec<Value> {
-        self.tools.iter().map(McpToolDef::to_openai_schema).collect()
+        self.tools
+            .iter()
+            .map(McpToolDef::to_openai_schema)
+            .collect()
     }
 
     /// Parse `mcp__<server>__<tool>` into `(server, tool)`.

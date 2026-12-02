@@ -4,7 +4,10 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use db::model::{CatalogNode, DataValue, NodeId, NodeKind, RecordIdentity, ResourceDescriptor, RecordSet, TypeCategory};
+use db::model::{
+    CatalogNode, DataValue, NodeId, NodeKind, RecordIdentity, RecordSet, ResourceDescriptor,
+    TypeCategory,
+};
 use db::provider::{
     ConnectionConfig, ConnectionParams, Credentials, Filter, MutationBatch, MutationOp,
     MutationResult, Predicate, PredicateOp, QueryRequest, ReadRequest, SessionHandle, SortKey,
@@ -32,15 +35,33 @@ fn resource_detail(session: &SessionHandle, node: &NodeId) -> Result<ResourceDes
 }
 
 fn read(session: &SessionHandle, request: &ReadRequest) -> Result<RecordSet, String> {
-    session.capabilities().reader.as_ref().expect("reader").read(request)
+    session
+        .capabilities()
+        .reader
+        .as_ref()
+        .expect("reader")
+        .read(request)
 }
 
 fn apply(session: &SessionHandle, batch: &MutationBatch) -> Result<MutationResult, String> {
-    session.capabilities().mutator.as_ref().expect("mutator").apply(batch)
+    session
+        .capabilities()
+        .mutator
+        .as_ref()
+        .expect("mutator")
+        .apply(batch)
 }
 
-fn execute(session: &SessionHandle, request: &QueryRequest) -> Result<Vec<StatementResult>, String> {
-    session.capabilities().executor.as_ref().expect("executor").execute(request)
+fn execute(
+    session: &SessionHandle,
+    request: &QueryRequest,
+) -> Result<Vec<StatementResult>, String> {
+    session
+        .capabilities()
+        .executor
+        .as_ref()
+        .expect("executor")
+        .execute(request)
 }
 
 static FILE_SEQ: AtomicU32 = AtomicU32::new(0);
@@ -62,39 +83,36 @@ fn fixture() -> (SessionHandle, NodeId, TempDb) {
     let config = ConnectionConfig {
         source_id: 1,
         provider: db::provider::ProviderId::new("sqlite"),
-        params: ConnectionParams::from_pairs([(
-            "path",
-            file.0.to_string_lossy().to_string(),
-        )]),
+        params: ConnectionParams::from_pairs([("path", file.0.to_string_lossy().to_string())]),
     };
     let session = sql_registry()
         .get("sqlite")
         .expect("sqlite provider")
         .open(&config, &Credentials::new())
         .expect("open sqlite");
-    execute(&session, 
-            &QueryRequest::sql(
-                "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, score NUMERIC); \
-                 INSERT INTO users (name, score) VALUES ('ada', 1.5), ('grace', NULL), ('linus', 3); \
-                 CREATE TABLE logs (message TEXT); \
-                 CREATE VIEW adults AS SELECT * FROM users;",
-                100,
-            ),
-        )
-        .expect("seed schema");
+    execute(
+        &session,
+        &QueryRequest::sql(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, score NUMERIC); \
+             INSERT INTO users (name, score) VALUES ('ada', 1.5), ('grace', NULL), ('linus', 3); \
+             CREATE TABLE logs (message TEXT); \
+             CREATE VIEW adults AS SELECT * FROM users;",
+            100,
+        ),
+    )
+    .expect("seed schema");
     let users = find_table(&session, "Tables", "users");
     (session, users, file)
 }
 
 fn find_table(session: &SessionHandle, group: &str, name: &str) -> NodeId {
     let schema = schema_node(session);
-    let groups = children(&session, Some(&schema.id)).expect("groups");
+    let groups = children(session, Some(&schema.id)).expect("groups");
     let tables = groups
         .into_iter()
         .find(|g| g.label == group)
         .unwrap_or_else(|| panic!("no {group} group"));
-    children(&session,
-        Some(&tables.id))
+    children(session, Some(&tables.id))
         .expect("tables")
         .into_iter()
         .find(|t| t.label == name)
@@ -103,9 +121,8 @@ fn find_table(session: &SessionHandle, group: &str, name: &str) -> NodeId {
 }
 
 fn schema_node(session: &SessionHandle) -> CatalogNode {
-    let root = children(&session, None).expect("root children").remove(0);
-    children(&session,
-        Some(&root.id))
+    let root = children(session, None).expect("root children").remove(0);
+    children(session, Some(&root.id))
         .expect("schemas")
         .into_iter()
         .find(|s| s.label == "main")
@@ -169,21 +186,23 @@ fn tree_walks_root_to_tables_and_columns() {
     assert_eq!(id_col.metadata.get("primary-key"), Some("true"));
     assert!(!id_col.metadata.get("type").unwrap_or("").is_empty());
     // Minted leaf ids do not expand.
-    assert!(children(&session, Some(&id_col.id)).expect("leaf").is_empty());
+    assert!(
+        children(&session, Some(&id_col.id))
+            .expect("leaf")
+            .is_empty()
+    );
 }
 
 #[test]
 fn view_nodes_are_readable_but_not_editable() {
     let (session, _users, _file) = fixture();
     let schema = schema_node(&session);
-    let views = children(&session,
-        Some(&schema.id))
+    let views = children(&session, Some(&schema.id))
         .expect("groups")
         .into_iter()
         .find(|g| g.label == "Views")
         .expect("views group");
-    let view = children(&session,
-        Some(&views.id))
+    let view = children(&session, Some(&views.id))
         .expect("view list")
         .remove(0);
     assert_eq!(view.kind, NodeKind::View);
@@ -214,20 +233,14 @@ fn detail_reports_identity_and_field_types() {
 
     // Detail on a non-record node is a clear refusal.
     assert!(resource_detail(&session, &NodeId::new("/main/main")).is_err());
-    assert!(
-        resource_detail(&session,
-            &NodeId::new("/not/a/node"))
-            .is_err()
-    );
+    assert!(resource_detail(&session, &NodeId::new("/not/a/node")).is_err());
 }
 
 #[test]
 fn read_pages_sorts_filters_and_projects() {
     let (session, users, _file) = fixture();
 
-    let page1 = read(&session,
-        &ReadRequest::new(users.clone(), 2))
-        .expect("page 1");
+    let page1 = read(&session, &ReadRequest::new(users.clone(), 2)).expect("page 1");
     assert_eq!(page1.row_count(), 2);
     assert_eq!(page1.column_count(), 3);
     assert!(page1.truncated);
@@ -237,28 +250,35 @@ fn read_pages_sorts_filters_and_projects() {
         Some("offset:2")
     );
 
-    let page2 = read(&session,
-        &ReadRequest::new(users.clone(), 2).with_cursor(page1.continuation.clone().unwrap()))
-        .expect("page 2");
+    let page2 = read(
+        &session,
+        &ReadRequest::new(users.clone(), 2).with_cursor(page1.continuation.clone().unwrap()),
+    )
+    .expect("page 2");
     assert_eq!(page2.row_count(), 1);
     assert_eq!(page2.window.start, 2);
     assert!(page2.continuation.is_none());
 
-    let desc = read(&session,
+    let desc = read(
+        &session,
         &ReadRequest::new(users.clone(), 10).with_sort([SortKey {
             field: "name".into(),
             ascending: false,
-        }]))
-        .expect("sorted read");
+        }]),
+    )
+    .expect("sorted read");
     assert_eq!(desc.rows[0].values[1], DataValue::text("linus"));
 
-    let raw = read(&session,
-        &ReadRequest::new(users.clone(), 10).with_filter(Filter::Raw("id > 1".into())))
-        .expect("raw filter");
+    let raw = read(
+        &session,
+        &ReadRequest::new(users.clone(), 10).with_filter(Filter::Raw("id > 1".into())),
+    )
+    .expect("raw filter");
     assert_eq!(raw.row_count(), 2);
 
-    let pred = read(&session,
-        
+    let pred =
+        read(
+            &session,
             &ReadRequest::new(users.clone(), 10).with_filter(Filter::Predicates(vec![
                 Predicate::new("name", PredicateOp::Eq, DataValue::text("grace")),
             ])),
@@ -267,24 +287,24 @@ fn read_pages_sorts_filters_and_projects() {
     assert_eq!(pred.row_count(), 1);
     assert_eq!(cell(&pred.rows[0].values, 2), &DataValue::Null);
 
-    let projected = read(&session,
-        &ReadRequest::new(users.clone(), 10).with_projection(["name"]))
-        .expect("projection");
+    let projected = read(
+        &session,
+        &ReadRequest::new(users.clone(), 10).with_projection(["name"]),
+    )
+    .expect("projection");
     assert_eq!(projected.column_count(), 1);
     assert_eq!(projected.fields[0].name, "name");
     assert_eq!(projected.rows[0].values.len(), 1);
     assert!(
-        read(&session,
-            &ReadRequest::new(users.clone(), 10).with_projection(["nope"]))
-            .is_err()
+        read(
+            &session,
+            &ReadRequest::new(users.clone(), 10).with_projection(["nope"])
+        )
+        .is_err()
     );
 
     // Reads of non-record resources refuse.
-    assert!(
-        read(&session,
-            &ReadRequest::new(NodeId::new("/main/main"), 10))
-            .is_err()
-    );
+    assert!(read(&session, &ReadRequest::new(NodeId::new("/main/main"), 10)).is_err());
 }
 
 #[test]
@@ -301,9 +321,7 @@ fn mutations_apply_atomically() {
     let result = apply(&session, &batch).expect("insert");
     assert_eq!(result.applied, 1);
     assert_eq!(result.rows_affected, 1);
-    let page = read(&session,
-        &ReadRequest::new(users.clone(), 10))
-        .expect("read");
+    let page = read(&session, &ReadRequest::new(users.clone(), 10)).expect("read");
     assert_eq!(page.row_count(), 4);
 
     let mut update = MutationBatch::new(users.clone());
@@ -314,9 +332,7 @@ fn mutations_apply_atomically() {
         compare: Some(DataValue::Int(9)),
     });
     assert_eq!(apply(&session, &update).expect("update").rows_affected, 1);
-    let page = read(&session,
-        &ReadRequest::new(users.clone(), 10))
-        .expect("read");
+    let page = read(&session, &ReadRequest::new(users.clone(), 10)).expect("read");
     let ken = page
         .rows
         .iter()
@@ -333,9 +349,7 @@ fn mutations_apply_atomically() {
         compare: Some(DataValue::text("not-the-value")),
     });
     assert!(apply(&session, &stale).is_err());
-    let page = read(&session,
-        &ReadRequest::new(users.clone(), 10))
-        .expect("read");
+    let page = read(&session, &ReadRequest::new(users.clone(), 10)).expect("read");
     assert_eq!(page.rows[0].values[1], DataValue::text("ada"));
 
     let mut delete = MutationBatch::new(users.clone());
@@ -344,8 +358,7 @@ fn mutations_apply_atomically() {
     });
     assert_eq!(apply(&session, &delete).expect("delete").rows_affected, 1);
     assert_eq!(
-        read(&session,
-            &ReadRequest::new(users.clone(), 10))
+        read(&session, &ReadRequest::new(users.clone(), 10))
             .expect("read")
             .row_count(),
         3
@@ -380,12 +393,11 @@ fn keyless_rows_and_views_refuse_mutation() {
 fn query_executor_reports_columns_and_kinds() {
     let (session, _users, _file) = fixture();
 
-    let results = execute(&session,
-        &QueryRequest::sql(
-            "SELECT id, name FROM users ORDER BY id LIMIT 1",
-            100,
-        ))
-        .expect("select");
+    let results = execute(
+        &session,
+        &QueryRequest::sql("SELECT id, name FROM users ORDER BY id LIMIT 1", 100),
+    )
+    .expect("select");
     assert_eq!(results.len(), 1);
     let r = &results[0];
     assert!(r.is_query);
@@ -397,22 +409,22 @@ fn query_executor_reports_columns_and_kinds() {
     assert_eq!(r.rows[0][0], DataValue::Int(1));
     assert_eq!(r.rows[0][1], DataValue::text("ada"));
 
-    let writes = execute(&session,
-        &QueryRequest::sql("INSERT INTO logs VALUES ('boot')", 100))
-        .expect("dml");
+    let writes = execute(
+        &session,
+        &QueryRequest::sql("INSERT INTO logs VALUES ('boot')", 100),
+    )
+    .expect("dml");
     assert!(!writes[0].is_query);
     assert_eq!(writes[0].rows_affected, 1);
 
-    assert!(
-        execute(&session,
-            &QueryRequest::in_language("mongo", "{}", 10))
-            .is_err()
-    );
+    assert!(execute(&session, &QueryRequest::in_language("mongo", "{}", 10)).is_err());
 
     // Binary payloads survive the value model.
-    execute(&session,
-        &QueryRequest::sql("INSERT INTO logs VALUES (X'00ff')", 10))
-        .expect("blob insert");
+    execute(
+        &session,
+        &QueryRequest::sql("INSERT INTO logs VALUES (X'00ff')", 10),
+    )
+    .expect("blob insert");
     let logs = find_table(&session, "Tables", "logs");
     let page = read(&session, &ReadRequest::new(logs, 10)).expect("read");
     assert_eq!(page.rows[1].values[0].kind(), "blob");

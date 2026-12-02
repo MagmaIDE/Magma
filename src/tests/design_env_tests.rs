@@ -12,7 +12,10 @@ fn scans_hex_and_rgba_colors_with_byte_offsets() {
     assert_eq!(swatches[1].raw, "#1e1e2e");
     assert_eq!((swatches[1].r, swatches[1].g, swatches[1].b), (30, 30, 46));
     assert_eq!(swatches[2].raw, "rgba(255, 128, 0, 0.5)");
-    assert_eq!((swatches[2].r, swatches[2].g, swatches[2].b, swatches[2].a), (255, 128, 0, 128));
+    assert_eq!(
+        (swatches[2].r, swatches[2].g, swatches[2].b, swatches[2].a),
+        (255, 128, 0, 128)
+    );
 }
 
 #[test]
@@ -25,8 +28,14 @@ fn parses_w3c_json_and_css_design_tokens() {
       "spacing": { "sm": { "$type": "dimension", "$value": "8px" } }
     }"##;
     let tokens = parse_design_tokens(w3c);
-    assert!(tokens.iter().any(|t| t.name == "color.brand.primary" && t.token_type == "color" && t.value == "#3b82f6"));
-    assert!(tokens.iter().any(|t| t.name == "spacing.sm" && t.token_type == "dimension" && t.value == "8px"));
+    assert!(tokens.iter().any(|t| t.name == "color.brand.primary"
+        && t.token_type == "color"
+        && t.value == "#3b82f6"));
+    assert!(
+        tokens
+            .iter()
+            .any(|t| t.name == "spacing.sm" && t.token_type == "dimension" && t.value == "8px")
+    );
 
     let css = ":root {\n  --surface-bg: #181825;\n  --radius-md: 6px;\n}\n";
     let css_tokens = parse_design_tokens(css);
@@ -50,5 +59,8 @@ fn parses_and_masks_env_secrets() {
     assert!(!masked.contains("sk-secret-123"));
 
     let map = env_map(env_src);
-    assert_eq!(map.get("API_KEY").map(String::as_str), Some("sk-secret-123"));
+    assert_eq!(
+        map.get("API_KEY").map(String::as_str),
+        Some("sk-secret-123")
+    );
 }

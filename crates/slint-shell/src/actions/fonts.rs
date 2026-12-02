@@ -47,13 +47,12 @@ pub(crate) fn apply_fonts(weak: &slint::Weak<AppWindow>, s: &mut AppState, f: Fo
             .font_config
             .loaded_fonts
             .contains_key(&f.editor_font_name)
+            && let Some(bytes) = load_system_font(&f.editor_font_name)
         {
-            if let Some(bytes) = load_system_font(&f.editor_font_name) {
-                s.editor
-                    .font_config
-                    .loaded_fonts
-                    .insert(f.editor_font_name.clone(), bytes);
-            }
+            s.editor
+                .font_config
+                .loaded_fonts
+                .insert(f.editor_font_name.clone(), bytes);
         }
         s.editor.font_config.family = f.editor_font_name;
     }
@@ -78,7 +77,7 @@ pub(crate) fn apply_fonts(weak: &slint::Weak<AppWindow>, s: &mut AppState, f: Fo
         .insert("font.ligatures".into(), f.ligatures.to_string());
     persist::save_settings(&s.editor);
 
-    if let Some(bytes) = s.editor.font_config.primary_font().map(|b| b.clone()) {
+    if let Some(bytes) = s.editor.font_config.primary_font().cloned() {
         let (cw, ch) = crate::pane::measure_cell(&bytes, f.editor_font_size);
         s.cell_w = cw.max(1);
         s.cell_h = ch.max(1);
@@ -136,22 +135,22 @@ fn load_system_font(family: &str) -> Option<Vec<u8>> {
     let mut db = fontdb::Database::new();
     db.load_system_fonts();
     for face in db.faces() {
-        if face.families.iter().any(|(n, _)| n == family) {
-            if let Some((src, _)) = db.face_source(face.id) {
-                match src {
-                    fontdb::Source::File(path) => {
-                        if let Ok(bytes) = std::fs::read(path)
-                            && bytes.len() > 1000
-                        {
-                            return Some(bytes);
-                        }
+        if face.families.iter().any(|(n, _)| n == family)
+            && let Some((src, _)) = db.face_source(face.id)
+        {
+            match src {
+                fontdb::Source::File(path) => {
+                    if let Ok(bytes) = std::fs::read(path)
+                        && bytes.len() > 1000
+                    {
+                        return Some(bytes);
                     }
-                    fontdb::Source::Binary(data) => {
-                        return Some(data.as_ref().as_ref().to_vec());
-                    }
-                    fontdb::Source::SharedFile(_, data) => {
-                        return Some(data.as_ref().as_ref().to_vec());
-                    }
+                }
+                fontdb::Source::Binary(data) => {
+                    return Some(data.as_ref().as_ref().to_vec());
+                }
+                fontdb::Source::SharedFile(_, data) => {
+                    return Some(data.as_ref().as_ref().to_vec());
                 }
             }
         }

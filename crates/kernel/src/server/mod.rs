@@ -261,7 +261,10 @@ fn apply_op(ed: &mut Editor, op: ServerOp) -> Response {
                     Response::ok(serde_json::json!({"saved": true}), id)
                 }
                 Ok(Err(e)) => Response::error(&format!("Save failed: {e}"), id),
-                Err(e) => { logging::error!("save task panicked: {e:?}"); Response::error("Save task panicked", id) }
+                Err(e) => {
+                    logging::error!("save task panicked: {e:?}");
+                    Response::error("Save task panicked", id)
+                }
             }
         }
         ServerOp::Eval { code, id } => {
@@ -367,7 +370,10 @@ async fn handle_client(
         }
         let response = match receipt.await {
             Ok(r) => r,
-            Err(e) => { logging::error!("mod.rs:370: {e}"); Response::error("foreground loop dropped the request", id) }
+            Err(e) => {
+                logging::error!("mod.rs:370: {e}");
+                Response::error("foreground loop dropped the request", id)
+            }
         };
         writer.write_all(response.to_json().as_bytes()).await?;
         writer.write_all(b"\n").await?;

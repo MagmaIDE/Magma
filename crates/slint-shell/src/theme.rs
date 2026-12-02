@@ -61,15 +61,13 @@ pub fn next_theme(ed: &Editor, current: &str) -> String {
         .resolve(current)
         .and_then(|d| d.owner.clone())
         .or_else(|| current.strip_prefix("magma-").map(|_| "magma".to_string()))
-    {
-        if let Some(sibling) = ed
+        && let Some(sibling) = ed
             .themes
             .list()
             .iter()
             .find(|d| d.owner.as_deref() == Some(owner.as_str()) && d.mode == other)
-        {
-            return sibling.name.clone();
-        }
+    {
+        return sibling.name.clone();
     }
     if let Some(def) = ed.themes.list().iter().find(|d| d.mode == other) {
         return def.name.clone();
@@ -111,7 +109,9 @@ fn apply_palette(g: Theme, p: &Palette, mono_family: &str) {
 /// JetBrains Mono that the shell registers with the UI font stack.
 fn ui_mono_family(editor_family: &str) -> &str {
     match editor_family {
-        "" | kernel::state::font::BUNDLED_ALIAS | kernel::state::font::SYSTEM_MONO_ALIAS => "JetBrains Mono",
+        "" | kernel::state::font::BUNDLED_ALIAS | kernel::state::font::SYSTEM_MONO_ALIAS => {
+            "JetBrains Mono"
+        }
         other => other,
     }
 }

@@ -435,7 +435,10 @@ fn word_forward_from_whitespace_lands_on_the_next_word_start() {
     // The old start→end→next-start chain hopped one word too far whenever
     // the cursor sat on whitespace or punctuation.
     let mut ed = helpers::make_editor_with_buffer("foo bar");
-    ed.views.get_mut(&helpers::focused_key(&ed)).unwrap().set_cursor(3); // the space
+    ed.views
+        .get_mut(&helpers::focused_key(&ed))
+        .unwrap()
+        .set_cursor(3); // the space
     helpers::run(&mut ed, "move-word-forward");
     assert_eq!(helpers::cursor(&ed), 4, "w from the space lands on 'bar'");
 }
@@ -443,9 +446,16 @@ fn word_forward_from_whitespace_lands_on_the_next_word_start() {
 #[test]
 fn word_back_from_mid_word_lands_on_that_word_start() {
     let mut ed = helpers::make_editor_with_buffer("foo bar");
-    ed.views.get_mut(&helpers::focused_key(&ed)).unwrap().set_cursor(5); // mid-'bar'
+    ed.views
+        .get_mut(&helpers::focused_key(&ed))
+        .unwrap()
+        .set_cursor(5); // mid-'bar'
     helpers::run(&mut ed, "move-word-back");
-    assert_eq!(helpers::cursor(&ed), 4, "b from mid-word lands on its start");
+    assert_eq!(
+        helpers::cursor(&ed),
+        4,
+        "b from mid-word lands on its start"
+    );
 }
 
 // ── Regression: multi-cursor typing stays in sync (EC-06) ────────────
@@ -455,20 +465,28 @@ fn multi_cursor_typing_updates_every_cursor_after_each_keystroke() {
     use kernel::input::handle_text_input;
     let mut ed = helpers::make_editor_with_buffer("hello world");
     ed.multi_cursor.active = true;
-    ed.multi_cursor.extra_cursors.push(kernel::state::cursor::ExtraCursor {
-        pos: 5,
-        anchor: None,
-    });
+    ed.multi_cursor
+        .extra_cursors
+        .push(kernel::state::cursor::ExtraCursor {
+            pos: 5,
+            anchor: None,
+        });
     handle_text_input(&mut ed, "X");
     assert_eq!(helpers::buf_text(&ed), "XhelloX world", "one X per cursor");
-    assert_eq!(ed.multi_cursor.extra_cursors[0].pos, 7, "extra sits after its own X (primary's X is before it)");
+    assert_eq!(
+        ed.multi_cursor.extra_cursors[0].pos, 7,
+        "extra sits after its own X (primary's X is before it)"
+    );
     handle_text_input(&mut ed, "Y");
     assert_eq!(
         helpers::buf_text(&ed),
         "XYhelloXY world",
         "the second keystroke inserts after the first at both cursors"
     );
-    assert_eq!(ed.multi_cursor.extra_cursors[0].pos, 9, "shifted once more by the primary's Y");
+    assert_eq!(
+        ed.multi_cursor.extra_cursors[0].pos, 9,
+        "shifted once more by the primary's Y"
+    );
 }
 
 // ── Regression: logical column survives multibyte lines (EC-05) ──────
@@ -476,12 +494,19 @@ fn multi_cursor_typing_updates_every_cursor_after_each_keystroke() {
 #[test]
 fn cursor_up_keeps_the_column_across_a_multibyte_line() {
     let mut ed = helpers::make_editor_with_buffer("abc\nééé");
-    ed.views.get_mut(&helpers::focused_key(&ed)).unwrap().set_cursor(6); // line 1, char column 1 (after the first é)
+    ed.views
+        .get_mut(&helpers::focused_key(&ed))
+        .unwrap()
+        .set_cursor(6); // line 1, char column 1 (after the first é)
     helpers::run(&mut ed, "cursor-up");
     assert_eq!(helpers::cursor(&ed), 1, "column 1 on line 0 is byte 1");
     helpers::run(&mut ed, "cursor-down");
     // Back down: column 1 of "ééé" is line start (byte 3 + newline) + 2 = 6.
-    assert_eq!(helpers::cursor(&ed), 6, "column 1 on the é line is after the first é");
+    assert_eq!(
+        helpers::cursor(&ed),
+        6,
+        "column 1 on the é line is after the first é"
+    );
 }
 
 // ── Regression: regex mode is reachable from the product (EC-07) ─────
@@ -494,7 +519,10 @@ fn search_buffer_runs_in_regex_mode_when_asked() {
         "pattern".to_string(),
         kernel::command::args::ArgValue::String(r"fn \w+".to_string()),
     );
-    args.insert("regex".to_string(), kernel::command::args::ArgValue::Boolean(true));
+    args.insert(
+        "regex".to_string(),
+        kernel::command::args::ArgValue::Boolean(true),
+    );
     kernel::command::execute_command(&mut ed, "search-buffer", &args).unwrap();
     let key = helpers::focused_key(&ed);
     let highlights = ed.views.get(&key).unwrap().highlights.clone();
@@ -505,7 +533,11 @@ fn search_buffer_runs_in_regex_mode_when_asked() {
     );
     // n steps the same regex set.
     helpers::run(&mut ed, "repeat-search");
-    assert_eq!(helpers::cursor(&ed), 14, "second match ends at 21, cursor at its start");
+    assert_eq!(
+        helpers::cursor(&ed),
+        14,
+        "second match ends at 21, cursor at its start"
+    );
 }
 
 #[test]
@@ -520,7 +552,10 @@ fn replace_all_expands_capture_groups_in_regex_mode() {
         "replacement".to_string(),
         kernel::command::args::ArgValue::String("$2:$1".to_string()),
     );
-    args.insert("regex".to_string(), kernel::command::args::ArgValue::Boolean(true));
+    args.insert(
+        "regex".to_string(),
+        kernel::command::args::ArgValue::Boolean(true),
+    );
     kernel::command::execute_command(&mut ed, "replace-all", &args).unwrap();
     assert_eq!(helpers::buf_text(&ed), "1:alpha, 2:beta");
 }
@@ -551,7 +586,11 @@ fn an_edit_through_one_fork_reaches_the_other_fork() {
         vec![(8, 12, "search".to_string())],
         "the split fork's highlights transform with the edit"
     );
-    assert_eq!(fork.cursor_offset(), 2, "the fork's cursor follows its text");
+    assert_eq!(
+        fork.cursor_offset(),
+        2,
+        "the fork's cursor follows its text"
+    );
 }
 
 // ── Regression: a typed run is one undo step (EC-10) ─────────────────
@@ -585,7 +624,11 @@ fn a_command_between_keystrokes_splits_the_undo_run() {
     // "ab" + cursor-left + "X" → "aXb"
     assert_eq!(helpers::buf_text(&ed), "aXb");
     helpers::run(&mut ed, "undo");
-    assert_eq!(helpers::buf_text(&ed), "ab", "only the post-command run undoes");
+    assert_eq!(
+        helpers::buf_text(&ed),
+        "ab",
+        "only the post-command run undoes"
+    );
     helpers::run(&mut ed, "undo");
     assert_eq!(helpers::buf_text(&ed), "", "the first run is its own step");
 }

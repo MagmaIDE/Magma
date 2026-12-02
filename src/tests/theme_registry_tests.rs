@@ -83,7 +83,10 @@ fn alias_resolves_to_the_canonical_theme() {
     mocha.aliases = vec!["mocha".into()];
     reg.register(mocha).unwrap();
     assert_eq!(reg.resolve("mocha").unwrap().name, "catppuccin-mocha");
-    assert_eq!(reg.resolve("catppuccin-mocha").unwrap().name, "catppuccin-mocha");
+    assert_eq!(
+        reg.resolve("catppuccin-mocha").unwrap().name,
+        "catppuccin-mocha"
+    );
     assert!(reg.resolve("mocha-latte").is_none());
     // The alias is not itself a theme name.
     assert!(reg.get("mocha").is_none());
@@ -128,7 +131,10 @@ fn alias_taken_by_another_theme_is_rejected() {
 fn invalid_names_and_labels_are_rejected() {
     let mut reg = ThemeRegistry::default();
     assert!(reg.register(def("Ayu Dark", None)).is_err(), "no uppercase");
-    assert!(reg.register(def("ayu_dark", None)).is_err(), "no underscores");
+    assert!(
+        reg.register(def("ayu_dark", None)).is_err(),
+        "no underscores"
+    );
     assert!(reg.register(def("", None)).is_err(), "no empty ids");
     let mut unnamed = def("ok-name", None);
     unnamed.label = String::new();

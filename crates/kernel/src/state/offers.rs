@@ -25,7 +25,11 @@ impl OfferQueue {
     /// still pending is a no-op so per-buffer triggers cannot stack the
     /// same question.
     pub fn post(&mut self, offer: Offer) {
-        if self.items.iter().any(|o| o.kind == offer.kind && o.id == offer.id) {
+        if self
+            .items
+            .iter()
+            .any(|o| o.kind == offer.kind && o.id == offer.id)
+        {
             return;
         }
         self.items.push(offer);
@@ -88,7 +92,10 @@ mod tests {
         assert!(!q.is_pending("server", "zz"));
         let first = q.take().unwrap();
         assert_eq!((first.kind.as_str(), first.id.as_str()), ("server", "a"));
-        assert!(!q.is_pending("server", "a"), "taken offers stop being pending");
+        assert!(
+            !q.is_pending("server", "a"),
+            "taken offers stop being pending"
+        );
         assert!(q.take().is_some());
         assert!(q.take().is_none());
     }

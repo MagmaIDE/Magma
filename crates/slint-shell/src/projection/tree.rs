@@ -34,12 +34,11 @@ pub fn project_root_display(ed: &Editor) -> (String, String) {
 
 fn shorten_home(path: &Path) -> String {
     let raw = path.to_string_lossy();
-    if let Ok(home) = std::env::var("HOME") {
-        if !home.is_empty() {
-            if let Some(rest) = raw.strip_prefix(&home) {
-                return format!("~{rest}");
-            }
-        }
+    if let Ok(home) = std::env::var("HOME")
+        && !home.is_empty()
+        && let Some(rest) = raw.strip_prefix(&home)
+    {
+        return format!("~{rest}");
     }
     raw.into_owned()
 }
@@ -73,9 +72,7 @@ fn normalize_vcs_code(code: char) -> &'static str {
     }
 }
 
-fn collect_vcs(
-    ed: &Editor,
-) -> (HashMap<String, &'static str>, HashMap<String, &'static str>) {
+fn collect_vcs(ed: &Editor) -> (HashMap<String, &'static str>, HashMap<String, &'static str>) {
     let mut file_status: HashMap<String, &'static str> = HashMap::new();
     let mut dir_status: HashMap<String, &'static str> = HashMap::new();
     let Some(status) = ed.vc.last_status.as_ref() else {
@@ -321,8 +318,16 @@ mod tests {
         };
 
         assert_eq!(status_of("src/b/conflict.rs"), "U");
-        assert_eq!(status_of("src/b"), "U", "conflict wins over modified on parent dir");
-        assert_eq!(status_of("src"), "U", "conflict propagates to top-level dir");
+        assert_eq!(
+            status_of("src/b"),
+            "U",
+            "conflict wins over modified on parent dir"
+        );
+        assert_eq!(
+            status_of("src"),
+            "U",
+            "conflict propagates to top-level dir"
+        );
         assert_eq!(status_of("src/a"), "A");
         assert_eq!(status_of("docs/todo.md"), "?");
         assert_eq!(status_of("docs"), "?");

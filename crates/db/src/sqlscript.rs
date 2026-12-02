@@ -154,7 +154,7 @@ fn comments_stripped(sql: &str) -> String {
         match bytes[i] {
             b'\'' | b'"' | b'`' => {
                 let end = scan_quoted(sql, i, bytes[i]).min(bytes.len());
-                out.extend_from_slice(sql[i..end].as_bytes());
+                out.extend_from_slice(&bytes[i..end]);
                 i = end;
             }
             b'-' if i + 1 < bytes.len() && bytes[i + 1] == b'-' => {
@@ -212,17 +212,15 @@ mod tests {
 
     #[test]
     fn dollar_quoted_bodies_keep_their_semicolons() {
-        let sql = "CREATE FUNCTION f() RETURNS void AS $$ BEGIN x; END; $$ LANGUAGE plpgsql;\nSELECT 2";
+        let sql =
+            "CREATE FUNCTION f() RETURNS void AS $$ BEGIN x; END; $$ LANGUAGE plpgsql;\nSELECT 2";
         assert_eq!(texts(sql).len(), 2);
         assert!(texts(sql)[0].contains("BEGIN x; END;"));
         assert_eq!(
             texts("SELECT $$a; b$$; SELECT 2"),
             vec!["SELECT $$a; b$$", "SELECT 2"]
         );
-        assert_eq!(
-            texts("SELECT $body$one; two$body$; SELECT 2").len(),
-            2
-        );
+        assert_eq!(texts("SELECT $body$one; two$body$; SELECT 2").len(), 2);
     }
 
     #[test]

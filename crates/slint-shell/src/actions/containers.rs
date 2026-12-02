@@ -267,6 +267,7 @@ fn dispatch_row_action(s: &mut AppState, key: &str, action: &str) {
 }
 
 fn open_file_in_editor(s: &mut AppState, path: &str) {
-    let args = std::collections::HashMap::from([("path".to_string(), ArgValue::String(path.to_string()))]);
+    let args =
+        std::collections::HashMap::from([("path".to_string(), ArgValue::String(path.to_string()))]);
     let _ = execute_command(&mut s.editor, "edit", &args);
 }

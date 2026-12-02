@@ -3,8 +3,6 @@ mod helpers;
 // Quit through the Janet command surface — the guarded Rust `quit` command
 // is what any keymap or plugin binding reaches.
 
-use scripting;
-
 #[test]
 fn quit_refuses_when_dirty_and_is_catchable_from_janet() {
     janet_test!(ed, {

@@ -563,11 +563,7 @@ impl Buffer {
         let clamped_line = line.min(line_count - 1);
         let start = li.line_start(clamped_line).unwrap_or(0);
         let line_text = self.line(clamped_line).unwrap_or_default();
-        let col_bytes: usize = line_text
-            .chars()
-            .take(col)
-            .map(char::len_utf8)
-            .sum();
+        let col_bytes: usize = line_text.chars().take(col).map(char::len_utf8).sum();
         (start + col_bytes).min(self.doc.len())
     }
 
@@ -592,7 +588,11 @@ impl Buffer {
             let line = li.line_of(offset);
             let start = li.line_start(line).unwrap_or(0);
             let column = doc.chars_between(start, offset);
-            Position { line, column, offset }
+            Position {
+                line,
+                column,
+                offset,
+            }
         }
         let doc = &self.doc;
         if self.lsp_diag_anchors.len() == self.lsp_diagnostics.len() {

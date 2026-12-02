@@ -88,7 +88,7 @@ fn run_contract(provider: &'static str, var: &str, user_env: &str, password_env:
     };
     let table = scratch(&format!("{provider}_t"));
     executor(&session)
-        .execute(&QueryRequest::sql(&create_table(provider, &table), 10))
+        .execute(&QueryRequest::sql(create_table(provider, &table), 10))
         .expect("create scratch table");
 
     // The tree reaches the scratch table's node id through the cache.
@@ -98,7 +98,7 @@ fn run_contract(provider: &'static str, var: &str, user_env: &str, password_env:
 
     // Typed write + read: the inserted value comes back with its type.
     executor(&session)
-        .execute(&QueryRequest::sql(&insert_row(provider, &table), 10))
+        .execute(&QueryRequest::sql(insert_row(provider, &table), 10))
         .expect("insert");
 
     let detail = catalog(&session)
@@ -130,7 +130,7 @@ fn run_contract(provider: &'static str, var: &str, user_env: &str, password_env:
     assert_eq!(result.applied, 2);
 
     // Cleanup is best-effort: the scratch table is disposable.
-    let _ = executor(&session).execute(&QueryRequest::sql(&drop_table(provider, &table), 10));
+    let _ = executor(&session).execute(&QueryRequest::sql(drop_table(provider, &table), 10));
 }
 
 fn find_record_node(session: &SessionHandle, label: &str) -> Option<db::model::NodeId> {

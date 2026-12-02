@@ -17,8 +17,8 @@ pub fn render_logo_png(px: u32) -> Option<Vec<u8>> {
 
 #[cfg(target_os = "macos")]
 pub fn apply_logo() {
-    use objc2::MainThreadMarker;
     use objc2::AnyThread;
+    use objc2::MainThreadMarker;
     use objc2_app_kit::{NSApplication, NSImage};
     use objc2_foundation::{NSData, NSUInteger};
 

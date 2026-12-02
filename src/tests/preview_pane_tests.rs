@@ -6,12 +6,30 @@ use kernel::state::preview::{
 #[test]
 fn resolves_builtin_and_custom_viewers_by_extension() {
     let mut reg = PreviewRegistry::default();
-    assert_eq!(reg.viewer_for_path("logo.svg").unwrap().kind, ViewerKind::Svg);
-    assert_eq!(reg.viewer_for_path("photo.PNG").unwrap().kind, ViewerKind::Image);
-    assert_eq!(reg.viewer_for_path("README.md").unwrap().kind, ViewerKind::Markdown);
-    assert_eq!(reg.viewer_for_path("data.csv").unwrap().kind, ViewerKind::Csv);
-    assert_eq!(reg.viewer_for_path("arch.excalidraw").unwrap().kind, ViewerKind::Diagram);
-    assert_eq!(reg.viewer_for_path("brand.tokens.json").unwrap().kind, ViewerKind::Design);
+    assert_eq!(
+        reg.viewer_for_path("logo.svg").unwrap().kind,
+        ViewerKind::Svg
+    );
+    assert_eq!(
+        reg.viewer_for_path("photo.PNG").unwrap().kind,
+        ViewerKind::Image
+    );
+    assert_eq!(
+        reg.viewer_for_path("README.md").unwrap().kind,
+        ViewerKind::Markdown
+    );
+    assert_eq!(
+        reg.viewer_for_path("data.csv").unwrap().kind,
+        ViewerKind::Csv
+    );
+    assert_eq!(
+        reg.viewer_for_path("arch.excalidraw").unwrap().kind,
+        ViewerKind::Diagram
+    );
+    assert_eq!(
+        reg.viewer_for_path("brand.tokens.json").unwrap().kind,
+        ViewerKind::Design
+    );
     assert!(reg.viewer_for_path("main.rs").is_none());
 
     reg.register(CustomViewerSpec {
@@ -69,7 +87,10 @@ fn parses_csv_with_quotes_and_renders_markdown_with_mermaid() {
     let parsed = parse_csv_preview(csv, 10);
     assert_eq!(parsed.headers, vec!["name", "role", "note"]);
     assert_eq!(parsed.rows.len(), 2);
-    assert_eq!(parsed.rows[0], vec!["Ada, L.", "Engineer", "Likes \"Rust\""]);
+    assert_eq!(
+        parsed.rows[0],
+        vec!["Ada, L.", "Engineer", "Likes \"Rust\""]
+    );
 
     let md = "# Spec\n- item one\n```mermaid\ngraph TD;\n  A-->B;\n```\n";
     let html = render_markdown_preview(md);
@@ -77,7 +98,9 @@ fn parses_csv_with_quotes_and_renders_markdown_with_mermaid() {
     assert!(html.contains("<li>item one</li>"), "html={html}");
     assert!(html.contains("<div class=\"mermaid\">"), "html={html}");
 
-    let blocks = parse_markdown_blocks("# Title\n\nHello **world** with [link](https://x.io)\n\n> quote\n\n- bullet\n\n---\n\n```rust\nfn main() {}\n```\n");
+    let blocks = parse_markdown_blocks(
+        "# Title\n\nHello **world** with [link](https://x.io)\n\n> quote\n\n- bullet\n\n---\n\n```rust\nfn main() {}\n```\n",
+    );
     assert_eq!(blocks[0].kind, "heading");
     assert_eq!(blocks[0].level, 1);
     assert_eq!(blocks[0].text, "Title");

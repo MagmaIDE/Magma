@@ -49,7 +49,7 @@ pub fn db_tree(ed: &Editor, filter: &str) -> Vec<DbTreeRow> {
         }
         let db_key = child.id.as_str().to_string();
         push_container(
-            &tree,
+            tree,
             ed,
             id,
             &db_key,
@@ -59,8 +59,8 @@ pub fn db_tree(ed: &Editor, filter: &str) -> Vec<DbTreeRow> {
             &filter_lc,
             &mut rows,
         );
-        if expanded_now(&tree, &db_key) {
-            walk(&tree, ed, id, &db_key, 2, &filter_lc, &mut rows);
+        if expanded_now(tree, &db_key) {
+            walk(tree, ed, id, &db_key, 2, &filter_lc, &mut rows);
         }
     }
     rows
@@ -202,6 +202,7 @@ fn identify(child: &CatalogNode) -> (String, String, String, bool) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_container(
     tree: &kernel::db::IntrospectTree,
     ed: &Editor,

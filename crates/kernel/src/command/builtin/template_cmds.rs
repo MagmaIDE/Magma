@@ -75,7 +75,10 @@ pub fn register(editor: &mut Editor) {
                         dest_path.display()
                     ));
                 }
-                Err(e) => { logging::error!("template_cmds.rs:78: {e}"); {} }
+                Err(e) => {
+                    logging::error!("template_cmds.rs:78: {e}");
+                    {}
+                }
             }
             if !crate::templates::generate::valid_project_name(&name) {
                 return Err(format!(
@@ -107,7 +110,7 @@ pub fn register(editor: &mut Editor) {
             });
             ed.show_message(
                 crate::state::MessageKind::Info,
-                &format!("Creating {} in {}", name_for_msg, dest_for_msg),
+                format!("Creating {} in {}", name_for_msg, dest_for_msg),
             );
             Ok(())
         },

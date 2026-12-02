@@ -3,8 +3,6 @@ mod helpers;
 // Janet-side tests for run configurations: detection seeding through the
 // bridge, the run-config commands, and `project/current` shape.
 
-use scripting;
-
 /// Like the shared `janet_test!`, but the editor carries a background
 /// runtime — run-config launches need one.
 macro_rules! janet_bg_test {
@@ -276,8 +274,14 @@ fn toolchain_register_parses_options_and_run_config_set_option_updates_state() {
                              :omit-default true
                              :apply {:env "ZZ_MODE"}}]})"#,
         );
-        assert!(r.is_ok(), "toolchain/register with :options must succeed: {r:?}");
-        let tc = ed.toolchains.get("zz.opt-test").expect("toolchain registered");
+        assert!(
+            r.is_ok(),
+            "toolchain/register with :options must succeed: {r:?}"
+        );
+        let tc = ed
+            .toolchains
+            .get("zz.opt-test")
+            .expect("toolchain registered");
         assert_eq!(tc.options.len(), 2);
         assert_eq!(tc.options[0].key, "release");
         assert_eq!(tc.options[1].choices, vec!["dev", "prod"]);
@@ -286,17 +290,24 @@ fn toolchain_register_parses_options_and_run_config_set_option_updates_state() {
         let reg = scripting::eval_result(
             r#"(run-config/register "zz-build" "zz" @["build"] nil false nil "zz.opt-test" {"release" "true"})"#,
         );
-        assert!(reg.is_ok(), "run-config/register with toolchain+options: {reg:?}");
+        assert!(
+            reg.is_ok(),
+            "run-config/register with toolchain+options: {reg:?}"
+        );
         let set_r = scripting::eval_result(r#"(run-config/set-option "zz-build" "mode" "prod")"#);
-        assert!(set_r.is_ok(), "run-config/set-option must succeed: {set_r:?}");
+        assert!(
+            set_r.is_ok(),
+            "run-config/set-option must succeed: {set_r:?}"
+        );
 
         let cfg = ed.project_manager.run_configs.named("zz-build").unwrap();
         assert_eq!(cfg.toolchain.as_deref(), Some("zz.opt-test"));
         assert_eq!(cfg.options.get("release").map(String::as_str), Some("true"));
         assert_eq!(cfg.options.get("mode").map(String::as_str), Some("prod"));
 
-        let got = scripting::eval_result(r#"(get (get (run-config/get "zz-build") :options) "mode")"#)
-            .unwrap();
+        let got =
+            scripting::eval_result(r#"(get (get (run-config/get "zz-build") :options) "mode")"#)
+                .unwrap();
         assert_eq!(got, "\"prod\"");
 
         // Clearing an option with nil removes it.
@@ -315,9 +326,13 @@ fn toolchain_register_parses_options_and_run_config_set_option_updates_state() {
 #[test]
 fn bundled_language_plugins_register_run_config_options() {
     janet_bg_test!(ed, _bg_rx, {
-        let plugins_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../plugins");
-        let dir_str = plugins_dir.canonicalize().unwrap().to_string_lossy().into_owned();
+        let plugins_dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+        let dir_str = plugins_dir
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
         let res = scripting::eval_result(&format!(r#"(plugin/discover "{dir_str}")"#));
         assert!(res.is_ok(), "plugin/discover must succeed: {res:?}");
 

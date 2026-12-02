@@ -7,13 +7,13 @@ use crate::state::{Editor, MessageKind};
 use super::super::BackgroundEvent;
 
 pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
-    match event {
-        BackgroundEvent::Templates(crate::templates::TemplateEvent::Generated {
-            request_id,
-            open,
-            result,
-        }) => handle_generated(ed, request_id, open, result),
-        _ => {}
+    if let BackgroundEvent::Templates(crate::templates::TemplateEvent::Generated {
+        request_id,
+        open,
+        result,
+    }) = event
+    {
+        handle_generated(ed, request_id, open, result)
     }
 }
 
@@ -53,13 +53,13 @@ fn handle_generated(
                 if let Err(e) = crate::command::execute_command(ed, "open-project", &args) {
                     ed.show_message(
                         MessageKind::Error,
-                        &format!("project created but could not be opened: {e}"),
+                        format!("project created but could not be opened: {e}"),
                     );
                 }
             } else {
                 ed.show_message(
                     MessageKind::Info,
-                    &format!("created {} ({} files)", summary.name, summary.files.len()),
+                    format!("created {} ({} files)", summary.name, summary.files.len()),
                 );
             }
         }

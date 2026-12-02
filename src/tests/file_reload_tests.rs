@@ -237,16 +237,19 @@ fn the_watcher_reports_external_deletion_of_a_watched_file() {
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline && !seen_removal {
         while let Ok(ev) = rx.try_recv() {
-            if let crate::kernel::runtime::BackgroundEvent::FileChanged { kind, .. } = &ev {
-                if kind == "removed" {
-                    seen_removal = true;
-                }
+            if let crate::kernel::runtime::BackgroundEvent::FileChanged { kind, .. } = &ev
+                && kind == "removed"
+            {
+                seen_removal = true;
             }
         }
         std::thread::sleep(Duration::from_millis(20));
     }
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(seen_removal, "deleting a watched file must produce a removed event");
+    assert!(
+        seen_removal,
+        "deleting a watched file must produce a removed event"
+    );
 }
 
 #[test]
@@ -258,10 +261,7 @@ fn apply_reload_never_clobbers_a_buffer_that_became_dirty() {
     let path = std::env::temp_dir().join("magma_reload_race.txt");
     std::fs::write(&path, "disk version").unwrap();
 
-    let key = ed.create_buffer_from_str(
-        "race.txt",
-        "disk version",
-    );
+    let key = ed.create_buffer_from_str("race.txt", "disk version");
     if let Some(arc) = ed.buffers.get(key) {
         arc.lock().unwrap_or_else(|e| e.into_inner()).path =
             Some(path.to_string_lossy().into_owned());
@@ -272,18 +272,18 @@ fn apply_reload_never_clobbers_a_buffer_that_became_dirty() {
     }
     assert!(ed.buffers.get(key).unwrap().lock().unwrap().modified());
 
-    crate::kernel::storage::reload::apply_reload(
-        &mut ed,
-        key,
-        Ok("disk version".to_string()),
-    );
+    crate::kernel::storage::reload::apply_reload(&mut ed, key, Ok("disk version".to_string()));
 
     let text = ed.buffers.get(key).unwrap().lock().unwrap().slice(0, 999);
     assert_eq!(
         text, "disk version plus my edits",
         "the user's unsaved edits survive the stale reload"
     );
-    assert_eq!(ed.file_conflicts.len(), 1, "race conflict is queued for the UI");
+    assert_eq!(
+        ed.file_conflicts.len(),
+        1,
+        "race conflict is queued for the UI"
+    );
     let _ = std::fs::remove_file(&path);
 }
 

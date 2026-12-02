@@ -2,8 +2,6 @@
 mod helpers;
 // Janet integration tests for Phase 8 — Workspace Persistence.
 
-use scripting;
-
 // ── workspace/save ────────────────────────────────────────────────────────────
 
 #[test]

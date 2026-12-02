@@ -30,6 +30,10 @@ fn scroll_pane(ed: &mut Editor, pane_id: WindowId, fraction: f32) {
         pane.scroll_buf = Some(buf_id);
         pane.scroll_cursor = cursor;
     }
+    ed.invalidation.mark_pane(
+        pane_id,
+        kernel::render::damage::DirtyMask::SURFACE | kernel::render::damage::DirtyMask::MINIMAP,
+    );
     ed.frame_dirty = true;
 }
 

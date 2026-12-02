@@ -228,7 +228,7 @@ mod tests {
         // 10 KB scan window: no highlight, no stall.
         assert_eq!(bracket_pair(&b, 10_000), None);
         let mut nested = String::from("(((");
-        nested.push_str("x");
+        nested.push('x');
         nested.push_str(")))");
         let b = buf(&nested);
         // Cursor after the last ')': depth counting skips the inner pairs

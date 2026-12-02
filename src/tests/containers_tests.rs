@@ -87,5 +87,8 @@ fn handles_docker_and_k8s_background_events() {
         let b = arc.lock().unwrap_or_else(|e| e.into_inner());
         b.name == "*docker-inspect: shop-api-1.json*" && b.read_only && b.ephemeral
     });
-    assert!(found_buf, "inspect output should open in an ephemeral read-only buffer");
+    assert!(
+        found_buf,
+        "inspect output should open in an ephemeral read-only buffer"
+    );
 }

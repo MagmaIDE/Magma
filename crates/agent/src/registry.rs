@@ -177,7 +177,11 @@ mod tests {
     #[test]
     fn builtins_are_registered_and_unique() {
         let all = providers();
-        assert!(all.len() >= 6, "expected the built-in grid, got {}", all.len());
+        assert!(
+            all.len() >= 6,
+            "expected the built-in grid, got {}",
+            all.len()
+        );
         let mut ids: Vec<_> = all.iter().map(|p| p.meta().id).collect();
         ids.sort_unstable();
         let n = ids.len();
@@ -187,7 +191,10 @@ mod tests {
 
     #[test]
     fn lookup_by_id_resolves_builtins() {
-        assert_eq!(by_id("openai").map(|p| p.meta().display_name), Some("OpenAI"));
+        assert_eq!(
+            by_id("openai").map(|p| p.meta().display_name),
+            Some("OpenAI")
+        );
         assert_eq!(by_id("copilot").map(|p| p.meta().id), Some("copilot"));
         assert!(by_id("nonexistent").is_none());
     }

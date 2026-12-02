@@ -7,7 +7,6 @@
 
 #[macro_use]
 mod helpers;
-use scripting;
 
 use std::path::PathBuf;
 
@@ -37,8 +36,8 @@ fn enable_theme_plugins() {
     let dir_str = dir.to_str().unwrap().replace('\\', "/");
     scripting::eval(&format!(r#"(plugin/discover "{dir_str}")"#));
     for plugin in THEME_PLUGINS {
-        let res = scripting::eval_result(&format!(r#"(plugin/enable "{plugin}")"#))
-            .unwrap_or_default();
+        let res =
+            scripting::eval_result(&format!(r#"(plugin/enable "{plugin}")"#)).unwrap_or_default();
         assert_eq!(res, ":ok", "theme plugin {plugin} should enable cleanly");
     }
 }
@@ -53,25 +52,54 @@ fn bundled_theme_plugins_enable_and_register_every_variant() {
             .trim()
             .parse()
             .unwrap();
-        assert_eq!(count, 36, "magma:2 catppuccin:4 monokai:2 ayu:3 dracula:2 tokyo-night:4 noctis:11 bluloco:2 gruvbox:6");
+        assert_eq!(
+            count, 36,
+            "magma:2 catppuccin:4 monokai:2 ayu:3 dracula:2 tokyo-night:4 noctis:11 bluloco:2 gruvbox:6"
+        );
 
         let expected = [
-            "magma-dark", "magma-light",
-            "catppuccin-mocha", "catppuccin-macchiato", "catppuccin-frappe", "catppuccin-latte",
-            "monokai", "monokai-light",
-            "ayu-dark", "ayu-mirage", "ayu-light",
-            "dracula", "alucard",
-            "tokyo-night", "tokyo-night-storm", "tokyo-night-moon", "tokyo-night-light",
-            "noctis", "noctis-azureus", "noctis-bordo", "noctis-hibernus",
-            "noctis-lilac", "noctis-lux", "noctis-minimus", "noctis-obscuro",
-            "noctis-sereno", "noctis-uva", "noctis-viola",
-            "bluloco-dark", "bluloco-light",
-            "gruvbox", "gruvbox-dark", "gruvbox-dark-hard", "gruvbox-dark-soft",
-            "gruvbox-light", "gruvbox-light-hard", "gruvbox-light-soft",
+            "magma-dark",
+            "magma-light",
+            "catppuccin-mocha",
+            "catppuccin-macchiato",
+            "catppuccin-frappe",
+            "catppuccin-latte",
+            "monokai",
+            "monokai-light",
+            "ayu-dark",
+            "ayu-mirage",
+            "ayu-light",
+            "dracula",
+            "alucard",
+            "tokyo-night",
+            "tokyo-night-storm",
+            "tokyo-night-moon",
+            "tokyo-night-light",
+            "noctis",
+            "noctis-azureus",
+            "noctis-bordo",
+            "noctis-hibernus",
+            "noctis-lilac",
+            "noctis-lux",
+            "noctis-minimus",
+            "noctis-obscuro",
+            "noctis-sereno",
+            "noctis-uva",
+            "noctis-viola",
+            "bluloco-dark",
+            "bluloco-light",
+            "gruvbox",
+            "gruvbox-dark",
+            "gruvbox-dark-hard",
+            "gruvbox-dark-soft",
+            "gruvbox-light",
+            "gruvbox-light-hard",
+            "gruvbox-light-soft",
         ];
         for name in expected {
-            let res = scripting::eval_result(&format!(r#"(if (theme/resolve "{name}") "yes" "no")"#))
-                .unwrap_or_default();
+            let res =
+                scripting::eval_result(&format!(r#"(if (theme/resolve "{name}") "yes" "no")"#))
+                    .unwrap_or_default();
             assert_eq!(res, r#""yes""#, "theme {name} should be registered");
         }
     });
@@ -111,10 +139,9 @@ fn every_theme_has_a_clean_unique_label_and_a_valid_mode() {
     janet_test!(_ed, {
         enable_theme_plugins();
 
-        let labels = scripting::eval_result(
-            r#"(string/join (map |(get $ :label) (theme/list)) "|")"#,
-        )
-        .unwrap_or_default();
+        let labels =
+            scripting::eval_result(r#"(string/join (map |(get $ :label) (theme/list)) "|")"#)
+                .unwrap_or_default();
         let labels: Vec<&str> = labels.trim_matches('"').split('|').collect();
         let mut seen = std::collections::HashSet::new();
         for label in &labels {
@@ -158,10 +185,8 @@ fn legacy_aliases_resolve_to_the_canonical_ids() {
             ("gruvbox-light-medium", "gruvbox-light"),
         ];
         for (alias, canonical) in aliases {
-            let res = scripting::eval_result(&format!(
-                r#"(get (theme/resolve "{alias}") :name)"#
-            ))
-            .unwrap_or_default();
+            let res = scripting::eval_result(&format!(r#"(get (theme/resolve "{alias}") :name)"#))
+                .unwrap_or_default();
             assert_eq!(res, format!(r#""{canonical}""#), "alias {alias}");
         }
     });
@@ -197,15 +222,24 @@ fn bluloco_carries_the_official_palette() {
     janet_test!(ed, {
         enable_theme_plugins();
 
-        let dark = ed.themes.get("bluloco-dark").expect("bluloco-dark registered");
+        let dark = ed
+            .themes
+            .get("bluloco-dark")
+            .expect("bluloco-dark registered");
         assert_eq!(dark.label, "Bluloco Dark");
         assert_eq!(dark.palette.surface, (40, 44, 52));
         assert_eq!(dark.palette.syntax.keyword, (16, 177, 254));
         assert_eq!(dark.palette.terminal.cursor, (255, 204, 0));
         // Upstream styles operators with the punctuation purple.
-        assert_eq!(dark.palette.syntax.operator, dark.palette.syntax.punctuation);
+        assert_eq!(
+            dark.palette.syntax.operator,
+            dark.palette.syntax.punctuation
+        );
 
-        let light = ed.themes.get("bluloco-light").expect("bluloco-light registered");
+        let light = ed
+            .themes
+            .get("bluloco-light")
+            .expect("bluloco-light registered");
         assert_eq!(light.mode, kernel::state::themes::ThemeMode::Light);
         assert_eq!(light.palette.accent, (0, 153, 225));
         assert_eq!(light.palette.terminal.cursor, (243, 20, 89));
@@ -217,7 +251,10 @@ fn gruvbox_carries_the_official_palette() {
     janet_test!(ed, {
         enable_theme_plugins();
 
-        let dark = ed.themes.get("gruvbox-dark").expect("gruvbox-dark registered");
+        let dark = ed
+            .themes
+            .get("gruvbox-dark")
+            .expect("gruvbox-dark registered");
         assert_eq!(dark.label, "Gruvbox Dark");
         assert_eq!(dark.mode, kernel::state::themes::ThemeMode::Dark);
         assert_eq!(dark.palette.surface, (40, 40, 40));
@@ -228,16 +265,25 @@ fn gruvbox_carries_the_official_palette() {
         assert_eq!(dark.palette.terminal.ansi[9], (251, 73, 52));
 
         // Hard and soft swap only the editor/terminal background.
-        let hard = ed.themes.get("gruvbox-dark-hard").expect("gruvbox-dark-hard registered");
+        let hard = ed
+            .themes
+            .get("gruvbox-dark-hard")
+            .expect("gruvbox-dark-hard registered");
         assert_eq!(hard.palette.surface, (29, 32, 33));
         assert_eq!(hard.palette.terminal.bg, (29, 32, 33));
         assert_eq!(hard.palette.syntax.string, dark.palette.syntax.string);
-        let soft = ed.themes.get("gruvbox-dark-soft").expect("gruvbox-dark-soft registered");
+        let soft = ed
+            .themes
+            .get("gruvbox-dark-soft")
+            .expect("gruvbox-dark-soft registered");
         assert_eq!(soft.palette.surface, (50, 48, 47));
         assert_eq!(soft.palette.terminal.bg, (50, 48, 47));
 
         // Light uses the faded ramp upstream styles with.
-        let light = ed.themes.get("gruvbox-light").expect("gruvbox-light registered");
+        let light = ed
+            .themes
+            .get("gruvbox-light")
+            .expect("gruvbox-light registered");
         assert_eq!(light.mode, kernel::state::themes::ThemeMode::Light);
         assert_eq!(light.palette.surface, (251, 241, 199));
         assert_eq!(light.palette.syntax.string, (121, 116, 14));
@@ -258,7 +304,10 @@ fn unloading_a_family_removes_its_themes_and_bumps_the_epoch() {
         assert_eq!(ed.themes.count(), before.0 - 3, "ayu's three themes go");
         assert!(ed.themes.get("ayu-dark").is_none());
         assert!(ed.themes.resolve("ayu").is_none(), "its aliases go too");
-        assert!(ed.themes.get("tokyo-night").is_some(), "other families stay");
+        assert!(
+            ed.themes.get("tokyo-night").is_some(),
+            "other families stay"
+        );
         assert!(ed.themes.epoch > before.1, "the shell must re-apply");
     });
 }

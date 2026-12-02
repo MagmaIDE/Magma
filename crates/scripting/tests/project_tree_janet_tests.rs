@@ -7,7 +7,6 @@ mod helpers;
 use kernel::command::builtin;
 use kernel::state::Editor;
 use kernel::storage::disk::DiskFileSystem;
-use scripting;
 
 fn shipped_editor() -> Box<Editor> {
     let mut ed = Box::new(Editor::new(Box::new(DiskFileSystem::new())));

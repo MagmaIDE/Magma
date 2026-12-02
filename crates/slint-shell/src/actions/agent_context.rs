@@ -7,7 +7,11 @@ use crate::{AppState, projection};
 const ATTACH_BODY_LIMIT: usize = 12_000;
 
 pub(crate) fn push_unique_attachment(s: &mut AppState, att: AgentAttachment) {
-    if let Some(existing) = s.agent_attachments.iter_mut().find(|a| a.label == att.label) {
+    if let Some(existing) = s
+        .agent_attachments
+        .iter_mut()
+        .find(|a| a.label == att.label)
+    {
         existing.body = att.body;
     } else {
         s.agent_attachments.push(att);
@@ -61,7 +65,12 @@ pub(crate) fn diagnostics_attachment(s: &mut AppState) -> Option<AgentAttachment
     let mut lines = Vec::new();
     for (path, diags) in &s.editor.semantic.diagnostics {
         for d in diags {
-            lines.push(format!("{path}:{}: {:?}: {}", d.line + 1, d.severity, d.message));
+            lines.push(format!(
+                "{path}:{}: {:?}: {}",
+                d.line + 1,
+                d.severity,
+                d.message
+            ));
         }
     }
     if lines.is_empty() {
@@ -91,10 +100,8 @@ pub(crate) fn git_diff_attachment(s: &mut AppState) -> Option<AgentAttachment> {
 }
 
 pub(crate) fn file_attachment(s: &AppState, rel_or_abs: &str) -> Option<AgentAttachment> {
-    let resolved = kernel::project::resolve_path(
-        s.editor.project_manager.project.root.as_deref(),
-        rel_or_abs,
-    );
+    let resolved =
+        kernel::project::resolve_path(s.editor.project_manager.project.root.as_deref(), rel_or_abs);
     let content = std::fs::read_to_string(&resolved).ok()?;
     Some(AgentAttachment {
         label: rel_or_abs.to_string(),

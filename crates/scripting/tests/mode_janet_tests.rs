@@ -1,6 +1,5 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 // ── buffer-created mode assignment ──────────────────────────────────────
 //

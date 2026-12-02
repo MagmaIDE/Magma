@@ -179,7 +179,11 @@ impl GutterProvider for Breakpoints {
             if let Some(bp) = bps.iter().find(|bp| bp.line == line + 1) {
                 // Enabled breakpoints are a solid red disc; disabled ones a
                 // dim hollow outline.
-                let (text, fg) = if bp.enabled { ("● ", red) } else { ("○ ", dim) };
+                let (text, fg) = if bp.enabled {
+                    ("● ", red)
+                } else {
+                    ("○ ", dim)
+                };
                 let style = ctx
                     .editor
                     .resolve_face_style("gutter-breakpoint")

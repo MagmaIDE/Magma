@@ -274,7 +274,9 @@ impl ProviderRegistry {
     }
 }
 
-static BUILTIN_IDS: &[&str] = &["sqlite", "postgres", "mysql", "mariadb", "mssql", "mongodb", "redis"];
+static BUILTIN_IDS: &[&str] = &[
+    "sqlite", "postgres", "mysql", "mariadb", "mssql", "mongodb", "redis",
+];
 
 static GLOBAL_REGISTRY: std::sync::LazyLock<std::sync::RwLock<ProviderRegistry>> =
     std::sync::LazyLock::new(|| {

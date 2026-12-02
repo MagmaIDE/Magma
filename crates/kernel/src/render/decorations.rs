@@ -20,7 +20,9 @@ fn inline_spans_on_line(host: &dyn RenderHost, buf_id: usize, line: usize) -> Ve
         .values()
         .flat_map(|v| v.iter())
         .filter_map(|d| match d {
-            Decoration::InlineText { line: l, col, text, .. } if *l == line => {
+            Decoration::InlineText {
+                line: l, col, text, ..
+            } if *l == line => {
                 let w = text.chars().count();
                 (w > 0).then_some((*col, w))
             }
@@ -33,7 +35,12 @@ fn inline_spans_on_line(host: &dyn RenderHost, buf_id: usize, line: usize) -> Ve
 
 /// Total screen-column shift introduced by `InlineText` decorations at or
 /// before `buffer_col` on `line`.  Used to place the caret after inline hints.
-pub fn inline_shift_at(host: &dyn RenderHost, buf_id: usize, line: usize, buffer_col: usize) -> usize {
+pub fn inline_shift_at(
+    host: &dyn RenderHost,
+    buf_id: usize,
+    line: usize,
+    buffer_col: usize,
+) -> usize {
     inline_spans_on_line(host, buf_id, line)
         .into_iter()
         .filter(|(col, _)| *col <= buffer_col)
@@ -170,12 +177,13 @@ pub fn render_decorations(
                         continue;
                     }
                     let cell_bg = surface.cell(sx, surf_row).map(|c| c.style.bg);
-                    let style = editor.resolve_face_style(face).map(|s| {
-                        crate::render::surface::Style {
-                            bg: cell_bg.unwrap_or(s.bg),
-                            ..s
-                        }
-                    });
+                    let style =
+                        editor
+                            .resolve_face_style(face)
+                            .map(|s| crate::render::surface::Style {
+                                bg: cell_bg.unwrap_or(s.bg),
+                                ..s
+                            });
                     let max_cols = (surface.width - sx) as usize;
                     let drawn: String = text.chars().take(max_cols).collect();
                     surface.set_text(sx, surf_row, &drawn, style);
@@ -188,8 +196,7 @@ pub fn render_decorations(
 
     // Cumulative horizontal shift per rendered row, so multiple hints on one
     // line each push the text that follows them.
-    let mut row_shift: std::collections::HashMap<u16, usize> =
-        std::collections::HashMap::new();
+    let mut row_shift: std::collections::HashMap<u16, usize> = std::collections::HashMap::new();
 
     for (line, col, text, face) in inline_items {
         let Some(row_idx) = locate_row(rows, line) else {
@@ -231,12 +238,7 @@ pub fn render_decorations(
                 if x + hint_width < right
                     && let Some(cell) = surface.cell(x as u16, surf_row).cloned()
                 {
-                    surface.set_cell(
-                        (x + hint_width) as u16,
-                        surf_row,
-                        cell.ch,
-                        Some(cell.style),
-                    );
+                    surface.set_cell((x + hint_width) as u16, surf_row, cell.ch, Some(cell.style));
                 }
             }
         }

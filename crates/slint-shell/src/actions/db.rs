@@ -573,7 +573,11 @@ fn grid_action(weak: &slint::Weak<AppWindow>, s: &mut AppState, action: &str) {
         "viewer" => run_s(s, "db-toggle-viewer", &[]),
         other => {
             if let Some(mode) = other.strip_prefix("view:") {
-                run_s(s, "db-set-view-mode", &[("mode", ArgValue::String(mode.into()))]);
+                run_s(
+                    s,
+                    "db-set-view-mode",
+                    &[("mode", ArgValue::String(mode.into()))],
+                );
             }
         }
     }
@@ -774,7 +778,7 @@ fn test_dialog_connection(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
             });
         }
         None => {
-            let result = probe.map_err(|e| e).and_then(|(provider, config)| {
+            let result = probe.and_then(|(provider, config)| {
                 probe_connection(&provider, &config, password.as_deref())
             });
             s.editor.db.last_test = Some(result);

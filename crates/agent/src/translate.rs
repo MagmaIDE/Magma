@@ -8,7 +8,7 @@
 use serde_json::{Value, json};
 
 use crate::auth::Credential;
-use crate::catalog::{ReasoningSupport, ReasoningLevel};
+use crate::catalog::{ReasoningLevel, ReasoningSupport};
 use crate::llm::ToolCall;
 use crate::registry::{AuthStyle, ChatTurn, HttpReq, ProviderMeta};
 
@@ -195,8 +195,7 @@ pub fn anthropic(turn: &ChatTurn, cred: &Credential) -> HttpReq {
 
 /// OpenAI-compatible reply: `choices[0].message` with optional tool_calls.
 pub fn parse_openai_reply(raw: &str) -> Result<(String, Vec<ToolCall>), String> {
-    let v: Value =
-        serde_json::from_str(raw).map_err(|e| format!("agent LLM bad JSON: {e}"))?;
+    let v: Value = serde_json::from_str(raw).map_err(|e| format!("agent LLM bad JSON: {e}"))?;
     if let Some(err) = v.get("error") {
         let msg = err
             .get("message")
@@ -242,8 +241,7 @@ pub fn parse_openai_reply(raw: &str) -> Result<(String, Vec<ToolCall>), String> 
 
 /// Anthropic reply: `content` blocks of type text / tool_use.
 pub fn parse_anthropic_reply(raw: &str) -> Result<(String, Vec<ToolCall>), String> {
-    let v: Value =
-        serde_json::from_str(raw).map_err(|e| format!("agent LLM bad JSON: {e}"))?;
+    let v: Value = serde_json::from_str(raw).map_err(|e| format!("agent LLM bad JSON: {e}"))?;
     if let Some(err) = v.get("error") {
         let msg = err
             .get("message")
@@ -294,11 +292,7 @@ pub fn parse_anthropic_reply(raw: &str) -> Result<(String, Vec<ToolCall>), Strin
 /// Level lookup helper for providers wiring `ReasoningSupport` into a
 /// request: returns the level with `id`, if the model exposes it.
 pub fn level_of(support: &ReasoningSupport, id: &str) -> Option<ReasoningLevel> {
-    support
-        .levels()
-        .iter()
-        .find(|l| l.id == id)
-        .cloned()
+    support.levels().iter().find(|l| l.id == id).cloned()
 }
 
 #[cfg(test)]
@@ -369,7 +363,12 @@ mod tests {
             reasoning: Some(&reasoning),
             tools: &json!([]),
         };
-        let req = openai_compatible(&meta, ReasoningStyle::OpenRouter, &turn, &bearer_credential());
+        let req = openai_compatible(
+            &meta,
+            ReasoningStyle::OpenRouter,
+            &turn,
+            &bearer_credential(),
+        );
         let body: Value = serde_json::from_str(&req.body).unwrap();
         assert_eq!(body["reasoning"]["effort"], "high");
         assert!(body.get("reasoning_effort").is_none());
@@ -426,7 +425,10 @@ mod tests {
         let body: Value = serde_json::from_str(&req.body).unwrap();
         assert_eq!(body["system"], "be brief");
         assert_eq!(body["thinking"]["budget_tokens"], 8192);
-        assert!(body["max_tokens"].as_u64().unwrap() > 8192, "budget needs headroom");
+        assert!(
+            body["max_tokens"].as_u64().unwrap() > 8192,
+            "budget needs headroom"
+        );
         assert_eq!(body["tools"][0]["name"], "ls");
         assert_eq!(body["tools"][0]["input_schema"]["type"], "object");
         let msgs = body["messages"].as_array().unwrap();
@@ -477,11 +479,15 @@ mod tests {
 
     #[test]
     fn api_errors_surface_their_message() {
-        assert!(parse_openai_reply(r#"{"error":{"message":"bad key"}}"#)
-            .unwrap_err()
-            .contains("bad key"));
-        assert!(parse_anthropic_reply(r#"{"type":"error","error":{"message":"nope"}}"#)
-            .unwrap_err()
-            .contains("nope"));
+        assert!(
+            parse_openai_reply(r#"{"error":{"message":"bad key"}}"#)
+                .unwrap_err()
+                .contains("bad key")
+        );
+        assert!(
+            parse_anthropic_reply(r#"{"type":"error","error":{"message":"nope"}}"#)
+                .unwrap_err()
+                .contains("nope")
+        );
     }
 }

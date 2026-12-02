@@ -1,6 +1,5 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 #[test]
 fn project_root_returns_nil_by_default() {

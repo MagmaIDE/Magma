@@ -281,8 +281,8 @@ pub fn register() -> Vec<JanetReg> {
                 c_semantic_publish_dependencies
                     as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
             ),
-            documentation: c"Publish file dependency edges into the semantic project graph"
-                .as_ptr() as *const _,
+            documentation: c"Publish file dependency edges into the semantic project graph".as_ptr()
+                as *const _,
         },
         JanetReg {
             name: c"semantic/publish-diagnostics".as_ptr() as *const _,
@@ -290,8 +290,8 @@ pub fn register() -> Vec<JanetReg> {
                 c_semantic_publish_diagnostics
                     as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
             ),
-            documentation: c"Publish provenance-tagged diagnostics from a plugin analyzer"
-                .as_ptr() as *const _,
+            documentation: c"Publish provenance-tagged diagnostics from a plugin analyzer".as_ptr()
+                as *const _,
         },
     ]
 }

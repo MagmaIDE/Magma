@@ -3,7 +3,6 @@ mod helpers;
 // Janet API tests for the Semantic Engine.
 
 use kernel::semantic::{Symbol, SymbolKind};
-use scripting;
 
 // ── C function registration ───────────────────────────────────────────────────
 

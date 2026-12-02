@@ -285,42 +285,8 @@ pub fn managed_bin_dirs() -> Vec<std::path::PathBuf> {
             dirs.push((modified, path));
         }
     }
-    dirs.sort_by(|a, b| b.0.cmp(&a.0));
+    dirs.sort_by_key(|b| std::cmp::Reverse(b.0));
     dirs.into_iter().map(|(_, p)| p).collect()
-}
-
-#[cfg(test)]
-mod managed_bin_dir_tests {
-    use super::*;
-
-    #[test]
-    fn managed_bin_dirs_lists_download_slots_newest_first() {
-        // MAGMA_DIR redirects the state dir; set it around the call so the
-        // test never touches the real one.  Env is process-global — single
-        // threaded here by the harness, and the value is a throwaway dir.
-        let dir = std::env::temp_dir().join(format!("magma_tc_bins_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        // state_dir() is <MAGMA_DIR>/magma.
-        let old = dir.join("magma/downloads/toolchains/zz.tc/aaa");
-        let new = dir.join("magma/downloads/toolchains/zz.tc/zzz");
-        std::fs::create_dir_all(&old).unwrap();
-        std::fs::create_dir_all(&new).unwrap();
-        // SAFETY: test-only env mutation; the harness runs this single-threaded.
-        unsafe { std::env::set_var("MAGMA_DIR", &dir) };
-        let dirs = managed_bin_dirs();
-        unsafe { std::env::remove_var("MAGMA_DIR") };
-        assert!(
-            dirs.contains(&new) && dirs.contains(&old),
-            "both version slots must be listed: {dirs:?}"
-        );
-        let new_idx = dirs.iter().position(|p| p == &new).unwrap();
-        let old_idx = dirs.iter().position(|p| p == &old).unwrap();
-        assert!(
-            new_idx < old_idx,
-            "newest version must lead the PATH order: {dirs:?}"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }
 
 /// Core action names seeded into the Run Configurations list; auxiliary
@@ -391,5 +357,39 @@ pub fn merge_run_configs(
             toolchain: Some(toolchain.id.clone()),
             options: HashMap::new(),
         });
+    }
+}
+
+#[cfg(test)]
+mod managed_bin_dir_tests {
+    use super::*;
+
+    #[test]
+    fn managed_bin_dirs_lists_download_slots_newest_first() {
+        // MAGMA_DIR redirects the state dir; set it around the call so the
+        // test never touches the real one.  Env is process-global — single
+        // threaded here by the harness, and the value is a throwaway dir.
+        let dir = std::env::temp_dir().join(format!("magma_tc_bins_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // state_dir() is <MAGMA_DIR>/magma.
+        let old = dir.join("magma/downloads/toolchains/zz.tc/aaa");
+        let new = dir.join("magma/downloads/toolchains/zz.tc/zzz");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        // SAFETY: test-only env mutation; the harness runs this single-threaded.
+        unsafe { std::env::set_var("MAGMA_DIR", &dir) };
+        let dirs = managed_bin_dirs();
+        unsafe { std::env::remove_var("MAGMA_DIR") };
+        assert!(
+            dirs.contains(&new) && dirs.contains(&old),
+            "both version slots must be listed: {dirs:?}"
+        );
+        let new_idx = dirs.iter().position(|p| p == &new).unwrap();
+        let old_idx = dirs.iter().position(|p| p == &old).unwrap();
+        assert!(
+            new_idx < old_idx,
+            "newest version must lead the PATH order: {dirs:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

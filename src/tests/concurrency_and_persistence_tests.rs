@@ -168,7 +168,12 @@ fn crash_recovery_preserves_original_file_path_on_recovered_buffer() {
     let root = std::env::temp_dir().join(format!("magma-crash-path-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let session_dir = root.join("sess-1");
-    write_snapshot(&session_dir, "main.rs", Some("/repo/src/main.rs"), "fn main() {}");
+    write_snapshot(
+        &session_dir,
+        "main.rs",
+        Some("/repo/src/main.rs"),
+        "fn main() {}",
+    );
 
     let mut ed = helpers::make_editor();
     let count = recover_from(&mut ed, &root);

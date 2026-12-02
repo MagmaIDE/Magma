@@ -25,7 +25,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     let tree = projection::db_tree(&state.editor, &state.db_tree_filter);
     state.m_db_tree.set(tree, |m| app.set_db_tree(m));
     let widths = active_id
-        .and_then(|_| state.editor.db.active_tab)
+        .and(state.editor.db.active_tab)
         .and_then(|tab| state.db_col_widths.get(&tab).cloned())
         .unwrap_or_default();
     app.set_db_tabs(ModelRc::new(VecModel::from(projection::db_tabs(

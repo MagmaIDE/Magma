@@ -184,11 +184,8 @@ impl ThemeRegistry {
 
     /// Exact id first, then a registered alias.
     pub fn resolve(&self, name: &str) -> Option<&ThemeDef> {
-        self.get(name).or_else(|| {
-            self.by_alias
-                .get(name)
-                .map(|&idx| &self.entries[idx])
-        })
+        self.get(name)
+            .or_else(|| self.by_alias.get(name).map(|&idx| &self.entries[idx]))
     }
 
     /// All themes in registration order — the picker's family order.

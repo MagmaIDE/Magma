@@ -66,7 +66,8 @@ fn in_place_annotation_transform_preserves_prefix_and_shifts_suffix() {
 fn horizontal_extent_populates_and_reuses_editor_row_layout_cache() {
     let mut ed = helpers::make_editor();
     let key = ed.create_buffer_from_str("wide.rs", "short\nthis_is_a_much_wider_line_here\n");
-    ed.view_tree.set_buffer(ed.view_tree.focused_window().unwrap(), key);
+    ed.view_tree
+        .set_buffer(ed.view_tree.focused_window().unwrap(), key);
 
     let ext1 = horizontal_extent(&ed, key);
     assert_eq!(ext1, "this_is_a_much_wider_line_here".len());

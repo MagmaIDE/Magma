@@ -33,7 +33,10 @@ pub fn option_specs_for<'a>(
     toolchains: &'a [crate::toolchains::ToolchainInfo],
     root: Option<&Path>,
     project_language: &str,
-) -> (Option<&'a crate::toolchains::ToolchainInfo>, Vec<&'a RunOptionSpec>) {
+) -> (
+    Option<&'a crate::toolchains::ToolchainInfo>,
+    Vec<&'a RunOptionSpec>,
+) {
     let tc = cfg
         .toolchain
         .as_deref()
@@ -42,7 +45,9 @@ pub fn option_specs_for<'a>(
             root.and_then(|r| {
                 toolchains
                     .iter()
-                    .find(|t| t.matches_root(r) && t.actions.values().any(|a| a.program == cfg.command))
+                    .find(|t| {
+                        t.matches_root(r) && t.actions.values().any(|a| a.program == cfg.command)
+                    })
                     .or_else(|| toolchains.iter().find(|t| t.matches_root(r)))
             })
         })
@@ -269,12 +274,7 @@ impl RunConfigManager {
         }
         let cwd = resolve_cwd(cfg, root);
         let (resolved_args, resolved_env) = cfg.resolve_invocation(specs);
-        let id = scheduler.define(
-            cfg.name.clone(),
-            cfg.command.clone(),
-            resolved_env,
-            vec![],
-        );
+        let id = scheduler.define(cfg.name.clone(), cfg.command.clone(), resolved_env, vec![]);
         let task = scheduler
             .tasks
             .get_mut(&id)
@@ -362,8 +362,14 @@ pub fn continue_pending(ed: &mut Editor, task_id: u64, exit_code: i32) {
     match ed
         .project_manager
         .run_configs
-        .launch_direct_with_toolchains(&name, &toolchains, &lang, &mut ed.task_scheduler, &bg, &root)
-    {
+        .launch_direct_with_toolchains(
+            &name,
+            &toolchains,
+            &lang,
+            &mut ed.task_scheduler,
+            &bg,
+            &root,
+        ) {
         Ok(id) => announce_launch(ed, id),
         Err(e) => ed.show_message(MessageKind::Error, e),
     }

@@ -3,8 +3,6 @@ mod helpers;
 // Janet runtime integration — command surface, options, and the mode
 // substrate a community modal-editing plugin would build on.
 
-use scripting;
-
 #[test]
 fn quit_routes_through_the_guarded_command() {
     janet_test!(ed, {

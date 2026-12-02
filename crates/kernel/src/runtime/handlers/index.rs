@@ -8,9 +8,8 @@ use crate::state::Editor;
 use super::super::BackgroundEvent;
 
 pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
-    match event {
-        BackgroundEvent::Index(event) => handle_index_event(ed, event),
-        _ => {}
+    if let BackgroundEvent::Index(event) = event {
+        handle_index_event(ed, event)
     }
 }
 
@@ -64,25 +63,11 @@ fn handle_index_event(ed: &mut Editor, event: crate::index::Event) {
             }
             let new_walk = walk_id != ed.project_manager.project.applied_walk_id;
             if let Some(proj) = ed.project_manager.projects.get_mut(&project_name) {
-                apply_walk_batch(
-                    proj,
-                    walk_id,
-                    new_walk,
-                    &files,
-                    &ignored_files,
-                    done,
-                );
+                apply_walk_batch(proj, walk_id, new_walk, &files, &ignored_files, done);
             }
             {
                 let proj = &mut ed.project_manager.project;
-                apply_walk_batch(
-                    proj,
-                    walk_id,
-                    new_walk,
-                    &files,
-                    &ignored_files,
-                    done,
-                );
+                apply_walk_batch(proj, walk_id, new_walk, &files, &ignored_files, done);
             }
             if done {
                 // The accumulated list is the full walk result; the batch

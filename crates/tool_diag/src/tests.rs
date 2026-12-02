@@ -103,7 +103,10 @@ fn strip_ansi_removes_sequences_and_keeps_plain_text() {
         strip_ansi("\u{1b}[1m\u{1b}[91merror\u{1b}[0m boom\u{1b}[0m"),
         "error boom"
     );
-    assert_eq!(strip_ansi("plain --> src/main.rs:1:1"), "plain --> src/main.rs:1:1");
+    assert_eq!(
+        strip_ansi("plain --> src/main.rs:1:1"),
+        "plain --> src/main.rs:1:1"
+    );
 }
 
 #[test]

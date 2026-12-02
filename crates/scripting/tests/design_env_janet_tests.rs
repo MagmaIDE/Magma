@@ -10,10 +10,8 @@ mod tests {
     fn design_and_env_apis_work_from_janet() {
         janet_test!(ed, {
             let buf_id = ed.create_buffer_from_str("style.css", "a { color: #ff5500; }");
-            let env_path = std::env::temp_dir().join(format!(
-                "magma_env_test_{}.env",
-                std::process::id()
-            ));
+            let env_path =
+                std::env::temp_dir().join(format!("magma_env_test_{}.env", std::process::id()));
             std::fs::write(&env_path, "DB_PASS=supersecret\nPORT=3000\n").unwrap();
 
             scripting::eval(&format!(
@@ -31,8 +29,15 @@ mod tests {
                 env_path.to_string_lossy()
             ));
 
-            let cfg = ed.project_manager.run_configs.named("api").expect("api config");
-            assert_eq!(cfg.env.get("DB_PASS").map(String::as_str), Some("supersecret"));
+            let cfg = ed
+                .project_manager
+                .run_configs
+                .named("api")
+                .expect("api config");
+            assert_eq!(
+                cfg.env.get("DB_PASS").map(String::as_str),
+                Some("supersecret")
+            );
             assert_eq!(cfg.env.get("PORT").map(String::as_str), Some("3000"));
             let _ = std::fs::remove_file(&env_path);
         });

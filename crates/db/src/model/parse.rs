@@ -60,7 +60,8 @@ impl DataValue {
             },
             TypeCategory::Struct => match serde_json::from_str::<serde_json::Value>(trimmed) {
                 Ok(serde_json::Value::Object(map)) => Ok(DataValue::object(Obj::from_pairs(
-                    map.iter().map(|(k, v)| (k.clone(), DataValue::from_json(v))),
+                    map.iter()
+                        .map(|(k, v)| (k.clone(), DataValue::from_json(v))),
                 ))),
                 Ok(_) => Err("expected a JSON object {...}".to_string()),
                 Err(e) => Err(format!("invalid document JSON: {e}")),
@@ -140,17 +141,35 @@ mod tests {
     #[test]
     fn text_columns_never_retype_keywords_or_numbers() {
         let dt = DataType::new(TypeCategory::Text, "text");
-        assert_eq!(DataValue::parse_for_type("null", &dt).unwrap(), DataValue::text("null"));
-        assert_eq!(DataValue::parse_for_type("true", &dt).unwrap(), DataValue::text("true"));
-        assert_eq!(DataValue::parse_for_type("3", &dt).unwrap(), DataValue::text("3"));
-        assert_eq!(DataValue::parse_for_type("", &dt).unwrap(), DataValue::text(""));
+        assert_eq!(
+            DataValue::parse_for_type("null", &dt).unwrap(),
+            DataValue::text("null")
+        );
+        assert_eq!(
+            DataValue::parse_for_type("true", &dt).unwrap(),
+            DataValue::text("true")
+        );
+        assert_eq!(
+            DataValue::parse_for_type("3", &dt).unwrap(),
+            DataValue::text("3")
+        );
+        assert_eq!(
+            DataValue::parse_for_type("", &dt).unwrap(),
+            DataValue::text("")
+        );
     }
 
     #[test]
     fn typed_columns_parse_and_validate() {
         let int_dt = DataType::new(TypeCategory::Integer, "int8");
-        assert_eq!(DataValue::parse_for_type("42", &int_dt).unwrap(), DataValue::Int(42));
-        assert_eq!(DataValue::parse_for_type("null", &int_dt).unwrap(), DataValue::Null);
+        assert_eq!(
+            DataValue::parse_for_type("42", &int_dt).unwrap(),
+            DataValue::Int(42)
+        );
+        assert_eq!(
+            DataValue::parse_for_type("null", &int_dt).unwrap(),
+            DataValue::Null
+        );
         assert!(DataValue::parse_for_type("abc", &int_dt).is_err());
 
         let non_null_int = DataType::new(TypeCategory::Integer, "int8").not_null();

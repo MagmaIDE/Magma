@@ -61,7 +61,8 @@ impl SearchQuery {
             SearchQuery::Regex(re) => {
                 let from = from.min(buf.len());
                 let text = buf.slice(from, buf.len());
-                re.find_at(&text, 0).map(|m| (from + m.start(), from + m.end()))
+                re.find_at(&text, 0)
+                    .map(|m| (from + m.start(), from + m.end()))
             }
         }
     }

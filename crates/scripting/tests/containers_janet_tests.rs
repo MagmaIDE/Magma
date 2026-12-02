@@ -10,8 +10,8 @@ mod tests {
     #[test]
     fn containers_janet_api_detects_project_and_opens_dock() {
         janet_test!(ed, {
-            let dir = std::env::temp_dir()
-                .join(format!("magma_containers_janet_{}", std::process::id()));
+            let dir =
+                std::env::temp_dir().join(format!("magma_containers_janet_{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(dir.join("k8s")).unwrap();
             fs::write(
@@ -68,7 +68,10 @@ mod tests {
             ));
             assert_eq!(res, "ok");
 
-            let rec = ed.plugin_registry.get("docker").expect("docker plugin registered");
+            let rec = ed
+                .plugin_registry
+                .get("docker")
+                .expect("docker plugin registered");
             assert!(rec.loaded, "docker plugin should be loaded");
             assert!(rec.core, "docker plugin should be marked :core");
         });

@@ -1,7 +1,9 @@
 //! Janet API — inline color swatches, design token parsing, and `.env` masking/profiles.
 
 use evil_janet::*;
-use kernel::state::design::{env_map, mask_env_text, parse_design_tokens, parse_env_file, scan_colors};
+use kernel::state::design::{
+    env_map, mask_env_text, parse_design_tokens, parse_env_file, scan_colors,
+};
 
 use super::conv;
 use super::with_editor;
@@ -23,7 +25,11 @@ unsafe extern "C-unwind" fn c_scan_colors(argc: i32, argv: *mut Janet) -> Janet 
         let arr = janet_array(swatches.len() as i32);
         for s in swatches {
             let tbl = janet_table(7);
-            janet_table_put(tbl, conv::keyword("start"), conv::integer(s.start_byte as i32));
+            janet_table_put(
+                tbl,
+                conv::keyword("start"),
+                conv::integer(s.start_byte as i32),
+            );
             janet_table_put(tbl, conv::keyword("end"), conv::integer(s.end_byte as i32));
             janet_table_put(tbl, conv::keyword("r"), conv::integer(s.r as i32));
             janet_table_put(tbl, conv::keyword("g"), conv::integer(s.g as i32));
@@ -67,8 +73,16 @@ unsafe extern "C-unwind" fn c_env_parse(argc: i32, argv: *mut Janet) -> Janet {
             let tbl = janet_table(4);
             janet_table_put(tbl, conv::keyword("key"), conv::string(&e.key));
             janet_table_put(tbl, conv::keyword("value"), conv::string(&e.value));
-            janet_table_put(tbl, conv::keyword("value-start"), conv::integer(e.value_start as i32));
-            janet_table_put(tbl, conv::keyword("value-end"), conv::integer(e.value_end as i32));
+            janet_table_put(
+                tbl,
+                conv::keyword("value-start"),
+                conv::integer(e.value_start as i32),
+            );
+            janet_table_put(
+                tbl,
+                conv::keyword("value-end"),
+                conv::integer(e.value_end as i32),
+            );
             janet_array_push(arr, janet_wrap_table(tbl));
         }
         janet_wrap_array(arr)

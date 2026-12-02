@@ -224,10 +224,9 @@ impl DbValue {
             DbValue::Integer(_) | DbValue::UInt(_) | DbValue::Real(_) | DbValue::Decimal(_) => {
                 "number"
             }
-            DbValue::Date(_)
-            | DbValue::Time(_)
-            | DbValue::Timestamp(_)
-            | DbValue::DateTime(_) => "datetime",
+            DbValue::Date(_) | DbValue::Time(_) | DbValue::Timestamp(_) | DbValue::DateTime(_) => {
+                "datetime"
+            }
             DbValue::Uuid(_) => "uuid",
             DbValue::Json(_) => "json",
             DbValue::Array(_) => "array",

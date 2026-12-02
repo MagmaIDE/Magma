@@ -17,7 +17,9 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
         .map(|t| t.name.clone());
 
     let Some(root) = ed.project_manager.project.root.as_deref() else {
-        state.m_build_rows.set(Vec::new(), |m| app.set_build_rows(m));
+        state
+            .m_build_rows
+            .set(Vec::new(), |m| app.set_build_rows(m));
         app.set_build_running(false);
         app.set_build_status("no project".into());
         return;
@@ -57,9 +59,12 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
                     _ => "",
                 })
                 .unwrap_or("");
-            let saved = ed.project_manager.run_configs.named(name).is_some_and(|c| {
-                c.command == action.program && c.args == action.args
-            }) || ed.project_manager.run_configs.named(&scoped_name).is_some();
+            let saved = ed
+                .project_manager
+                .run_configs
+                .named(name)
+                .is_some_and(|c| c.command == action.program && c.args == action.args)
+                || ed.project_manager.run_configs.named(&scoped_name).is_some();
             let detail = if action.args.is_empty() {
                 action.program.clone()
             } else {

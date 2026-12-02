@@ -14,15 +14,24 @@ fn request(editor: &mut Editor, op: &'static str) -> CommandResult {
 pub(super) fn register(editor: &mut Editor) {
     let cmds = &mut editor.commands;
 
-    cmds.register_fn("tree-focus", "Focus the project tree sidebar", vec![], |ed, _| {
-        request(ed, "tree:focus")
-    });
-    cmds.register_fn("tree-up", "Select the previous row in the project tree", vec![], |ed, _| {
-        request(ed, "tree:up")
-    });
-    cmds.register_fn("tree-down", "Select the next row in the project tree", vec![], |ed, _| {
-        request(ed, "tree:down")
-    });
+    cmds.register_fn(
+        "tree-focus",
+        "Focus the project tree sidebar",
+        vec![],
+        |ed, _| request(ed, "tree:focus"),
+    );
+    cmds.register_fn(
+        "tree-up",
+        "Select the previous row in the project tree",
+        vec![],
+        |ed, _| request(ed, "tree:up"),
+    );
+    cmds.register_fn(
+        "tree-down",
+        "Select the next row in the project tree",
+        vec![],
+        |ed, _| request(ed, "tree:down"),
+    );
     cmds.register_fn(
         "tree-select-up",
         "Extend project tree selection to the previous row",

@@ -156,7 +156,11 @@ pub(crate) fn items_for(target: &ContextTarget, has_selection: bool) -> Vec<Menu
         ],
         ContextTarget::Tree(_) => vec![
             item_sc("New File", "context:tree-new-file", &pretty("ctrl-n")),
-            item_sc("New Folder", "context:tree-new-folder", &pretty("ctrl-shift-n")),
+            item_sc(
+                "New Folder",
+                "context:tree-new-folder",
+                &pretty("ctrl-shift-n"),
+            ),
             separator(),
             item("Copy Path", "context:tree-copy-path"),
             item("Reveal in Finder", "context:tree-reveal"),
@@ -181,9 +185,17 @@ pub(crate) fn items_for(target: &ContextTarget, has_selection: bool) -> Vec<Menu
                 separator(),
                 item_sc("Find…", "gui-find", &pretty("ctrl-f")),
                 item_sc("Replace…", "gui-replace", &pretty("ctrl-h")),
-                item_sc("Find in Project…", "gui-project-find", &pretty("ctrl-shift-f")),
+                item_sc(
+                    "Find in Project…",
+                    "gui-project-find",
+                    &pretty("ctrl-shift-f"),
+                ),
                 item_sc("Go to Line…", "gui-goto-line", &pretty("ctrl-l")),
-                item_sc("Command Palette…", "gui-command-palette", &pretty("ctrl-shift-p")),
+                item_sc(
+                    "Command Palette…",
+                    "gui-command-palette",
+                    &pretty("ctrl-shift-p"),
+                ),
                 separator(),
                 item_sc("Go to Definition", "goto-definition", &pretty("ctrl-]")),
                 item_sc("Code Actions…", "lsp-code-actions", &pretty("meta-return")),
@@ -222,7 +234,12 @@ mod tests {
         let copy = items.iter().find(|i| i.command == "editor-copy").unwrap();
         assert!(!copy.shortcut.is_empty(), "copy shows its chord");
         assert!(
-            items.iter().find(|i| i.command == "put-after-cursor").unwrap().shortcut.len() > 0
+            !items
+                .iter()
+                .find(|i| i.command == "put-after-cursor")
+                .unwrap()
+                .shortcut
+                .is_empty()
         );
         assert!(items.iter().find(|i| i.separator).is_some());
     }

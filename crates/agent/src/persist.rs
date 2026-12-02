@@ -102,7 +102,8 @@ pub fn save_sessions(project_root: &Path, mgr: &AgentManager) -> Result<(), Stri
         version: 1,
         sessions,
     };
-    let json = serde_json::to_string_pretty(&store).map_err(|e| format!("serialize sessions: {e}"))?;
+    let json =
+        serde_json::to_string_pretty(&store).map_err(|e| format!("serialize sessions: {e}"))?;
     std::fs::write(&path, json).map_err(|e| format!("write {}: {e}", path.display()))
 }
 
@@ -169,7 +170,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
 
         let mut mgr = AgentManager::new();
-        let id = mgr.create_session_with_mode("explain main.rs", "openai", "gpt-4o", AgentMode::Plan);
+        let id =
+            mgr.create_session_with_mode("explain main.rs", "openai", "gpt-4o", AgentMode::Plan);
         mgr.note_thought(id, "Let me check.");
         mgr.record_file(id, "src/main.rs");
         mgr.record_modified_file(id, "src/main.rs");

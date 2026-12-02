@@ -1,7 +1,6 @@
 #[macro_use]
 mod helpers;
 use kernel::state::Editor;
-use scripting;
 
 // ── overlay ──────────────────────────────────────────────────────────────
 

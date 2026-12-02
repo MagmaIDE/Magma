@@ -16,7 +16,9 @@ use crate::registry::AuthMethodSpec;
 /// and panic messages without leaking.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Credential {
-    ApiKey { key: String },
+    ApiKey {
+        key: String,
+    },
     OAuth {
         access_token: String,
         expires_at: Option<u64>,
@@ -28,7 +30,11 @@ impl std::fmt::Debug for Credential {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Credential::ApiKey { .. } => f.write_str("ApiKey { key: \"***\" }"),
-            Credential::OAuth { expires_at, account, .. } => f
+            Credential::OAuth {
+                expires_at,
+                account,
+                ..
+            } => f
                 .debug_struct("OAuth")
                 .field("access_token", &"***")
                 .field("expires_at", expires_at)
@@ -59,7 +65,10 @@ impl Credential {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthInstruction {
     /// Present the secure key-entry form.
-    EnterKey { instructions: String, key_url: String },
+    EnterKey {
+        instructions: String,
+        key_url: String,
+    },
     /// Open this URL in the system browser.
     OpenBrowser { url: String },
     /// Show the device code and verification URL, then poll.
@@ -134,15 +143,18 @@ pub fn request_device_code(spec: &AuthMethodSpec) -> Result<DeviceGrant, String>
         .and_then(Value::as_str)
         .ok_or("device-code response missing verification_uri")?
         .to_string();
-    let interval_secs = v.get("interval").and_then(Value::as_u64).unwrap_or(5).max(1);
+    let interval_secs = v
+        .get("interval")
+        .and_then(Value::as_u64)
+        .unwrap_or(5)
+        .max(1);
     let expires_in = v.get("expires_in").and_then(Value::as_u64).unwrap_or(900);
     Ok(DeviceGrant {
         device_code,
         user_code,
         verification_url,
         interval_secs,
-        expires_at: std::time::Instant::now()
-            + std::time::Duration::from_secs(expires_in),
+        expires_at: std::time::Instant::now() + std::time::Duration::from_secs(expires_in),
     })
 }
 
@@ -232,12 +244,8 @@ pub fn fetch_account(account_url: &str, credential: &Credential) -> Option<Strin
         ),
         ("User-Agent".to_string(), "magma-agent".to_string()),
     ];
-    let (_, raw) = http::get_json(
-        account_url,
-        &headers,
-        std::time::Duration::from_secs(20),
-    )
-    .ok()?;
+    let (_, raw) =
+        http::get_json(account_url, &headers, std::time::Duration::from_secs(20)).ok()?;
     let v: Value = serde_json::from_str(&raw).ok()?;
     ["login", "email", "name", "preferred_username"]
         .iter()
@@ -337,10 +345,8 @@ mod tests {
                         "HTTP/1.1 {status} OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                         body.len()
                     );
-                    let _ = std::io::Write::write_all(
-                        &mut &stream,
-                        format!("{head}{body}").as_bytes(),
-                    );
+                    let _ =
+                        std::io::Write::write_all(&mut &stream, format!("{head}{body}").as_bytes());
                 }
             });
             MockServer { addr }
@@ -380,7 +386,10 @@ mod tests {
                 r#"{"access_token":"gho_ok","token_type":"bearer","expires_in":3600}"#.into(),
             ),
         ]);
-        let spec = device_spec(server.url("/device/code"), server.url("/login/oauth/access_token"));
+        let spec = device_spec(
+            server.url("/device/code"),
+            server.url("/login/oauth/access_token"),
+        );
 
         let grant = request_device_code(&spec).unwrap();
         assert_eq!(grant.user_code, "ABCD-1234");
@@ -393,7 +402,10 @@ mod tests {
                 assert_eq!(credential.secret(), "gho_ok");
                 assert!(matches!(
                     credential,
-                    Credential::OAuth { expires_at: Some(_), .. }
+                    Credential::OAuth {
+                        expires_at: Some(_),
+                        ..
+                    }
                 ));
             }
             other => panic!("expected auth, got {other:?}"),
@@ -418,7 +430,8 @@ mod tests {
         // Expired grant short-circuits before any network call.
         let mut expired = grant;
         expired.expires_at = std::time::Instant::now();
-        let outcome = poll_device_token(&spec, &expired, &std::sync::atomic::AtomicBool::new(false));
+        let outcome =
+            poll_device_token(&spec, &expired, &std::sync::atomic::AtomicBool::new(false));
         assert!(matches!(outcome, AuthOutcome::Failed(e) if e.contains("expired")));
     }
 

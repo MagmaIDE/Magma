@@ -18,16 +18,19 @@ pub fn run_read_only_subagent(
     prompt: &str,
 ) -> String {
     let title = format!("[Subagent:{role}] {prompt}");
-    let child_id = ed
-        .agent
-        .create_session_with_mode(&title, "subagent", "read-only", AgentMode::Ask);
-    ed.agent.rename_session(child_id, format!("Subagent: {role}"));
+    let child_id =
+        ed.agent
+            .create_session_with_mode(&title, "subagent", "read-only", AgentMode::Ask);
+    ed.agent
+        .rename_session(child_id, format!("Subagent: {role}"));
 
     let ctx = EditorContextProvider.gather(ed);
     let plan = agent::BuiltinPlanner.plan(prompt, &ctx);
 
     let mut report = Vec::new();
-    report.push(format!("Subagent '{role}' (session #{child_id}, parent #{parent_session_id}):"));
+    report.push(format!(
+        "Subagent '{role}' (session #{child_id}, parent #{parent_session_id}):"
+    ));
     if !plan.rationale.is_empty() {
         report.push(plan.rationale.clone());
     }

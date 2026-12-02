@@ -361,8 +361,7 @@ pub fn open_root(editor: &mut crate::state::Editor, path: &str) -> Result<(), St
     // walk lands, symbol queries would otherwise answer from the outgoing
     // project's records (PM-06).
     editor.index.open_project(path);
-    editor.project_manager.project.canonical_root =
-        std::fs::canonicalize(path).ok();
+    editor.project_manager.project.canonical_root = std::fs::canonicalize(path).ok();
 
     push_recent(editor, path);
     editor.events.emit_typed(

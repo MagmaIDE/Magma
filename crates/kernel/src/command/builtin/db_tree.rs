@@ -108,7 +108,7 @@ pub(super) fn register(editor: &mut Editor) {
         ],
         |editor, args| {
             let tab_id = tab_id(editor, args)?;
-            let delta = args.get("delta").and_then(|a| a.as_integer()).unwrap_or(0) as i64;
+            let delta = args.get("delta").and_then(|a| a.as_integer()).unwrap_or(0);
             let job = editor.db.take_next_job();
             {
                 let Some(tab) = editor.db.tab_mut(tab_id) else {
@@ -398,13 +398,12 @@ pub(super) fn fetch_table_page(editor: &mut Editor, tab_id: u64) {
                 editor.frame_dirty = true;
                 return;
             };
-            if let Some(catalog) = session.capabilities().catalog.as_ref() {
-                if let Ok(detail) = catalog.resource_detail(&resource)
-                    && let Some(tab) = editor.db.tab_mut(tab_id)
-                    && let crate::db::DataTabKind::Table { detail: d, .. } = &mut tab.kind
-                {
-                    *d = Some(detail);
-                }
+            if let Some(catalog) = session.capabilities().catalog.as_ref()
+                && let Ok(detail) = catalog.resource_detail(&resource)
+                && let Some(tab) = editor.db.tab_mut(tab_id)
+                && let crate::db::DataTabKind::Table { detail: d, .. } = &mut tab.kind
+            {
+                *d = Some(detail);
             }
             let request = page_request(&resource, &sort, &filter, page, crate::db::FETCH_LIMIT);
             let page = match reader.as_ref() {

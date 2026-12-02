@@ -6,7 +6,6 @@ mod helpers;
 
 use kernel::command::execute_command_line;
 use kernel::state::MessageKind;
-use scripting;
 
 #[test]
 fn janet_command_appears_in_palette_listing() {

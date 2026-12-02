@@ -21,7 +21,9 @@ use super::ts_registry::TsTreeState;
 
 const HANDOFF_CAP: usize = 8;
 
-static HANDOFF: LazyLock<Mutex<VecDeque<(usize, u64, u64, tree_sitter::Tree)>>> =
+type HandoffEntry = (usize, u64, u64, tree_sitter::Tree);
+
+static HANDOFF: LazyLock<Mutex<VecDeque<HandoffEntry>>> =
     LazyLock::new(|| Mutex::new(VecDeque::new()));
 
 /// Active in-flight parse cancellation flag per buffer.  Scheduling a newer
@@ -60,14 +62,8 @@ fn single_edit_input_edit(
     } else {
         let rows = old_text.bytes().filter(|&b| b == b'\n').count();
         match old_text.rfind('\n') {
-            Some(i) => tree_sitter::Point::new(
-                start_point.row + rows,
-                old_text.len() - i - 1,
-            ),
-            None => tree_sitter::Point::new(
-                start_point.row,
-                start_point.column + old_text.len(),
-            ),
+            Some(i) => tree_sitter::Point::new(start_point.row + rows, old_text.len() - i - 1),
+            None => tree_sitter::Point::new(start_point.row, start_point.column + old_text.len()),
         }
     };
     let new_end_point = if inserted_len == 0 {
@@ -108,21 +104,23 @@ pub fn schedule_tree_update(ed: &mut crate::state::Editor, buf_key: usize) {
         let txn_seq = buf.txn_seq();
         let rope = buf.rope_handle().clone();
         let base = ed.ts_trees.get(&buf_key).and_then(|state| {
-            (state.revision <= revision).then_some(state).and_then(|state| {
-                let txns = buf.txns_since(state.txn_seq);
-                if txns.len() != 1 || txns[0].edits.len() != 1 {
-                    return None;
-                }
-                let ce = &txns[0].edits[0];
-                let edit = single_edit_input_edit(
-                    &buf,
-                    ce.edit.start(),
-                    ce.edit.end(),
-                    ce.edit.inserted_len(),
-                    &ce.old_text,
-                );
-                Some((state.tree.clone(), edit))
-            })
+            (state.revision <= revision)
+                .then_some(state)
+                .and_then(|state| {
+                    let txns = buf.txns_since(state.txn_seq);
+                    if txns.len() != 1 || txns[0].edits.len() != 1 {
+                        return None;
+                    }
+                    let ce = &txns[0].edits[0];
+                    let edit = single_edit_input_edit(
+                        &buf,
+                        ce.edit.start(),
+                        ce.edit.end(),
+                        ce.edit.inserted_len(),
+                        &ce.old_text,
+                    );
+                    Some((state.tree.clone(), edit))
+                })
         });
         (revision, txn_seq, rope, base)
     };
@@ -147,7 +145,9 @@ pub fn schedule_tree_update(ed: &mut crate::state::Editor, buf_key: usize) {
                         Some(&cancel),
                     )
                 }
-                None => super::ts_registry::parse_rope_cancellable(&lang, &rope, None, Some(&cancel)),
+                None => {
+                    super::ts_registry::parse_rope_cancellable(&lang, &rope, None, Some(&cancel))
+                }
             };
             if cancel.load(Ordering::Relaxed) {
                 return;
@@ -162,7 +162,9 @@ pub fn schedule_tree_update(ed: &mut crate::state::Editor, buf_key: usize) {
                     handoff.pop_front();
                 }
             }
-            logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::TsTreeReady { buf_key, revision }));
+            logging::LogErr::log_warn(
+                sender.send(crate::runtime::BackgroundEvent::TsTreeReady { buf_key, revision }),
+            );
         },
     );
 }
@@ -182,7 +184,14 @@ pub fn take_ready_tree(ed: &mut crate::state::Editor, buf_key: usize, revision: 
     let mut kept = VecDeque::new();
     while let Some((k, rev, seq, tree)) = handoff.pop_front() {
         if k == buf_key && rev == revision && current == Some(revision) {
-            ed.ts_trees.insert(buf_key, TsTreeState { tree, revision, txn_seq: seq });
+            ed.ts_trees.insert(
+                buf_key,
+                TsTreeState {
+                    tree,
+                    revision,
+                    txn_seq: seq,
+                },
+            );
             picked_tree = true;
         } else {
             kept.push_back((k, rev, seq, tree));

@@ -5,7 +5,6 @@
 
 #[macro_use]
 mod helpers;
-use scripting;
 
 use std::io::Write as _;
 

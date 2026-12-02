@@ -14,10 +14,10 @@ use crate::{
 use super::agent_markdown::{format_elapsed, project_session_entries, split_user_attachments};
 
 /// The session the dock should render: the pinned one, else the newest.
-fn agent_session<'a>(
-    ed: &'a Editor,
+fn agent_session(
+    ed: &Editor,
     active: Option<u64>,
-) -> (Option<&'a kernel::agent::AgentSession>, Option<u64>) {
+) -> (Option<&kernel::agent::AgentSession>, Option<u64>) {
     if active == Some(0) {
         return (None, None);
     }
@@ -45,7 +45,9 @@ pub fn agent_active_session_title(ed: &Editor, active: Option<u64>) -> String {
 /// Status string of the currently displayed session (empty when on new conversation).
 pub fn agent_active_session_status(ed: &Editor, active: Option<u64>) -> String {
     let (session, _) = agent_session(ed, active);
-    session.map(|s| s.status.as_str().to_string()).unwrap_or_default()
+    session
+        .map(|s| s.status.as_str().to_string())
+        .unwrap_or_default()
 }
 
 pub fn agent_session_chips(
@@ -56,7 +58,7 @@ pub fn agent_session_chips(
     let (_, active_id) = agent_session(ed, active);
     let needle = search.trim().to_ascii_lowercase();
     let mut sessions: Vec<_> = ed.agent.sessions.values().collect();
-    sessions.sort_by(|a, b| b.id.cmp(&a.id));
+    sessions.sort_by_key(|s| std::cmp::Reverse(s.id));
     sessions
         .into_iter()
         .filter(|s| {
@@ -254,7 +256,9 @@ pub fn agent_can_continue(ed: &Editor, active: Option<u64>) -> bool {
     session.is_some_and(|s| {
         s.status == AgentStatus::Completed
             && s.turns_left == 0
-            && s.result.as_deref().is_some_and(|r| r.contains("tool turns"))
+            && s.result
+                .as_deref()
+                .is_some_and(|r| r.contains("tool turns"))
     })
 }
 
@@ -362,7 +366,11 @@ pub fn agent_mentions(ed: &Editor, prompt: &str) -> Vec<PickerChoice> {
 
     let builtins = [
         ("@selection", "@selection", "Current editor selection"),
-        ("@diagnostics", "@diagnostics", "Active buffer errors & warnings"),
+        (
+            "@diagnostics",
+            "@diagnostics",
+            "Active buffer errors & warnings",
+        ),
         ("@git-diff", "@git-diff", "Uncommitted git changes"),
         ("@buffer", "@buffer", "Currently focused buffer"),
     ];

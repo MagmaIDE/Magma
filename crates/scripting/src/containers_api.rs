@@ -25,13 +25,21 @@ unsafe extern "C-unwind" fn c_detect_project(_argc: i32, _argv: *mut Janet) -> J
             for s in &proj.services {
                 janet_array_push(svcs_arr, conv::string(&s.name));
             }
-            janet_table_put(tbl, conv::keyword("project"), conv::string(&proj.project_name));
+            janet_table_put(
+                tbl,
+                conv::keyword("project"),
+                conv::string(&proj.project_name),
+            );
         }
         let manifests_arr = janet_array(4);
         for m in &ed.containers.k8s_manifests {
             janet_array_push(manifests_arr, conv::string(&m.rel_path));
         }
-        janet_table_put(tbl, conv::keyword("compose-files"), janet_wrap_array(files_arr));
+        janet_table_put(
+            tbl,
+            conv::keyword("compose-files"),
+            janet_wrap_array(files_arr),
+        );
         janet_table_put(tbl, conv::keyword("services"), janet_wrap_array(svcs_arr));
         janet_table_put(
             tbl,

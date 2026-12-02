@@ -196,10 +196,7 @@ pub fn find_files(ed: &Editor, pattern: &str, subpath: Option<&str>) -> String {
             .unwrap_or(&file)
             .display()
             .to_string();
-        let name = file
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(&rel);
+        let name = file.file_name().and_then(|n| n.to_str()).unwrap_or(&rel);
         let hit = if has_glob {
             glob_match(pattern, &rel) || glob_match(pattern, name)
         } else {
@@ -232,7 +229,12 @@ pub fn workspace_diagnostics(ed: &Editor, path_filter: Option<&str>) -> String {
         }
         if let Some(diags) = ed.semantic.diagnostics.get(path) {
             for d in diags {
-                lines.push(format!("{path}:{}: {:?}: {}", d.line + 1, d.severity, d.message));
+                lines.push(format!(
+                    "{path}:{}: {:?}: {}",
+                    d.line + 1,
+                    d.severity,
+                    d.message
+                ));
             }
         }
     }
@@ -249,7 +251,12 @@ pub fn diagnostics_for_path(ed: &Editor, resolved_path: &str, raw_path: &str) ->
     for (path, diags) in &ed.semantic.diagnostics {
         if path == resolved_path || path.ends_with(raw_path) {
             for d in diags {
-                hits.push(format!("{path}:{}: {:?}: {}", d.line + 1, d.severity, d.message));
+                hits.push(format!(
+                    "{path}:{}: {:?}: {}",
+                    d.line + 1,
+                    d.severity,
+                    d.message
+                ));
             }
         }
     }

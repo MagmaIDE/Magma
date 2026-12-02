@@ -115,7 +115,10 @@ unsafe extern "C-unwind" fn c_preview_list(_argc: i32, _argv: *mut Janet) -> Jan
             janet_table_put(
                 tbl,
                 conv::keyword("path"),
-                s.source_path.as_deref().map(conv::string).unwrap_or_else(conv::nil),
+                s.source_path
+                    .as_deref()
+                    .map(conv::string)
+                    .unwrap_or_else(conv::nil),
             );
             janet_table_put(
                 tbl,

@@ -390,8 +390,7 @@ fn generate_supports_modifiers_in_path_segments() {
         templates::generate::generate(&t, &out.join("demo-app"), "demo-app", &vars(&[]), &cancel)
             .unwrap();
     assert_eq!(summary.files, vec!["src/demo_app/__init__.py".to_string()]);
-    let content =
-        std::fs::read_to_string(out.join("demo-app/src/demo_app/__init__.py")).unwrap();
+    let content = std::fs::read_to_string(out.join("demo-app/src/demo_app/__init__.py")).unwrap();
     assert_eq!(content, "from .core import DemoApp");
     std::fs::remove_dir_all(&out).ok();
     std::fs::remove_dir_all(&src).ok();
@@ -601,7 +600,11 @@ fn detect_all_and_ordered_actions_support_multi_tool_lifecycles() {
         .unwrap();
 
     let detected = reg.detect_all(&dir);
-    assert_eq!(detected.len(), 2, "monorepo must detect all matching build tools");
+    assert_eq!(
+        detected.len(),
+        2,
+        "monorepo must detect all matching build tools"
+    );
     let rust_order: Vec<&str> = detected[0]
         .ordered_actions()
         .into_iter()

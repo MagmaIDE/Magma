@@ -9,11 +9,7 @@ use crate::sync;
 use crate::{AppState, AppWindow};
 
 /// Dialog button routing: `offer:accept` / `offer:decline`.
-pub(crate) fn resolve_command(
-    weak: &slint::Weak<AppWindow>,
-    s: &mut AppState,
-    command: &str,
-) {
+pub(crate) fn resolve_command(weak: &slint::Weak<AppWindow>, s: &mut AppState, command: &str) {
     let accepted = command == "offer:accept";
     // One offer per modal: pop what is showing, then answer it.
     let offer = s.editor.offers.take();

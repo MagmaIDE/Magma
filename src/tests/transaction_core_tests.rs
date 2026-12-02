@@ -417,11 +417,14 @@ fn extra_cursors_transform_through_command_edits() {
         });
     register_prefix_inserter(&mut ed);
 
-    command::execute_command(&mut ed, "test-insert-prefix", &std::collections::HashMap::new())
-        .unwrap();
+    command::execute_command(
+        &mut ed,
+        "test-insert-prefix",
+        &std::collections::HashMap::new(),
+    )
+    .unwrap();
     assert_eq!(
-        ed.multi_cursor.extra_cursors[0].pos,
-        6,
+        ed.multi_cursor.extra_cursors[0].pos, 6,
         "an extra cursor after the edit shifts by the inserted length"
     );
 }
@@ -436,14 +439,17 @@ fn extra_cursors_transform_through_undo() {
             anchor: None,
         });
     register_prefix_inserter(&mut ed);
-    command::execute_command(&mut ed, "test-insert-prefix", &std::collections::HashMap::new())
-        .unwrap();
+    command::execute_command(
+        &mut ed,
+        "test-insert-prefix",
+        &std::collections::HashMap::new(),
+    )
+    .unwrap();
     assert_eq!(ed.multi_cursor.extra_cursors[0].pos, 6);
 
     command::execute_command(&mut ed, "undo", &std::collections::HashMap::new()).unwrap();
     assert_eq!(
-        ed.multi_cursor.extra_cursors[0].pos,
-        4,
+        ed.multi_cursor.extra_cursors[0].pos, 4,
         "undo commits an inverse transaction, and extras ride it"
     );
 }
@@ -454,8 +460,12 @@ fn selection_anchor_transforms_through_command_edits() {
     ed.selection = Some(crate::kernel::state::mode::Selection::char(6));
     register_prefix_inserter(&mut ed);
 
-    command::execute_command(&mut ed, "test-insert-prefix", &std::collections::HashMap::new())
-        .unwrap();
+    command::execute_command(
+        &mut ed,
+        "test-insert-prefix",
+        &std::collections::HashMap::new(),
+    )
+    .unwrap();
     assert_eq!(
         ed.selection.as_ref().unwrap().anchor,
         8,
@@ -470,7 +480,12 @@ fn save_after_undo_and_redo_clears_modified() {
     // Edit → save → clean.
     ed.views.get_mut(&key).unwrap().insert(7, " edit");
     let rev1 = ed.buffers.get(key).unwrap().lock().unwrap().revision();
-    ed.buffers.get(key).unwrap().lock().unwrap().mark_saved_at(rev1);
+    ed.buffers
+        .get(key)
+        .unwrap()
+        .lock()
+        .unwrap()
+        .mark_saved_at(rev1);
     assert!(!ed.buffers.get(key).unwrap().lock().unwrap().modified());
 
     // Undo → modified → save at undo revision → clean.

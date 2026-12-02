@@ -68,7 +68,8 @@ fn walk_respects_gitignore_symlinks_and_cycles() {
 fn atomic_write_temp_files_never_mark_the_index_dirty() {
     use kernel::project::index_change_marks_dirty;
     let root = std::path::Path::new("/tmp/magma-walk-test");
-    let indexed = std::collections::HashSet::from(["src/main.rs".to_string(), "src/lib.rs".to_string()]);
+    let indexed =
+        std::collections::HashSet::from(["src/main.rs".to_string(), "src/lib.rs".to_string()]);
 
     // The editor's own atomic-write temp file: saving an indexed file must
     // not re-walk the project.
@@ -133,7 +134,10 @@ fn find_files_survives_a_symlink_cycle_in_the_tree() {
         kernel::command::args::ArgValue::String("main".to_string()),
     );
     let result = command::execute_command(&mut ed, "find-files", &args);
-    assert!(result.is_ok(), "find-files must not hang or error on a cycle");
+    assert!(
+        result.is_ok(),
+        "find-files must not hang or error on a cycle"
+    );
     // Results land in the *finder:<pattern>* buffer.
     let finder = ed
         .buffers

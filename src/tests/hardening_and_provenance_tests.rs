@@ -33,9 +33,12 @@ fn stale_task_completion_after_cancel_does_not_overwrite_quickfix_or_diagnostics
     if let Some(arc) = ed.buffers.get_mut(buf_key) {
         arc.lock().unwrap_or_else(|e| e.into_inner()).path = Some("/repo/src/main.rs".into());
     }
-    let id = ed
-        .task_scheduler
-        .define("build".into(), "cargo check".into(), Default::default(), vec![]);
+    let id = ed.task_scheduler.define(
+        "build".into(),
+        "cargo check".into(),
+        Default::default(),
+        vec![],
+    );
     ed.task_scheduler.tasks.get_mut(&id).unwrap().status = TaskStatus::Running;
     ed.task_scheduler.active_runs.insert(id, 42);
 
@@ -72,9 +75,12 @@ fn stale_task_completion_after_cancel_does_not_overwrite_quickfix_or_diagnostics
 #[test]
 fn stale_run_id_after_relaunch_is_dropped() {
     let (mut ed, _bg, _rx) = helpers::editor_with_background();
-    let id = ed
-        .task_scheduler
-        .define("build".into(), "cargo check".into(), Default::default(), vec![]);
+    let id = ed.task_scheduler.define(
+        "build".into(),
+        "cargo check".into(),
+        Default::default(),
+        vec![],
+    );
     ed.task_scheduler.tasks.get_mut(&id).unwrap().status = TaskStatus::Running;
     // Current active run is 2; an old completion from run 1 arrives late.
     ed.task_scheduler.active_runs.insert(id, 2);

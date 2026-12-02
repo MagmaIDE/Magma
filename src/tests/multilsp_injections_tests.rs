@@ -28,9 +28,15 @@ fn extracts_markdown_fenced_code_injections() {
     let ranges = extract_injections("markdown", md, None);
     assert_eq!(ranges.len(), 2);
     assert_eq!(ranges[0].language, "rust");
-    assert_eq!(&md[ranges[0].start_byte..ranges[0].end_byte], "fn main() {}\n");
+    assert_eq!(
+        &md[ranges[0].start_byte..ranges[0].end_byte],
+        "fn main() {}\n"
+    );
     assert_eq!(ranges[1].language, "typescript");
-    assert_eq!(&md[ranges[1].start_byte..ranges[1].end_byte], "const x = 1;\n");
+    assert_eq!(
+        &md[ranges[1].start_byte..ranges[1].end_byte],
+        "const x = 1;\n"
+    );
 }
 
 #[test]
@@ -40,7 +46,13 @@ fn extracts_vue_script_and_style_injections() {
     let ranges = reg.extract("vue", vue);
     assert_eq!(ranges.len(), 2);
     assert_eq!(ranges[0].language, "typescript");
-    assert_eq!(&vue[ranges[0].start_byte..ranges[0].end_byte], "const a = 1;");
+    assert_eq!(
+        &vue[ranges[0].start_byte..ranges[0].end_byte],
+        "const a = 1;"
+    );
     assert_eq!(ranges[1].language, "scss");
-    assert_eq!(&vue[ranges[1].start_byte..ranges[1].end_byte], ".a { color: red; }");
+    assert_eq!(
+        &vue[ranges[1].start_byte..ranges[1].end_byte],
+        ".a { color: red; }"
+    );
 }

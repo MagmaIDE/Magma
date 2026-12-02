@@ -68,9 +68,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
 
     // ── Connections + onboarding ─────────────────────────────────────────
     app.set_agent_connected(ed.agent_connections.any_connected());
-    app.set_agent_provider_cards(ModelRc::new(VecModel::from(
-        projection::provider_cards(ed),
-    )));
+    app.set_agent_provider_cards(ModelRc::new(VecModel::from(projection::provider_cards(ed))));
     let (auth_active, auth) = projection::auth_panel(ed);
     app.set_agent_auth_active(auth_active);
     app.set_agent_auth(auth);
@@ -83,9 +81,9 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
             .collect::<Vec<slint::SharedString>>(),
     )));
     app.set_agent_provider_choice(projection::active_provider_choice(ed));
-    app.set_agent_provider_choices(ModelRc::new(VecModel::from(
-        projection::provider_choices(ed),
-    )));
+    app.set_agent_provider_choices(ModelRc::new(VecModel::from(projection::provider_choices(
+        ed,
+    ))));
     app.set_agent_model_choice(projection::active_model_choice(ed));
     app.set_agent_model_choices(ModelRc::new(VecModel::from(projection::model_choices(
         ed,
@@ -93,9 +91,9 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     ))));
     app.set_agent_reasoning_supported(projection::reasoning_supported(ed));
     app.set_agent_reasoning_label(projection::reasoning_label(ed).into());
-    app.set_agent_reasoning_choices(ModelRc::new(VecModel::from(
-        projection::reasoning_choices(ed),
-    )));
+    app.set_agent_reasoning_choices(ModelRc::new(VecModel::from(projection::reasoning_choices(
+        ed,
+    ))));
     app.set_agent_send_blocked_reason(projection::send_blocked_reason(ed).into());
 
     // ── Dialog sync ────────────────────────────────────────────────────────
@@ -121,10 +119,13 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     if let Some(offer) = offer {
         app.set_offer_title(offer.title.as_str().into());
         app.set_offer_body(offer.body.as_str().into());
-        app.set_offer_accept_label(match offer.kind.as_str() {
-            "plugin" => "Enable",
-            _ => "Install",
-        }.into());
+        app.set_offer_accept_label(
+            match offer.kind.as_str() {
+                "plugin" => "Enable",
+                _ => "Install",
+            }
+            .into(),
+        );
     }
     // Re-project rows into the standalone SettingsWindow only when something
     // relevant changed: rebuilding the model mid-keystroke would clobber
@@ -138,9 +139,10 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
                 &state.settings_search,
             ))));
             sw.set_plugin_rows(ModelRc::new(VecModel::from(projection::plugin_rows(ed))));
-            sw.set_keybinding_rows(ModelRc::new(VecModel::from(
-                projection::keybinding_rows(ed, &state.settings_search),
-            )));
+            sw.set_keybinding_rows(ModelRc::new(VecModel::from(projection::keybinding_rows(
+                ed,
+                &state.settings_search,
+            ))));
         }
     }
 }

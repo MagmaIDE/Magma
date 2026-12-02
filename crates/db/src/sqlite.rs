@@ -9,9 +9,9 @@ use std::time::Instant;
 use rusqlite::Connection;
 
 use crate::{
-    Child, ColumnMeta, Connection as DbConnection, Dialect, DbEngine, DbValue, EditResult,
-    FolderKind, ForeignKeyMeta, IndexMeta, NodeRef, QueryOutcome, TableKind,
-    TableMeta, split_statements,
+    Child, ColumnMeta, Connection as DbConnection, DbEngine, DbValue, Dialect, EditResult,
+    FolderKind, ForeignKeyMeta, IndexMeta, NodeRef, QueryOutcome, TableKind, TableMeta,
+    split_statements,
 };
 
 const MAX_ROWS_EDIT_GUARD: &str = "no rows changed — the row was modified concurrently";
@@ -37,11 +37,18 @@ impl DbEngine for SqliteEngine {
                     .map_err(|e| e.to_string())?
                     .filter_map(|r| r.ok())
                     .collect();
-                Ok(schemas.into_iter().map(|name| Child::Schema { name }).collect())
+                Ok(schemas
+                    .into_iter()
+                    .map(|name| Child::Schema { name })
+                    .collect())
             }
             NodeRef::Schema { .. } => Ok(vec![
-                Child::Folder { kind: FolderKind::Tables },
-                Child::Folder { kind: FolderKind::Views },
+                Child::Folder {
+                    kind: FolderKind::Tables,
+                },
+                Child::Folder {
+                    kind: FolderKind::Views,
+                },
             ]),
             NodeRef::Folder { kind, .. } => {
                 let wanted = match kind {
@@ -91,7 +98,13 @@ impl DbEngine for SqliteEngine {
     }
 
     fn table_detail(&mut self, node: &NodeRef) -> Result<TableMeta, String> {
-        let NodeRef::Table { database, schema, name, is_view } = node else {
+        let NodeRef::Table {
+            database,
+            schema,
+            name,
+            is_view,
+        } = node
+        else {
             return Err("not a table node".to_string());
         };
         let conn = &self.conn;
@@ -102,12 +115,20 @@ impl DbEngine for SqliteEngine {
             .map(|c| c.name.clone())
             .collect();
         let foreign_keys = table_foreign_keys(conn, name);
-        let indexes = if *is_view { Vec::new() } else { table_indexes(conn, name) };
+        let indexes = if *is_view {
+            Vec::new()
+        } else {
+            table_indexes(conn, name)
+        };
         Ok(TableMeta {
             database: database.clone(),
             schema: schema.clone(),
             name: name.clone(),
-            kind: if *is_view { TableKind::View } else { TableKind::Table },
+            kind: if *is_view {
+                TableKind::View
+            } else {
+                TableKind::Table
+            },
             columns,
             primary_key,
             foreign_keys,
@@ -340,10 +361,7 @@ fn table_foreign_keys(conn: &Connection, table: &str) -> Vec<ForeignKeyMeta> {
 
 fn table_indexes(conn: &Connection, table: &str) -> Vec<IndexMeta> {
     let d = Dialect::Sqlite;
-    let Ok(mut stmt) = conn.prepare(&format!(
-        "PRAGMA index_list({})",
-        d.quote_ident(table)
-    )) else {
+    let Ok(mut stmt) = conn.prepare(&format!("PRAGMA index_list({})", d.quote_ident(table))) else {
         return Vec::new();
     };
     let Ok(rows) = stmt.query_map([], |row| {
@@ -360,16 +378,17 @@ fn table_indexes(conn: &Connection, table: &str) -> Vec<IndexMeta> {
         .into_iter()
         .map(|(name, unique)| {
             let columns = conn
-                .prepare(&format!(
-                    "PRAGMA index_info({})",
-                    d.quote_ident(&name)
-                ))
+                .prepare(&format!("PRAGMA index_info({})", d.quote_ident(&name)))
                 .and_then(|mut s| {
                     s.query_map([], |row| row.get::<_, String>(2))
                         .map(|it| it.filter_map(|c| c.ok()).collect::<Vec<String>>())
                 })
                 .unwrap_or_default();
-            IndexMeta { name, unique, columns }
+            IndexMeta {
+                name,
+                unique,
+                columns,
+            }
         })
         .collect()
 }
@@ -420,7 +439,10 @@ mod tests {
             .unwrap();
         let out = &outs[0];
         assert_eq!(
-            out.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+            out.columns
+                .iter()
+                .map(|c| c.name.as_str())
+                .collect::<Vec<_>>(),
             vec!["id", "name", "score"]
         );
         assert_eq!(out.rows.len(), 2);
@@ -475,11 +497,20 @@ mod tests {
         let conn = demo_connection();
         let dbs = conn.introspect(&NodeRef::Root).unwrap();
         assert_eq!(dbs.len(), 1);
-        let Child::Database { name, .. } = &dbs[0] else { panic!() };
+        let Child::Database { name, .. } = &dbs[0] else {
+            panic!()
+        };
         let schemas = conn.introspect(&NodeRef::Database(name.clone())).unwrap();
-        assert!(schemas.iter().any(|c| matches!(c, Child::Schema { name } if name == "main")));
+        assert!(
+            schemas
+                .iter()
+                .any(|c| matches!(c, Child::Schema { name } if name == "main"))
+        );
         let folders = conn
-            .introspect(&NodeRef::Schema { database: name.clone(), schema: "main".into() })
+            .introspect(&NodeRef::Schema {
+                database: name.clone(),
+                schema: "main".into(),
+            })
             .unwrap();
         assert_eq!(folders.len(), 2);
         let tables = conn
@@ -505,10 +536,16 @@ mod tests {
                 is_view: false,
             })
             .unwrap();
-        assert!(children.iter().any(|c| matches!(c, Child::Column { meta } if meta.primary_key)));
-        assert!(children
-            .iter()
-            .any(|c| matches!(c, Child::Index { meta } if meta.columns == vec!["name"])));
+        assert!(
+            children
+                .iter()
+                .any(|c| matches!(c, Child::Column { meta } if meta.primary_key))
+        );
+        assert!(
+            children
+                .iter()
+                .any(|c| matches!(c, Child::Index { meta } if meta.columns == vec!["name"]))
+        );
 
         let detail = conn
             .table_detail(&NodeRef::Table {
@@ -525,8 +562,11 @@ mod tests {
     #[test]
     fn views_are_listed_as_views() {
         let conn = demo_connection();
-        conn.execute_script("CREATE VIEW adults AS SELECT * FROM users WHERE score > 0", 10)
-            .unwrap();
+        conn.execute_script(
+            "CREATE VIEW adults AS SELECT * FROM users WHERE score > 0",
+            10,
+        )
+        .unwrap();
         let views = conn
             .introspect(&NodeRef::Folder {
                 database: "main".into(),

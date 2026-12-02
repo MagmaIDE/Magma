@@ -1,6 +1,5 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 // ── language/define evaluates :config ───────────────────────────────────
 //
@@ -33,13 +32,12 @@ fn language_define_evaluates_config() {
             r#"(string (language/define {{:id "zzcfg" :config "{}"}}))"#,
             cfg
         ));
-        assert!(
-            result.is_ok(),
-            "define itself must succeed: {:?}",
-            result
-        );
+        assert!(result.is_ok(), "define itself must succeed: {:?}", result);
         let value = scripting::eval_result(r#"(option/get "zzcfg-indent-width")"#).unwrap();
-        assert_eq!(value, r#""2""#, "config option must be set right after define");
+        assert_eq!(
+            value, r#""2""#,
+            "config option must be set right after define"
+        );
         let _ = ed;
     });
 }
@@ -47,10 +45,7 @@ fn language_define_evaluates_config() {
 #[test]
 fn language_define_tolerates_broken_config() {
     janet_test!(ed, {
-        let cfg = write(
-            &tmp_dir("broken").join("config.janet"),
-            r#"(error "boom")"#,
-        );
+        let cfg = write(&tmp_dir("broken").join("config.janet"), r#"(error "boom")"#);
         let result = scripting::eval_result(&format!(
             r#"(string (language/define {{:id "zzbrok" :config "{}"}}))"#,
             cfg
@@ -101,9 +96,8 @@ fn discovery_applies_config_without_enabling() {
         ));
         assert_eq!(discovered.unwrap(), "1", "the fixture plugin must be found");
 
-        let loaded =
-            scripting::eval_result(r#"(string (get (plugin/status "zzdisc") :loaded))"#)
-                .unwrap_or_default();
+        let loaded = scripting::eval_result(r#"(string (get (plugin/status "zzdisc") :loaded))"#)
+            .unwrap_or_default();
         assert_eq!(loaded, r#""false""#, "discovery must not enable the plugin");
 
         let value = scripting::eval_result(r#"(option/get "zzdisc-indent-width")"#).unwrap();
@@ -121,6 +115,6 @@ fn discovery_applies_config_without_enabling() {
         );
         let local = scripting::eval_result(r#"(option/get-local "tab-width")"#).unwrap();
         assert_eq!(local, r#""3""#, "the setup must see the discovered option");
-        std::fs::remove_dir_all(&tmp_dir("discover")).ok();
+        std::fs::remove_dir_all(tmp_dir("discover")).ok();
     });
 }

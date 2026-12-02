@@ -134,7 +134,10 @@ fn janet_lsp_e2e_lifecycle_diagnostics_hover_definition_symbols_and_completion()
         Event::References { locations, .. } => Some(locations),
         _ => None,
     });
-    assert!(refs.len() >= 2, "expected >=2 references to greet, got: {refs:?}");
+    assert!(
+        refs.len() >= 2,
+        "expected >=2 references to greet, got: {refs:?}"
+    );
 
     // Signature help inside `(greet "world")` (line 5, col 9).
     handle.request(
@@ -188,11 +191,15 @@ fn janet_lsp_e2e_lifecycle_diagnostics_hover_definition_symbols_and_completion()
         _ => None,
     });
     assert!(
-        static_diags.iter().any(|d| d.message.contains("unused local")),
+        static_diags
+            .iter()
+            .any(|d| d.message.contains("unused local")),
         "expected unused local diagnostic, got: {static_diags:?}"
     );
     assert!(
-        static_diags.iter().any(|d| d.message.contains("undefined symbol")),
+        static_diags
+            .iter()
+            .any(|d| d.message.contains("undefined symbol")),
         "expected undefined symbol diagnostic, got: {static_diags:?}"
     );
 

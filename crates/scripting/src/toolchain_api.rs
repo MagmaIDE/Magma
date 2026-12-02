@@ -287,10 +287,22 @@ unsafe extern "C-unwind" fn c_toolchain_registered(_argc: i32, _argv: *mut Janet
                 let o_tbl = janet_unwrap_table(ot);
                 janet_table_put(o_tbl, conv::keyword("key"), conv::string(&opt.key));
                 janet_table_put(o_tbl, conv::keyword("label"), conv::string(&opt.label));
-                janet_table_put(o_tbl, conv::keyword("description"), conv::string(&opt.description));
-                janet_table_put(o_tbl, conv::keyword("kind"), conv::string(opt.kind.as_str()));
+                janet_table_put(
+                    o_tbl,
+                    conv::keyword("description"),
+                    conv::string(&opt.description),
+                );
+                janet_table_put(
+                    o_tbl,
+                    conv::keyword("kind"),
+                    conv::string(opt.kind.as_str()),
+                );
                 janet_table_put(o_tbl, conv::keyword("default"), conv::string(&opt.default));
-                janet_table_put(o_tbl, conv::keyword("omit-default"), conv::boolean(opt.omit_default));
+                janet_table_put(
+                    o_tbl,
+                    conv::keyword("omit-default"),
+                    conv::boolean(opt.omit_default),
+                );
                 let choices = janet_array(opt.choices.len().max(1) as i32);
                 for c in &opt.choices {
                     janet_array_push(choices, conv::string(c));

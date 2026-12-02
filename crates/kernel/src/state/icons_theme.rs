@@ -94,6 +94,10 @@ mod tests {
         assert_eq!(fallback_color("icon-rust"), (222, 137, 106));
         assert_eq!(fallback_color("icon-python"), (107, 155, 96));
         assert_eq!(fallback_color("icon-mystery-lang"), (108, 112, 134));
-        assert_eq!(fallback_color("bg"), (108, 112, 134), "non-icon keys are not icon colors");
+        assert_eq!(
+            fallback_color("bg"),
+            (108, 112, 134),
+            "non-icon keys are not icon colors"
+        );
     }
 }

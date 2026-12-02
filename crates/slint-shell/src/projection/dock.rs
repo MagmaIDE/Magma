@@ -31,7 +31,14 @@ pub fn problem_rows(ed: &Editor) -> Vec<ProblemRow> {
             let col = d.column + 1;
             let msg = d.message.trim_end().to_string();
             if seen.insert((path.clone(), line, msg.clone())) {
-                entries.push((severity_rank(d.severity), path.clone(), line, col, d.severity, msg));
+                entries.push((
+                    severity_rank(d.severity),
+                    path.clone(),
+                    line,
+                    col,
+                    d.severity,
+                    msg,
+                ));
             }
         }
     }
@@ -197,10 +204,10 @@ fn strip_cargo_pkg_prefix(line: &str) -> &str {
 }
 
 fn extract_span_location(trimmed: &str) -> Option<(String, i32)> {
-    if let Some((_, after)) = trimmed.split_once("--> ") {
-        if let Some(loc) = find_location_prefix(after) {
-            return Some(loc);
-        }
+    if let Some((_, after)) = trimmed.split_once("--> ")
+        && let Some(loc) = find_location_prefix(after)
+    {
+        return Some(loc);
     }
     find_location_prefix(trimmed)
 }
@@ -261,7 +268,14 @@ fn parse_build_step(trimmed: &str) -> Option<(&'static str, &'static str, &str)>
     if trimmed.starts_with("Finished ") {
         return Some(("success", "DONE", trimmed));
     }
-    for verb in ["Compiling ", "Checking ", "Building ", "Running ", "Blocking ", "Fresh "] {
+    for verb in [
+        "Compiling ",
+        "Checking ",
+        "Building ",
+        "Running ",
+        "Blocking ",
+        "Fresh ",
+    ] {
         if trimmed.starts_with(verb) {
             return Some(("section", "STEP", trimmed));
         }
@@ -391,8 +405,14 @@ Finished `dev` profile in 0.4s
         assert_eq!(rows[2].detail.as_str(), "src/main.rs:12");
         assert_eq!(rows[2].path.as_str(), "/proj/src/main.rs");
         assert_eq!(rows[2].line, 12);
-        assert!(rows.iter().any(|r| r.kind == "test-pass" && r.text == "foo::bar"));
-        assert!(rows.iter().any(|r| r.kind == "success" && r.badge == "DONE"));
+        assert!(
+            rows.iter()
+                .any(|r| r.kind == "test-pass" && r.text == "foo::bar")
+        );
+        assert!(
+            rows.iter()
+                .any(|r| r.kind == "success" && r.badge == "DONE")
+        );
     }
 
     #[test]
@@ -404,7 +424,10 @@ warning: `magma` (lib) generated 1 warning
 ";
         let rows = format_output_text(raw, Some(Path::new("/proj")));
         assert_eq!(rows[0].kind.as_str(), "warning");
-        assert_eq!(rows[0].text.as_str(), "Component is neither used nor exported");
+        assert_eq!(
+            rows[0].text.as_str(),
+            "Component is neither used nor exported"
+        );
         assert_eq!(rows[0].path.as_str(), "/proj/ui/foo.slint");
         assert_eq!(rows[0].line, 42);
         assert_eq!(rows[0].detail.as_str(), "ui/foo.slint:42");

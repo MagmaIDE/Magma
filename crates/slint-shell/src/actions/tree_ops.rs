@@ -111,7 +111,11 @@ pub(crate) fn set_single_selection(s: &mut AppState, path: &str) {
 pub(crate) fn selected_paths(s: &AppState) -> Vec<String> {
     if s.tree_selected_set.is_empty() {
         let one = active_tree_path(s);
-        return if one.is_empty() { Vec::new() } else { vec![one] };
+        return if one.is_empty() {
+            Vec::new()
+        } else {
+            vec![one]
+        };
     }
     let mut ordered: Vec<String> = s
         .tree_visible_paths
@@ -462,11 +466,11 @@ pub(crate) fn handle_request(
         "tree:select-down" => move_selection(s, 1, true),
         "tree:select-all" => {
             s.tree_selected_set = s.tree_visible_paths.iter().cloned().collect();
-            if s.tree_selected.is_empty() {
-                if let Some(first) = s.tree_visible_paths.first() {
-                    s.tree_selected = first.clone();
-                    s.tree_selection_anchor = first.clone();
-                }
+            if s.tree_selected.is_empty()
+                && let Some(first) = s.tree_visible_paths.first()
+            {
+                s.tree_selected = first.clone();
+                s.tree_selection_anchor = first.clone();
             }
         }
         "tree:expand" => {

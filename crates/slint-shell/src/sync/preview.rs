@@ -7,9 +7,7 @@ use std::hash::{Hash, Hasher};
 use std::path::Path;
 
 use kernel::state::Editor;
-use kernel::state::preview::{
-    PreviewMode, ViewerKind, parse_csv_preview, parse_markdown_blocks,
-};
+use kernel::state::preview::{PreviewMode, ViewerKind, parse_csv_preview, parse_markdown_blocks};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{AppState, AppWindow, MarkdownBlockRow, MarkdownLinkRow, TestRow};
@@ -125,8 +123,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     let sig = (
         session.id,
         session.kind.as_str().to_string(),
-        hash_content(&session.content)
-            ^ hash_content(session.source_path.as_deref().unwrap_or("")),
+        hash_content(&session.content) ^ hash_content(session.source_path.as_deref().unwrap_or("")),
     );
     let changed = LAST_PREVIEW_SIG.with(|c| c.borrow().as_ref() != Some(&sig));
     if !changed {

@@ -154,7 +154,7 @@ pub(super) fn change_row(file: &kernel::vc::FileStatus, staged: bool, kind: &str
         },
         code: file.code.to_string().into(),
         kind: kind.into(),
-        staged: staged.into(),
+        staged,
     }
 }
 
@@ -168,7 +168,7 @@ pub(super) fn untracked_row(path: &str) -> ChangeRow {
         },
         code: "?".into(),
         kind: "untracked".into(),
-        staged: false.into(),
+        staged: false,
     }
 }
 
@@ -182,7 +182,7 @@ pub(super) fn conflict_row(path: &str) -> ChangeRow {
         },
         code: "!".into(),
         kind: "conflict".into(),
-        staged: false.into(),
+        staged: false,
     }
 }
 
@@ -222,14 +222,14 @@ pub(super) fn sync_debug(app: &AppWindow, state: &mut AppState) {
 }
 
 pub(super) fn sync_outline(app: &AppWindow, state: &mut AppState) {
-    if state.rail != 0 || !state.sidebar_open || state.project_view_mode != 1 {
-        return;
-    }
     let buf_key = kernel::input::focused_buffer_id(&state.editor);
     if state.outline_last_buf != Some(buf_key) {
         state.outline_last_buf = Some(buf_key);
         state.outline_collapsed.clear();
         kernel::outline::request(&mut state.editor, buf_key);
+    }
+    if state.rail != 0 || !state.sidebar_open || state.project_view_mode != 1 {
+        return;
     }
     let (file_name, cursor_line) = projection::outline::active_buffer_info(&state.editor, buf_key);
     let syms = kernel::outline::effective_symbols(&state.editor, buf_key);

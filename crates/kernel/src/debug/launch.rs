@@ -100,7 +100,10 @@ pub(super) fn resolve_launch_config(
     if kind == AdapterKind::DebugPy && matches!(bin.as_str(), "python" | "python3" | "python.exe") {
         return Ok(resolve_python_launch(&raw_args, config));
     }
-    if matches!(kind, AdapterKind::CodeLldb | AdapterKind::LldbDap | AdapterKind::Gdb) {
+    if matches!(
+        kind,
+        AdapterKind::CodeLldb | AdapterKind::LldbDap | AdapterKind::Gdb
+    ) {
         if matches!(bin.as_str(), "cmake" | "cmake.exe") {
             return super::launch_c::resolve_cmake_launch(
                 &program, &raw_args, config, session_id, bg,
@@ -411,12 +414,21 @@ mod tests {
         assert_eq!(go_cfg["args"], json!(["--port"]));
 
         let go_test_cfg = resolve_go_launch(
-            &["test".into(), "-v".into(), "-run".into(), "^TestAdd$".into(), "./pkg/...".into()],
+            &[
+                "test".into(),
+                "-v".into(),
+                "-run".into(),
+                "^TestAdd$".into(),
+                "./pkg/...".into(),
+            ],
             json!({"request": "launch", "program": "go"}),
         );
         assert_eq!(go_test_cfg["mode"], "test");
         assert_eq!(go_test_cfg["program"], "./pkg");
-        assert_eq!(go_test_cfg["args"], json!(["-test.v", "-test.run", "^TestAdd$"]));
+        assert_eq!(
+            go_test_cfg["args"],
+            json!(["-test.v", "-test.run", "^TestAdd$"])
+        );
 
         let py_cfg = resolve_python_launch(
             &["-m".into(), "app".into(), "--debug".into()],

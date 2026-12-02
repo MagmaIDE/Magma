@@ -3,7 +3,6 @@ mod helpers;
 // Janet API tests for Phase 9 — Concurrency Model.
 
 use helpers::acquire_janet_lock;
-use scripting;
 
 macro_rules! jt {
     ($name:ident, $code:expr, $expected:expr) => {

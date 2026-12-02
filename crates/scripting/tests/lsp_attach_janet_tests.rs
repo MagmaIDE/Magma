@@ -1,6 +1,5 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 fn root_str(path: &std::path::Path) -> String {
     path.to_str().unwrap().replace('\\', "/")
@@ -118,9 +117,7 @@ fn project_opened_with_unresolvable_server_starts_nothing() {
         scripting::eval(
             r#"(option/set "zzpol-lsp-command" "definitely-not-a-real-server-binary")"#,
         );
-        scripting::eval(
-            r#"(lsp/register-language-spec "zzpol2" {:markers ["pol.toml"]})"#,
-        );
+        scripting::eval(r#"(lsp/register-language-spec "zzpol2" {:markers ["pol.toml"]})"#);
         let root = std::env::temp_dir().join(format!("magma_lsp_root_{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join("pol.toml"), "").unwrap();
@@ -183,7 +180,9 @@ fn bundled_plugins_declare_launch_policies_and_filenames() {
             .unwrap();
         let root = repo.join("plugins");
         scripting::eval(&format!(r#"(plugin/discover "{}")"#, root_str(&root)));
-        scripting::eval(r#"(plugin/enable-many @["rust" "kotlin" "makefile" "dockerfile" "typescript" "javascript"])"#);
+        scripting::eval(
+            r#"(plugin/enable-many @["rust" "kotlin" "makefile" "dockerfile" "typescript" "javascript"])"#,
+        );
 
         let check = |expr: &str, want: &str, what: &str| {
             let got = scripting::eval_result(expr).unwrap_or_default();

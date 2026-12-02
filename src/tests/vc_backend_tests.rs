@@ -205,7 +205,7 @@ fn vc_open_diff_highlights_changed_lines() {
             let b = arc.lock().unwrap_or_else(|e| e.into_inner());
             b.slice(0, b.len())
         };
-        let at = text.find(needle).expect("needle in pane") as usize;
+        let at = text.find(needle).expect("needle in pane");
         let bview = ed.views.get(&buf).expect("diff pane view");
         let layer = bview
             .highlight_layers

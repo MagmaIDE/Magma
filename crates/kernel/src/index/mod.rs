@@ -62,10 +62,9 @@ pub fn reconcile_project_index(ed: &mut Editor, files: &[String], generation: u6
                     Some((rel.clone(), meta.len(), mtime))
                 })
                 .collect();
-            logging::LogErr::log_warn(sender.send(BackgroundEvent::Index(crate::index::Event::StampScan {
-                generation,
-                stamps,
-            })));
+            logging::LogErr::log_warn(sender.send(BackgroundEvent::Index(
+                crate::index::Event::StampScan { generation, stamps },
+            )));
         },
     );
 }
@@ -128,10 +127,12 @@ pub fn apply_stamp_scan(ed: &mut Editor, generation: u64, stamps: Vec<(String, u
                     .map(|d| d.as_nanos() as u64)
                     .unwrap_or(0);
                 let rec = crate::index::record_from_text(&rel, mtime, &text);
-                logging::LogErr::log_warn(sender.send(BackgroundEvent::Index(crate::index::Event::RecordArrived {
-                    generation,
-                    record: rec,
-                })));
+                logging::LogErr::log_warn(sender.send(BackgroundEvent::Index(
+                    crate::index::Event::RecordArrived {
+                        generation,
+                        record: rec,
+                    },
+                )));
             }
         });
     }
@@ -182,10 +183,9 @@ pub fn reindex_saved_file(ed: &mut Editor, path: &str) {
                 .map(|d| d.as_nanos() as u64)
                 .unwrap_or(0);
             let record = crate::index::record_from_text(&rel, mtime, &text);
-            logging::LogErr::log_warn(sender.send(BackgroundEvent::Index(crate::index::Event::RecordArrived {
-                generation,
-                record,
-            })));
+            logging::LogErr::log_warn(sender.send(BackgroundEvent::Index(
+                crate::index::Event::RecordArrived { generation, record },
+            )));
         },
     );
 }
@@ -315,11 +315,8 @@ impl IndexStore {
         }
         let root = self.loaded_root.as_ref()?;
         let head = self.loaded_head.as_deref().unwrap_or("");
-        let path = store::index_path_for_root_and_head(
-            root,
-            head,
-            &crate::state::persist::state_dir(),
-        );
+        let path =
+            store::index_path_for_root_and_head(root, head, &crate::state::persist::state_dir());
         self.dirty = false;
         Some((path, self.records.clone()))
     }

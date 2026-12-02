@@ -47,7 +47,16 @@ pub fn push_markdown_blocks(
         if let Some(after_fence) = trimmed.strip_prefix("```") {
             if !in_code {
                 if !prose.trim().is_empty() {
-                    out.push(make_entry(prose_kind, prose.trim(), "", "", "", "", false, -1));
+                    out.push(make_entry(
+                        prose_kind,
+                        prose.trim(),
+                        "",
+                        "",
+                        "",
+                        "",
+                        false,
+                        -1,
+                    ));
                     prose.clear();
                 }
                 in_code = true;
@@ -59,7 +68,11 @@ pub fn push_markdown_blocks(
                 out.push(make_entry(
                     "code",
                     code_buf.trim_end(),
-                    if code_lang.is_empty() { "code" } else { &code_lang },
+                    if code_lang.is_empty() {
+                        "code"
+                    } else {
+                        &code_lang
+                    },
                     "",
                     "",
                     "",
@@ -90,7 +103,11 @@ pub fn push_markdown_blocks(
         out.push(make_entry(
             "code",
             code_buf.trim_end(),
-            if code_lang.is_empty() { "code" } else { &code_lang },
+            if code_lang.is_empty() {
+                "code"
+            } else {
+                &code_lang
+            },
             "",
             "",
             "",
@@ -98,7 +115,16 @@ pub fn push_markdown_blocks(
             code_id,
         ));
     } else if !prose.trim().is_empty() {
-        out.push(make_entry(prose_kind, prose.trim(), "", "", "", "", false, -1));
+        out.push(make_entry(
+            prose_kind,
+            prose.trim(),
+            "",
+            "",
+            "",
+            "",
+            false,
+            -1,
+        ));
     }
 }
 
@@ -147,6 +173,7 @@ fn preview_output(text: &str) -> String {
     format!("{cut}\n… [{rest} more characters]")
 }
 
+#[allow(clippy::too_many_arguments)]
 fn make_entry(
     kind: &str,
     text: &str,
@@ -187,7 +214,16 @@ pub fn project_session_entries(
     let mut out = Vec::new();
 
     let (att_labels, clean_prompt) = split_user_attachments(&session.prompt);
-    out.push(make_entry("user", &clean_prompt, &att_labels, "", "", "", false, -1));
+    out.push(make_entry(
+        "user",
+        &clean_prompt,
+        &att_labels,
+        "",
+        "",
+        "",
+        false,
+        -1,
+    ));
 
     let len = session.transcript.len();
     let mut i = 0;
@@ -196,7 +232,9 @@ pub fn project_session_entries(
         match &entry.kind {
             EntryKind::User(text) => {
                 let (atts, body) = split_user_attachments(text);
-                out.push(make_entry("user", &body, &atts, "", "", "", false, i as i32));
+                out.push(make_entry(
+                    "user", &body, &atts, "", "", "", false, i as i32,
+                ));
                 i += 1;
             }
             EntryKind::Thought(text) => {
@@ -206,7 +244,10 @@ pub fn project_session_entries(
             EntryKind::Thinking(text) => {
                 let is_open = expanded.contains(&(session.id, i));
                 let preview = if text.chars().count() > 60 {
-                    format!("{}…", text.chars().take(60).collect::<String>().replace('\n', " "))
+                    format!(
+                        "{}…",
+                        text.chars().take(60).collect::<String>().replace('\n', " ")
+                    )
                 } else {
                     text.replace('\n', " ")
                 };
@@ -272,42 +313,37 @@ pub fn project_session_entries(
                     EntryKind::Action { description, .. } => description.as_str(),
                     _ => "",
                 };
-                let (status, step_output, elapsed) =
-                    match session.transcript.get(i + 1) {
-                        Some(next) => match &next.kind {
-                            EntryKind::StepOutput(o) if o.starts_with("error:") => (
-                                "error",
-                                preview_output(o),
-                                format_elapsed(next.at_ms.saturating_sub(entry.at_ms)),
-                            ),
-                            EntryKind::StepOutput(o)
-                                if o.contains("user declined this action") =>
-                            {
-                                (
-                                    "declined",
-                                    preview_output(o),
-                                    format_elapsed(next.at_ms.saturating_sub(entry.at_ms)),
-                                )
-                            }
-                            EntryKind::StepOutput(o) => (
-                                "ok",
-                                preview_output(o),
-                                format_elapsed(next.at_ms.saturating_sub(entry.at_ms)),
-                            ),
-                            _ if waiting && len == i + 1 => ("pending", String::new(), String::new()),
-                            _ if !status_done => ("running", String::new(), String::new()),
-                            _ => ("planned", String::new(), String::new()),
-                        },
-                        None => {
-                            if waiting {
-                                ("pending", String::new(), String::new())
-                            } else if !status_done {
-                                ("running", String::new(), String::new())
-                            } else {
-                                ("planned", String::new(), String::new())
-                            }
+                let (status, step_output, elapsed) = match session.transcript.get(i + 1) {
+                    Some(next) => match &next.kind {
+                        EntryKind::StepOutput(o) if o.starts_with("error:") => (
+                            "error",
+                            preview_output(o),
+                            format_elapsed(next.at_ms.saturating_sub(entry.at_ms)),
+                        ),
+                        EntryKind::StepOutput(o) if o.contains("user declined this action") => (
+                            "declined",
+                            preview_output(o),
+                            format_elapsed(next.at_ms.saturating_sub(entry.at_ms)),
+                        ),
+                        EntryKind::StepOutput(o) => (
+                            "ok",
+                            preview_output(o),
+                            format_elapsed(next.at_ms.saturating_sub(entry.at_ms)),
+                        ),
+                        _ if waiting && len == i + 1 => ("pending", String::new(), String::new()),
+                        _ if !status_done => ("running", String::new(), String::new()),
+                        _ => ("planned", String::new(), String::new()),
+                    },
+                    None => {
+                        if waiting {
+                            ("pending", String::new(), String::new())
+                        } else if !status_done {
+                            ("running", String::new(), String::new())
+                        } else {
+                            ("planned", String::new(), String::new())
                         }
-                    };
+                    }
+                };
                 let is_open = expanded.contains(&(session.id, i))
                     && !step_output.is_empty()
                     && status != "running"
@@ -383,7 +419,9 @@ pub fn project_session_entries(
         let e = super::agent_error::humanize(error);
         let idx = super::agent_error::ERROR_ENTRY_IDX;
         let open = expanded.contains(&(session.id, idx as usize));
-        out.push(make_entry("error", &e.title, &e.message, &e.raw, "error", &e.badge, open, idx));
+        out.push(make_entry(
+            "error", &e.title, &e.message, &e.raw, "error", &e.badge, open, idx,
+        ));
     }
     out
 }
@@ -400,7 +438,12 @@ mod tests {
         assert_eq!(clean, "Explain this");
 
         let mut out = Vec::new();
-        push_markdown_blocks(&mut out, "Here is code:\n```rust\nlet x = 1;\n```\nDone.", "prose", 1);
+        push_markdown_blocks(
+            &mut out,
+            "Here is code:\n```rust\nlet x = 1;\n```\nDone.",
+            "prose",
+            1,
+        );
         assert_eq!(out.len(), 3);
         assert_eq!(out[0].kind, "prose");
         assert_eq!(out[1].kind, "code");
@@ -423,8 +466,15 @@ mod tests {
         let sess = mgr.sessions.get(&sid).unwrap();
         let entries = project_session_entries(sess, &HashSet::new());
         // user + grouped read_file (2 items) + run_command action + working tail
-        assert!(entries.iter().any(|e| e.kind == "group" && e.text == "Inspected 2 items"));
-        let cmd = entries.iter().find(|e| e.kind == "action" && e.detail == "run_command").unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.kind == "group" && e.text == "Inspected 2 items")
+        );
+        let cmd = entries
+            .iter()
+            .find(|e| e.kind == "action" && e.detail == "run_command")
+            .unwrap();
         assert_eq!(cmd.output, "exit code: 0");
     }
 }

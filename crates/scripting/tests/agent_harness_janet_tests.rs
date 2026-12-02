@@ -60,9 +60,8 @@ mod tests {
             ed.agent.begin_messages(sid, msgs);
             ed.agent.push_turn_checkpoint(sid);
 
-            let fill =
-                scripting::eval_result(&format!("(get (agent/usage {sid}) :fill-percent)"))
-                    .unwrap();
+            let fill = scripting::eval_result(&format!("(get (agent/usage {sid}) :fill-percent)"))
+                .unwrap();
             assert_eq!(fill, "10");
 
             let todo_len =

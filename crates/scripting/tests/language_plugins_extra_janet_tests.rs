@@ -28,32 +28,62 @@ mod tests {
                 (
                     "zig",
                     "zig.toolchain",
-                    &["zig-run-test-at-cursor", "zig-run-current-file", "zig-doctor", "zig-format-buffer"][..],
+                    &[
+                        "zig-run-test-at-cursor",
+                        "zig-run-current-file",
+                        "zig-doctor",
+                        "zig-format-buffer",
+                    ][..],
                 ),
                 (
                     "swift",
                     "swift.package",
-                    &["swift-run-test-at-cursor", "swift-doctor", "swift-format-buffer"][..],
+                    &[
+                        "swift-run-test-at-cursor",
+                        "swift-doctor",
+                        "swift-format-buffer",
+                    ][..],
                 ),
                 (
                     "ruby",
                     "ruby.bundler",
-                    &["ruby-toggle-test-file", "ruby-run-test-at-cursor", "ruby-run-current-file", "ruby-doctor", "ruby-format-buffer"][..],
+                    &[
+                        "ruby-toggle-test-file",
+                        "ruby-run-test-at-cursor",
+                        "ruby-run-current-file",
+                        "ruby-doctor",
+                        "ruby-format-buffer",
+                    ][..],
                 ),
                 (
                     "php",
                     "php.composer",
-                    &["php-run-test-at-cursor", "php-run-current-file", "php-doctor", "php-format-buffer"][..],
+                    &[
+                        "php-run-test-at-cursor",
+                        "php-run-current-file",
+                        "php-doctor",
+                        "php-format-buffer",
+                    ][..],
                 ),
                 (
                     "lua",
                     "lua.toolchain",
-                    &["lua-run-test-at-cursor", "lua-run-current-file", "lua-doctor", "lua-format-buffer"][..],
+                    &[
+                        "lua-run-test-at-cursor",
+                        "lua-run-current-file",
+                        "lua-doctor",
+                        "lua-format-buffer",
+                    ][..],
                 ),
                 (
                     "perl",
                     "perl.toolchain",
-                    &["perl-run-current-file", "perl-check-syntax", "perl-doctor", "perl-format-buffer"][..],
+                    &[
+                        "perl-run-current-file",
+                        "perl-check-syntax",
+                        "perl-doctor",
+                        "perl-format-buffer",
+                    ][..],
                 ),
             ] {
                 load_plugin(plugin);
@@ -84,32 +114,62 @@ mod tests {
                 (
                     "elixir",
                     "elixir.mix",
-                    &["elixir-toggle-test-file", "elixir-run-test-at-cursor", "elixir-mix-deps-get", "elixir-doctor", "elixir-format-buffer"][..],
+                    &[
+                        "elixir-toggle-test-file",
+                        "elixir-run-test-at-cursor",
+                        "elixir-mix-deps-get",
+                        "elixir-doctor",
+                        "elixir-format-buffer",
+                    ][..],
                 ),
                 (
                     "erlang",
                     "erlang.rebar3",
-                    &["erlang-run-test-at-cursor", "erlang-dialyzer", "erlang-doctor", "erlang-format-buffer"][..],
+                    &[
+                        "erlang-run-test-at-cursor",
+                        "erlang-dialyzer",
+                        "erlang-doctor",
+                        "erlang-format-buffer",
+                    ][..],
                 ),
                 (
                     "haskell",
                     "haskell.cabal",
-                    &["haskell-run-test-at-cursor", "haskell-hlint", "haskell-doctor", "haskell-format-buffer"][..],
+                    &[
+                        "haskell-run-test-at-cursor",
+                        "haskell-hlint",
+                        "haskell-doctor",
+                        "haskell-format-buffer",
+                    ][..],
                 ),
                 (
                     "ocaml",
                     "ocaml.dune",
-                    &["ocaml-switch-ml-mli", "ocaml-dune-promote", "ocaml-doctor", "ocaml-format-buffer"][..],
+                    &[
+                        "ocaml-switch-ml-mli",
+                        "ocaml-dune-promote",
+                        "ocaml-doctor",
+                        "ocaml-format-buffer",
+                    ][..],
                 ),
                 (
                     "clojure",
                     "clojure.deps",
-                    &["clojure-run-test-at-cursor", "clojure-lint", "clojure-doctor", "clojure-format-buffer"][..],
+                    &[
+                        "clojure-run-test-at-cursor",
+                        "clojure-lint",
+                        "clojure-doctor",
+                        "clojure-format-buffer",
+                    ][..],
                 ),
                 (
                     "scala",
                     "scala.sbt",
-                    &["scala-run-test-at-cursor", "scala-doctor", "scala-format-buffer"][..],
+                    &[
+                        "scala-run-test-at-cursor",
+                        "scala-doctor",
+                        "scala-format-buffer",
+                    ][..],
                 ),
             ] {
                 load_plugin(plugin);
@@ -122,7 +182,8 @@ mod tests {
                 }
             }
 
-            let ekey = ed.create_buffer_from_str("math_test.exs", "test \"adds numbers\" do\nend\n");
+            let ekey =
+                ed.create_buffer_from_str("math_test.exs", "test \"adds numbers\" do\nend\n");
             ed.buffers.get(ekey).unwrap().lock().unwrap().major_mode =
                 kernel::text_engine::MajorMode::Custom("elixir-mode".into());
             let ematch = scripting::eval_result(&format!(
@@ -140,17 +201,31 @@ mod tests {
                 (
                     "dart",
                     "dart.pub",
-                    &["dart-run-test-at-cursor", "dart-pub-get", "dart-doctor", "dart-format-buffer"][..],
+                    &[
+                        "dart-run-test-at-cursor",
+                        "dart-pub-get",
+                        "dart-doctor",
+                        "dart-format-buffer",
+                    ][..],
                 ),
                 (
                     "groovy",
                     "groovy.gradle",
-                    &["groovy-run-current-file", "groovy-doctor", "groovy-format-buffer"][..],
+                    &[
+                        "groovy-run-current-file",
+                        "groovy-doctor",
+                        "groovy-format-buffer",
+                    ][..],
                 ),
                 (
                     "nim",
                     "nim.nimble",
-                    &["nim-run-test-at-cursor", "nim-run-current-file", "nim-doctor", "nim-format-buffer"][..],
+                    &[
+                        "nim-run-test-at-cursor",
+                        "nim-run-current-file",
+                        "nim-doctor",
+                        "nim-format-buffer",
+                    ][..],
                 ),
                 (
                     "r",
@@ -160,17 +235,32 @@ mod tests {
                 (
                     "janet",
                     "janet.jpm",
-                    &["janet-run-current-file", "janet-doctor", "janet-format-buffer"][..],
+                    &[
+                        "janet-run-current-file",
+                        "janet-doctor",
+                        "janet-format-buffer",
+                    ][..],
                 ),
                 (
                     "nix",
                     "nix.flake",
-                    &["nix-flake-check", "nix-flake-update", "nix-doctor", "nix-format-buffer"][..],
+                    &[
+                        "nix-flake-check",
+                        "nix-flake-update",
+                        "nix-doctor",
+                        "nix-format-buffer",
+                    ][..],
                 ),
                 (
                     "terraform",
                     "terraform.cli",
-                    &["terraform-validate", "terraform-plan", "terraform-init", "terraform-doctor", "terraform-format-buffer"][..],
+                    &[
+                        "terraform-validate",
+                        "terraform-plan",
+                        "terraform-init",
+                        "terraform-doctor",
+                        "terraform-format-buffer",
+                    ][..],
                 ),
             ] {
                 load_plugin(plugin);

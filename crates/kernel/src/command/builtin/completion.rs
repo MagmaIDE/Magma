@@ -17,56 +17,56 @@ pub(super) fn register(editor: &mut Editor) {
         "completion-trigger",
         "Trigger completion popup (ctrl-n)",
         vec![],
-        |editor, _args| completion_trigger(editor, _args),
+        completion_trigger,
     );
 
     cmds.register_fn(
         "completion-next",
         "Select next completion item",
         vec![],
-        |editor, _args| completion_next(editor, _args),
+        completion_next,
     );
 
     cmds.register_fn(
         "completion-prev",
         "Select previous completion item (ctrl-p)",
         vec![],
-        |editor, _args| completion_prev(editor, _args),
+        completion_prev,
     );
 
     cmds.register_fn(
         "completion-accept",
         "Accept current completion item (tab/return)",
         vec![],
-        |editor, _args| completion_accept(editor, _args),
+        completion_accept,
     );
 
     cmds.register_fn(
         "completion-dismiss",
         "Dismiss completion popup (esc)",
         vec![],
-        |editor, _args| completion_dismiss(editor, _args),
+        completion_dismiss,
     );
 
     cmds.register_fn(
         "snippet-expand",
         "Expand snippet at cursor (ctrl-])",
         vec![],
-        |editor, _args| snippet_expand(editor, _args),
+        snippet_expand,
     );
 
     cmds.register_fn(
         "snippet-next-tabstop",
         "Move to next snippet tabstop (tab)",
         vec![],
-        |editor, _args| snippet_next_tabstop(editor, _args),
+        snippet_next_tabstop,
     );
 
     cmds.register_fn(
         "snippet-prev-tabstop",
         "Move to previous snippet tabstop (shift-tab)",
         vec![],
-        |editor, _args| snippet_prev_tabstop(editor, _args),
+        snippet_prev_tabstop,
     );
 }
 

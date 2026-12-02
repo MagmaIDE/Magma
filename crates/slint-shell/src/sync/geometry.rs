@@ -33,8 +33,8 @@ impl<T: PartialEq + Clone + 'static> ModelGate<T> {
 /// layout pass the element has no size yet; fall back to the window size
 /// minus the fixed chrome (menu, tabs, breadcrumb, bottom bar, status).
 pub(crate) fn editor_grid(app: &AppWindow, cell_w: u32, cell_h: u32) -> (u32, u32) {
-    let mut w = app.get_editor_view_width() as f32;
-    let mut h = app.get_editor_view_height() as f32;
+    let mut w = app.get_editor_view_width();
+    let mut h = app.get_editor_view_height();
     // Before the first real layout pass the view reports its minimum size.
     // Deriving the viewport scroll from that postage stamp sticks once the
     // pane reaches its real size — the cursor-follow rules only guarantee
@@ -85,8 +85,8 @@ const GAP_Y: f32 = 20.0;
 /// Before the first layout pass the element reports a stub size; fall back
 /// to the window like [`editor_grid`] does.
 pub(super) fn view_size(app: &AppWindow) -> (f32, f32) {
-    let w = app.get_editor_view_width() as f32;
-    let h = app.get_editor_view_height() as f32;
+    let w = app.get_editor_view_width();
+    let h = app.get_editor_view_height();
     if w >= 200.0 && h >= 100.0 {
         return (w, h);
     }
@@ -118,7 +118,10 @@ fn hover_line_height(kind: &str, text: &str) -> f32 {
 /// Per-line heights plus, for code lines, whether each opens/closes its
 /// block (the block's rounded band gets inner padding at both ends).
 pub(super) fn hover_line_layout(lines: &[kernel::state::HoverLine]) -> Vec<(f32, bool, bool)> {
-    let is_code = |j: Option<usize>| j.and_then(|j| lines.get(j)).is_some_and(|l| l.kind == "code");
+    let is_code = |j: Option<usize>| {
+        j.and_then(|j| lines.get(j))
+            .is_some_and(|l| l.kind == "code")
+    };
     lines
         .iter()
         .enumerate()
@@ -152,7 +155,11 @@ pub(super) fn wrap_code(lines: &[kernel::state::HoverLine]) -> Vec<kernel::state
         let mut rest: String = l.text.clone();
         let mut first = true;
         while rest.chars().count() > CODE_COLS {
-            let limit = rest.char_indices().nth(CODE_COLS).map(|(i, _)| i).unwrap_or(rest.len());
+            let limit = rest
+                .char_indices()
+                .nth(CODE_COLS)
+                .map(|(i, _)| i)
+                .unwrap_or(rest.len());
             let cut = rest[..limit]
                 .rfind(", ")
                 .map(|i| i + 2)
@@ -162,7 +169,11 @@ pub(super) fn wrap_code(lines: &[kernel::state::HoverLine]) -> Vec<kernel::state
             let (head, tail) = rest.split_at(cut);
             out.push(kernel::state::HoverLine {
                 kind: "code".into(),
-                text: if first { head.trim_end().to_string() } else { format!("    {}", head.trim_end()) },
+                text: if first {
+                    head.trim_end().to_string()
+                } else {
+                    format!("    {}", head.trim_end())
+                },
             });
             first = false;
             rest = tail.to_string();
@@ -283,19 +294,30 @@ mod tests {
     }
 
     fn hl(kind: &str, text: &str) -> kernel::state::HoverLine {
-        kernel::state::HoverLine { kind: kind.into(), text: text.into() }
+        kernel::state::HoverLine {
+            kind: kind.into(),
+            text: text.into(),
+        }
     }
 
     #[test]
     fn geometry_grows_with_lines_and_caps() {
-        assert_eq!(hover_card_geometry(&[hl("text", "short")]), (440.0, CARD_CHROME + 19.0));
+        assert_eq!(
+            hover_card_geometry(&[hl("text", "short")]),
+            (440.0, CARD_CHROME + 19.0)
+        );
         let many: Vec<_> = (0..100).map(|_| hl("text", "line")).collect();
         assert_eq!(hover_card_geometry(&many).1, 460.0);
     }
 
     #[test]
     fn code_blocks_get_caps_only_at_their_ends() {
-        let lines = [hl("code", "a"), hl("code", "b"), hl("text", "x"), hl("code", "c")];
+        let lines = [
+            hl("code", "a"),
+            hl("code", "b"),
+            hl("text", "x"),
+            hl("code", "c"),
+        ];
         let layout = hover_line_layout(&lines);
         assert_eq!(layout[0], (24.0, true, false));
         assert_eq!(layout[1], (24.0, false, true));
@@ -321,4 +343,3 @@ mod tests {
         assert_eq!(count_word_occurrences("cabìn cabìn", "cabìn"), 2);
     }
 }
-

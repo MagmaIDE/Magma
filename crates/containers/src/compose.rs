@@ -117,7 +117,10 @@ pub fn normalize_project_name(raw: &str) -> String {
 }
 
 /// Parse top-level `name:` and `services:` blocks from a Docker Compose YAML file.
-pub fn parse_compose_yaml(content: &str, source_file: &str) -> (Option<String>, Vec<ComposeService>) {
+pub fn parse_compose_yaml(
+    content: &str,
+    source_file: &str,
+) -> (Option<String>, Vec<ComposeService>) {
     let mut project_name = None;
     let mut services = Vec::new();
 

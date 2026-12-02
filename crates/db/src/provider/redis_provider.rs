@@ -5,9 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use crate::model::{
-    CatalogNode, ContinuationToken, DataType, DataValue, FieldDescriptor, NodeCapabilities,
-    NodeId, NodeKind, PageWindow, RecordIdentity, RecordRow, RecordSet, ResourceDescriptor,
-    TypeCategory,
+    CatalogNode, ContinuationToken, DataType, DataValue, FieldDescriptor, NodeCapabilities, NodeId,
+    NodeKind, PageWindow, RecordIdentity, RecordRow, RecordSet, ResourceDescriptor, TypeCategory,
 };
 
 use super::capabilities::{CatalogCapability, QueryExecutor, RecordMutator, RecordReader};
@@ -83,7 +82,13 @@ impl ProviderFactory for RedisProviderFactory {
         let user = config.params.get("user");
         let password = credentials.get("password").or(url_pw.as_deref());
 
-        let mut conn = crate::block_on(RedisConn::connect(&host, port, user, password, Some(db_idx)))?;
+        let mut conn = crate::block_on(RedisConn::connect(
+            &host,
+            port,
+            user,
+            password,
+            Some(db_idx),
+        ))?;
         let ping = crate::block_on(conn.cmd(&["PING"]))?;
         if let RespValue::Error(e) = ping {
             return Err(format!("Redis PING failed: {e}"));
@@ -201,11 +206,7 @@ impl CatalogCapability for RedisSession {
 
 impl RecordReader for RedisSession {
     fn read(&self, request: &ReadRequest) -> Result<RecordSet, String> {
-        let cursor = request
-            .cursor
-            .as_ref()
-            .map(|c| c.as_str())
-            .unwrap_or("0");
+        let cursor = request.cursor.as_ref().map(|c| c.as_str()).unwrap_or("0");
         let pattern = match &request.filter {
             Filter::Raw(p) if !p.trim().is_empty() => p.trim(),
             _ => "*",

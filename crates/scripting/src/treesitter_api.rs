@@ -276,10 +276,10 @@ unsafe extern "C-unwind" fn c_ts_validate_query(argc: i32, argv: *mut Janet) -> 
         let Some(query) = conv::get_str(argc, argv, 1) else {
             return conv::boolean(false);
         };
-        if !ts_registry::has_language(&lang) {
-            if let Some(id) = lang.strip_suffix("-mode") {
-                lang = id.to_string();
-            }
+        if !ts_registry::has_language(&lang)
+            && let Some(id) = lang.strip_suffix("-mode")
+        {
+            lang = id.to_string();
         }
         conv::boolean(ts_registry::validate_query(&lang, &query).is_ok())
     }

@@ -91,7 +91,8 @@ unsafe fn put_opt(t: *mut JanetTable, key: &str, value: Option<&str>) {
 // ── Registration ─────────────────────────────────────────────────────────────
 
 pub fn register() -> Vec<JanetReg> {
-    vec![JanetReg {
+    vec![
+        JanetReg {
             name: c"plugin/list".as_ptr() as *const _,
             cfun: Some(c_plugin_list as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
             documentation: c"Return all registered plugins as an array of tables".as_ptr()
@@ -99,10 +100,9 @@ pub fn register() -> Vec<JanetReg> {
         },
         JanetReg {
             name: c"plugin/status".as_ptr() as *const _,
-            cfun: Some(
-                c_plugin_status as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
-            ),
+            cfun: Some(c_plugin_status as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
             documentation: c"Return a plugin's status table, or nil if not registered".as_ptr()
                 as *const _,
-        }]
+        },
+    ]
 }

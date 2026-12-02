@@ -130,7 +130,8 @@ fn compact_rewind_and_fork_manage_session_history() {
     ed.agent.push_turn_checkpoint(sid);
 
     // Add a later message and a second turn checkpoint.
-    ed.agent.append_messages(sid, vec![json!({ "role": "user", "content": "later" })]);
+    ed.agent
+        .append_messages(sid, vec![json!({ "role": "user", "content": "later" })]);
     ed.agent.push_turn_checkpoint(sid);
 
     let forked = fork_session_at_turn(&mut ed, sid, Some(0)).unwrap();
@@ -163,7 +164,10 @@ fn mid_flight_prompt_queue_and_decline_feedback() {
         name: "run_command".into(),
         arguments: json!({ "command": "echo hi" }).to_string(),
     };
-    assert!(ed.agent.park_for_approval(sid, call, "$ echo hi".into(), Vec::new()));
+    assert!(
+        ed.agent
+            .park_for_approval(sid, call, "$ echo hi".into(), Vec::new())
+    );
     assert!(kernel::agent::loop_::resolve_approval_with_feedback(
         &mut ed,
         false,

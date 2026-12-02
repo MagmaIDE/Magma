@@ -192,7 +192,9 @@ pub(crate) fn tokenize_command(input: &str) -> Vec<String> {
                 quote = None;
             }
             Some(_) => {
-                if c == '\\' && let Some(next) = chars.next() {
+                if c == '\\'
+                    && let Some(next) = chars.next()
+                {
                     cur.push(next);
                 } else {
                     cur.push(c);

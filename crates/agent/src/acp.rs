@@ -208,7 +208,10 @@ impl AcpClient {
     }
 
     /// Process the `initialize` response from the ACP agent.
-    pub fn handle_initialize_response(&mut self, res: &JsonRpcResponse) -> Result<InitializeResult, String> {
+    pub fn handle_initialize_response(
+        &mut self,
+        res: &JsonRpcResponse,
+    ) -> Result<InitializeResult, String> {
         if let Some(err) = &res.error {
             return Err(format!("ACP initialize failed: {}", err.message));
         }
@@ -223,7 +226,11 @@ impl AcpClient {
     }
 
     /// Build a `session/new` request.
-    pub fn build_session_new_request(&mut self, root_uri: &str, model: Option<&str>) -> JsonRpcRequest {
+    pub fn build_session_new_request(
+        &mut self,
+        root_uri: &str,
+        model: Option<&str>,
+    ) -> JsonRpcRequest {
         let req_id = self.next_req_id;
         self.next_req_id += 1;
 
@@ -236,7 +243,11 @@ impl AcpClient {
     }
 
     /// Build a `session/prompt` request.
-    pub fn build_session_prompt_request(&mut self, session_id: &str, prompt: &str) -> JsonRpcRequest {
+    pub fn build_session_prompt_request(
+        &mut self,
+        session_id: &str,
+        prompt: &str,
+    ) -> JsonRpcRequest {
         let req_id = self.next_req_id;
         self.next_req_id += 1;
 
@@ -270,7 +281,9 @@ impl AcpClient {
             "fs/readFile" => {
                 let path = params.get("path").and_then(Value::as_str).unwrap_or("");
                 match read_file(path) {
-                    Ok(content) => JsonRpcResponse::success(req.id.clone(), json!({ "content": content })),
+                    Ok(content) => {
+                        JsonRpcResponse::success(req.id.clone(), json!({ "content": content }))
+                    }
                     Err(e) => JsonRpcResponse::error(req.id.clone(), -32001, e),
                 }
             }
@@ -296,7 +309,9 @@ impl AcpClient {
                     Err(e) => JsonRpcResponse::error(req.id.clone(), -32003, e),
                 }
             }
-            other => JsonRpcResponse::error(req.id.clone(), -32601, format!("Method not found: {other}")),
+            other => {
+                JsonRpcResponse::error(req.id.clone(), -32601, format!("Method not found: {other}"))
+            }
         }
     }
 }

@@ -6,9 +6,8 @@ use crate::state::Editor;
 use super::super::BackgroundEvent;
 
 pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
-    match event {
-        BackgroundEvent::Vc(event) => handle_vc_event(ed, event),
-        _ => {}
+    if let BackgroundEvent::Vc(event) = event {
+        handle_vc_event(ed, event)
     }
 }
 

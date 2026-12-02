@@ -4,9 +4,9 @@
 //! offers the columns of `users`, `FROM pub.` offers the tables of schema
 //! `pub`.  Nothing here touches the network.
 
-use crate::state::completion::CompletionItem;
 use crate::state::Editor;
-use db::{statement_at, Catalog, CatalogTable, TableKind};
+use crate::state::completion::CompletionItem;
+use db::{Catalog, CatalogTable, TableKind, statement_at};
 
 use crate::completion::MAX_ITEMS;
 
@@ -166,7 +166,12 @@ fn statement_tables(statement: &str) -> Vec<(String, String)> {
     let tokens = tokenize(statement);
     tokens
         .windows(2)
-        .filter(|w| matches!(w[0].to_ascii_lowercase().as_str(), "from" | "join" | "into" | "update"))
+        .filter(|w| {
+            matches!(
+                w[0].to_ascii_lowercase().as_str(),
+                "from" | "join" | "into" | "update"
+            )
+        })
         .map(|w| split_qualified(&w[1]))
         .collect()
 }
@@ -226,7 +231,12 @@ fn table_item(t: &CatalogTable) -> CompletionItem {
     CompletionItem {
         label: t.name.clone(),
         insert: t.name.clone(),
-        kind: if t.kind == TableKind::Table { "table" } else { "view" }.into(),
+        kind: if t.kind == TableKind::Table {
+            "table"
+        } else {
+            "view"
+        }
+        .into(),
         detail: t.schema.clone(),
         filter: t.name.clone(),
         ..Default::default()
@@ -234,10 +244,65 @@ fn table_item(t: &CatalogTable) -> CompletionItem {
 }
 
 const KEYWORDS: &[&str] = &[
-    "select", "from", "where", "insert", "into", "values", "update", "set", "delete", "create",
-    "table", "view", "index", "drop", "alter", "join", "inner", "left", "right", "full", "outer",
-    "cross", "on", "as", "and", "or", "not", "null", "is", "in", "between", "like", "order",
-    "group", "by", "having", "limit", "offset", "union", "all", "distinct", "case", "when",
-    "then", "else", "end", "with", "primary", "key", "foreign", "references", "default",
-    "constraint", "unique", "exists", "count", "sum", "avg", "min", "max", "returning",
+    "select",
+    "from",
+    "where",
+    "insert",
+    "into",
+    "values",
+    "update",
+    "set",
+    "delete",
+    "create",
+    "table",
+    "view",
+    "index",
+    "drop",
+    "alter",
+    "join",
+    "inner",
+    "left",
+    "right",
+    "full",
+    "outer",
+    "cross",
+    "on",
+    "as",
+    "and",
+    "or",
+    "not",
+    "null",
+    "is",
+    "in",
+    "between",
+    "like",
+    "order",
+    "group",
+    "by",
+    "having",
+    "limit",
+    "offset",
+    "union",
+    "all",
+    "distinct",
+    "case",
+    "when",
+    "then",
+    "else",
+    "end",
+    "with",
+    "primary",
+    "key",
+    "foreign",
+    "references",
+    "default",
+    "constraint",
+    "unique",
+    "exists",
+    "count",
+    "sum",
+    "avg",
+    "min",
+    "max",
+    "returning",
 ];

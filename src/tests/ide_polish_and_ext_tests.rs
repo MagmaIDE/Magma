@@ -44,12 +44,7 @@ fn debugger_serializes_hit_condition_and_log_message_in_set_breakpoints() {
     let mut ed = helpers::make_editor();
     ed.debug.add_breakpoint("/repo/src/main.rs".into(), 15);
     set_breakpoint_hit_condition(&mut ed, "/repo/src/main.rs", 15, Some(">= 3".into()));
-    set_breakpoint_log_message(
-        &mut ed,
-        "/repo/src/main.rs",
-        15,
-        Some("hit x={x}".into()),
-    );
+    set_breakpoint_log_message(&mut ed, "/repo/src/main.rs", 15, Some("hit x={x}".into()));
 
     let args = ed.debug.set_breakpoints_args("/repo/src/main.rs");
     let v: serde_json::Value = serde_json::from_str(&args).unwrap();
@@ -75,9 +70,18 @@ fn terminal_parses_osc_title_hyperlinks_shell_markers_and_finds_scrollback() {
     assert_eq!(screen.hyperlinks[0].end_col, 8);
 
     assert_eq!(screen.shell_markers.len(), 4);
-    assert_eq!(screen.shell_markers[0].kind, vt::ShellMarkerKind::PromptStart);
-    assert_eq!(screen.shell_markers[1].kind, vt::ShellMarkerKind::CommandStart);
-    assert_eq!(screen.shell_markers[2].kind, vt::ShellMarkerKind::OutputStart);
+    assert_eq!(
+        screen.shell_markers[0].kind,
+        vt::ShellMarkerKind::PromptStart
+    );
+    assert_eq!(
+        screen.shell_markers[1].kind,
+        vt::ShellMarkerKind::CommandStart
+    );
+    assert_eq!(
+        screen.shell_markers[2].kind,
+        vt::ShellMarkerKind::OutputStart
+    );
     assert_eq!(
         screen.shell_markers[3].kind,
         vt::ShellMarkerKind::CommandFinished(Some(0))

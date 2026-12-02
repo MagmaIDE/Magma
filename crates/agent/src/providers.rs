@@ -7,11 +7,10 @@
 
 use std::sync::Mutex;
 
-
 use crate::auth::{Credential, fetch_account, now_epoch};
 use crate::catalog::{
-    GENERIC_HINTS, ModelInfo, fallback_models, parse_anthropic_models, parse_openai_models,
-    parse_openrouter_models, parse_copilot_models,
+    GENERIC_HINTS, ModelInfo, fallback_models, parse_anthropic_models, parse_copilot_models,
+    parse_openai_models, parse_openrouter_models,
 };
 use crate::http;
 use crate::registry::{AgentProvider, AuthMethodSpec, AuthStyle, ChatTurn, HttpReq, ProviderMeta};
@@ -29,10 +28,16 @@ fn bearer_headers(cred: &Credential) -> Vec<(String, String)> {
 // ── Catalog fetchers ─────────────────────────────────────────────────────────
 
 fn openai_catalog(cred: &Credential) -> Result<Vec<ModelInfo>, String> {
-    let (_, raw) = http::get_json("https://api.openai.com/v1/models", &bearer_headers(cred), TIMEOUT)?;
+    let (_, raw) = http::get_json(
+        "https://api.openai.com/v1/models",
+        &bearer_headers(cred),
+        TIMEOUT,
+    )?;
     let mut models = parse_openai_models(&raw)?;
     // The endpoint also lists audio/image/speech models; keep chat-capable ones.
-    models.retain(|m| m.id.starts_with("gpt") || m.id.starts_with('o') || m.id.starts_with("chatgpt"));
+    models.retain(|m| {
+        m.id.starts_with("gpt") || m.id.starts_with('o') || m.id.starts_with("chatgpt")
+    });
     Ok(models)
 }
 
@@ -42,13 +47,21 @@ fn anthropic_catalog(cred: &Credential) -> Result<Vec<ModelInfo>, String> {
         ("anthropic-version".into(), "2023-06-01".into()),
         ("User-Agent".into(), "magma-agent/0.1".into()),
     ];
-    let (_, raw) = http::get_json("https://api.anthropic.com/v1/models?limit=100", &headers, TIMEOUT)?;
+    let (_, raw) = http::get_json(
+        "https://api.anthropic.com/v1/models?limit=100",
+        &headers,
+        TIMEOUT,
+    )?;
     parse_anthropic_models(&raw)
 }
 
 fn openrouter_catalog(cred: &Credential) -> Result<Vec<ModelInfo>, String> {
     // The key endpoint doubles as credential validation (401 on a bad key).
-    http::get_json("https://openrouter.ai/api/v1/key", &bearer_headers(cred), TIMEOUT)?;
+    http::get_json(
+        "https://openrouter.ai/api/v1/key",
+        &bearer_headers(cred),
+        TIMEOUT,
+    )?;
     let (_, raw) = http::get_json("https://openrouter.ai/api/v1/models", &[], TIMEOUT)?;
     parse_openrouter_models(&raw)
 }
@@ -60,7 +73,10 @@ fn simple_list_catalog(
 ) -> Result<Vec<ModelInfo>, String> {
     match http::get_json(list_url, &bearer_headers(cred), TIMEOUT) {
         Ok((_, raw)) => parse_openai_models(&raw),
-        Err(e) => { logging::error!("providers.rs:63: {e}"); Ok(fallback_models(GENERIC_HINTS, fallback_ids)) }
+        Err(e) => {
+            logging::error!("providers.rs:63: {e}");
+            Ok(fallback_models(GENERIC_HINTS, fallback_ids))
+        }
     }
 }
 
@@ -99,8 +115,8 @@ fn copilot_session_token(app_token: &str) -> Result<String, String> {
         &editor_headers(Some(app_token)),
         TIMEOUT,
     )?;
-    let v: serde_json::Value = serde_json::from_str(&raw)
-        .map_err(|e| format!("copilot token exchange bad JSON: {e}"))?;
+    let v: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|e| format!("copilot token exchange bad JSON: {e}"))?;
     let token = v
         .get("token")
         .and_then(serde_json::Value::as_str)
@@ -111,7 +127,10 @@ fn copilot_session_token(app_token: &str) -> Result<String, String> {
                 .to_string()
         })?
         .to_string();
-    let expires_at = v.get("expires_at").and_then(serde_json::Value::as_u64).unwrap_or(0);
+    let expires_at = v
+        .get("expires_at")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
     if let Ok(mut guard) = CACHE.lock() {
         *guard = Some((token.clone(), expires_at));
     }
@@ -143,7 +162,12 @@ impl AgentProvider for OpenAiCompat {
     }
 
     fn chat_request(&self, turn: &ChatTurn, cred: &Credential) -> Result<HttpReq, String> {
-        Ok(translate::openai_compatible(&self.meta, self.reasoning, turn, cred))
+        Ok(translate::openai_compatible(
+            self.meta,
+            self.reasoning,
+            turn,
+            cred,
+        ))
     }
 
     fn parse_reply(&self, raw: &str) -> Result<(String, Vec<crate::llm::ToolCall>), String> {
@@ -351,7 +375,12 @@ pub static KIMI: OpenAiCompat = OpenAiCompat {
         simple_list_catalog(
             cred,
             "https://api.moonshot.cn/v1/models",
-            &["kimi-k2-turbo-preview", "kimi-k2-0905-preview", "kimi-latest", "moonshot-v1-128k"],
+            &[
+                "kimi-k2-turbo-preview",
+                "kimi-k2-0905-preview",
+                "kimi-latest",
+                "moonshot-v1-128k",
+            ],
         )
     },
 };
@@ -434,7 +463,10 @@ mod tests {
         // No network in unit tests: the exchange fails with a clear error
         // rather than panicking — the loop surfaces it as a session failure.
         let err = COPILOT.chat_request(&turn, &cred).unwrap_err();
-        assert!(err.contains("token exchange") || err.contains("HTTP"), "got: {err}");
+        assert!(
+            err.contains("token exchange") || err.contains("HTTP"),
+            "got: {err}"
+        );
     }
 
     #[test]
@@ -452,8 +484,12 @@ mod tests {
             .iter()
             .find(|p| p.meta().id == "anthropic")
             .map(|p| *p as *const dyn AgentProvider as *const ());
-        let expected = Some(&ANTHROPIC as &dyn AgentProvider as *const dyn AgentProvider as *const ());
-        assert_eq!(registered, expected, "registry must hand out the same object");
+        let expected =
+            Some(&ANTHROPIC as &dyn AgentProvider as *const dyn AgentProvider as *const ());
+        assert_eq!(
+            registered, expected,
+            "registry must hand out the same object"
+        );
     }
 
     #[test]
@@ -470,7 +506,12 @@ mod tests {
         for p in providers() {
             for m in p.meta().auth_methods {
                 if m.id == "api-key" {
-                    assert!(m.key_url.starts_with("https://"), "{}: {}", p.meta().id, m.key_url);
+                    assert!(
+                        m.key_url.starts_with("https://"),
+                        "{}: {}",
+                        p.meta().id,
+                        m.key_url
+                    );
                 }
             }
         }

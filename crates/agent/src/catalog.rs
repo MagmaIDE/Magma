@@ -75,11 +75,11 @@ impl ModelInfo {
 
 /// "128000" → "128k", "1048576" → "1.0M".
 pub fn format_tokens(n: u64) -> String {
-    if n >= 1_000_000 && n % 1_000_000 == 0 {
+    if n >= 1_000_000 && n.is_multiple_of(1_000_000) {
         format!("{}M", n / 1_000_000)
     } else if n >= 1_000_000 {
         format!("{:.1}M", n as f64 / 1_000_000.0)
-    } else if n >= 1_000 && n % 1_000 == 0 {
+    } else if n >= 1_000 && n.is_multiple_of(1_000) {
         format!("{}k", n / 1_000)
     } else {
         n.to_string()
@@ -136,24 +136,120 @@ pub struct Hint {
 }
 
 const OPENAI_HINTS: &[Hint] = &[
-    Hint { matches: "gpt-5.1", display: "GPT-5.1", context: 400_000, reasoning: HintReasoning::Effort { minimal: true }, tools: true, image: true, note: "" },
-    Hint { matches: "gpt-5", display: "GPT-5", context: 400_000, reasoning: HintReasoning::Effort { minimal: true }, tools: true, image: true, note: "" },
-    Hint { matches: "gpt-4.1", display: "GPT-4.1", context: 1_047_576, reasoning: HintReasoning::None, tools: true, image: true, note: "" },
-    Hint { matches: "gpt-4o", display: "GPT-4o", context: 128_000, reasoning: HintReasoning::None, tools: true, image: true, note: "" },
-    Hint { matches: "o4-mini", display: "o4-mini", context: 200_000, reasoning: HintReasoning::Effort { minimal: false }, tools: true, image: true, note: "" },
-    Hint { matches: "o3", display: "o3", context: 200_000, reasoning: HintReasoning::Effort { minimal: false }, tools: true, image: true, note: "" },
-    Hint { matches: "o1", display: "o1", context: 200_000, reasoning: HintReasoning::Effort { minimal: false }, tools: true, image: false, note: "" },
+    Hint {
+        matches: "gpt-5.1",
+        display: "GPT-5.1",
+        context: 400_000,
+        reasoning: HintReasoning::Effort { minimal: true },
+        tools: true,
+        image: true,
+        note: "",
+    },
+    Hint {
+        matches: "gpt-5",
+        display: "GPT-5",
+        context: 400_000,
+        reasoning: HintReasoning::Effort { minimal: true },
+        tools: true,
+        image: true,
+        note: "",
+    },
+    Hint {
+        matches: "gpt-4.1",
+        display: "GPT-4.1",
+        context: 1_047_576,
+        reasoning: HintReasoning::None,
+        tools: true,
+        image: true,
+        note: "",
+    },
+    Hint {
+        matches: "gpt-4o",
+        display: "GPT-4o",
+        context: 128_000,
+        reasoning: HintReasoning::None,
+        tools: true,
+        image: true,
+        note: "",
+    },
+    Hint {
+        matches: "o4-mini",
+        display: "o4-mini",
+        context: 200_000,
+        reasoning: HintReasoning::Effort { minimal: false },
+        tools: true,
+        image: true,
+        note: "",
+    },
+    Hint {
+        matches: "o3",
+        display: "o3",
+        context: 200_000,
+        reasoning: HintReasoning::Effort { minimal: false },
+        tools: true,
+        image: true,
+        note: "",
+    },
+    Hint {
+        matches: "o1",
+        display: "o1",
+        context: 200_000,
+        reasoning: HintReasoning::Effort { minimal: false },
+        tools: true,
+        image: false,
+        note: "",
+    },
 ];
 
 pub const GENERIC_HINTS: &[Hint] = &[
     // DeepSeek
-    Hint { matches: "deepseek-reasoner", display: "DeepSeek Reasoner", context: 128_000, reasoning: HintReasoning::None, tools: true, image: false, note: "" },
-    Hint { matches: "deepseek-chat", display: "DeepSeek Chat", context: 128_000, reasoning: HintReasoning::None, tools: true, image: false, note: "" },
+    Hint {
+        matches: "deepseek-reasoner",
+        display: "DeepSeek Reasoner",
+        context: 128_000,
+        reasoning: HintReasoning::None,
+        tools: true,
+        image: false,
+        note: "",
+    },
+    Hint {
+        matches: "deepseek-chat",
+        display: "DeepSeek Chat",
+        context: 128_000,
+        reasoning: HintReasoning::None,
+        tools: true,
+        image: false,
+        note: "",
+    },
     // Kimi / Moonshot
-    Hint { matches: "kimi-k2", display: "Kimi K2", context: 256_000, reasoning: HintReasoning::None, tools: true, image: false, note: "" },
-    Hint { matches: "moonshot", display: "Moonshot", context: 128_000, reasoning: HintReasoning::None, tools: true, image: false, note: "" },
+    Hint {
+        matches: "kimi-k2",
+        display: "Kimi K2",
+        context: 256_000,
+        reasoning: HintReasoning::None,
+        tools: true,
+        image: false,
+        note: "",
+    },
+    Hint {
+        matches: "moonshot",
+        display: "Moonshot",
+        context: 128_000,
+        reasoning: HintReasoning::None,
+        tools: true,
+        image: false,
+        note: "",
+    },
     // Z.ai GLM
-    Hint { matches: "glm", display: "GLM", context: 128_000, reasoning: HintReasoning::Toggle, tools: true, image: false, note: "" },
+    Hint {
+        matches: "glm",
+        display: "GLM",
+        context: 128_000,
+        reasoning: HintReasoning::Toggle,
+        tools: true,
+        image: false,
+        note: "",
+    },
 ];
 
 fn expand_reasoning(kind: HintReasoning) -> ReasoningSupport {
@@ -222,7 +318,7 @@ pub fn parse_openai_models(raw: &str) -> Result<Vec<ModelInfo>, String> {
         .filter_map(|m| m.get("id").and_then(Value::as_str))
         .map(|id| enrich(OPENAI_HINTS, id))
         .collect();
-    out.sort_by(|a, b| a.display.to_lowercase().cmp(&b.display.to_lowercase()));
+    out.sort_by_key(|a| a.display.to_lowercase());
     Ok(out)
 }
 
@@ -240,10 +336,7 @@ pub fn parse_anthropic_models(raw: &str) -> Result<Vec<ModelInfo>, String> {
         .iter()
         .filter_map(|m| {
             let id = m.get("id").and_then(Value::as_str)?;
-            let display = m
-                .get("display_name")
-                .and_then(Value::as_str)
-                .unwrap_or(id);
+            let display = m.get("display_name").and_then(Value::as_str).unwrap_or(id);
             let thinking = supports_thinking(id);
             let mut info = ModelInfo {
                 id: id.into(),
@@ -265,7 +358,7 @@ pub fn parse_anthropic_models(raw: &str) -> Result<Vec<ModelInfo>, String> {
             Some(info)
         })
         .collect();
-    out.sort_by(|a, b| a.display.to_lowercase().cmp(&b.display.to_lowercase()));
+    out.sort_by_key(|a| a.display.to_lowercase());
     Ok(out)
 }
 
@@ -304,7 +397,7 @@ pub fn parse_openrouter_models(raw: &str) -> Result<Vec<ModelInfo>, String> {
                 .and_then(Value::as_str)
                 .unwrap_or(id)
                 .split(':')
-                .last()
+                .next_back()
                 .unwrap_or(id)
                 .trim()
                 .to_string();
@@ -345,7 +438,7 @@ pub fn parse_openrouter_models(raw: &str) -> Result<Vec<ModelInfo>, String> {
             })
         })
         .collect();
-    out.sort_by(|a, b| a.display.to_lowercase().cmp(&b.display.to_lowercase()));
+    out.sort_by_key(|a| a.display.to_lowercase());
     Ok(out)
 }
 
@@ -417,7 +510,7 @@ pub fn parse_copilot_models(raw: &str) -> Result<Vec<ModelInfo>, String> {
             })
         })
         .collect();
-    out.sort_by(|a, b| a.display.to_lowercase().cmp(&b.display.to_lowercase()));
+    out.sort_by_key(|a| a.display.to_lowercase());
     Ok(out)
 }
 
@@ -447,9 +540,16 @@ mod tests {
         assert_eq!(levels[0].id, "minimal");
         assert_eq!(levels.iter().last().unwrap().label, "High");
         let o3 = models.iter().find(|m| m.id == "o3").unwrap();
-        assert_eq!(o3.reasoning.levels()[0].id, "low", "o-series has no minimal");
+        assert_eq!(
+            o3.reasoning.levels()[0].id,
+            "low",
+            "o-series has no minimal"
+        );
         let whisper = models.iter().find(|m| m.id == "whisper-1").unwrap();
-        assert_eq!(whisper.display, "whisper-1", "unknown ids degrade to themselves");
+        assert_eq!(
+            whisper.display, "whisper-1",
+            "unknown ids degrade to themselves"
+        );
         assert!(whisper.reasoning.levels().is_empty());
     }
 
@@ -474,8 +574,10 @@ mod tests {
         let budgets = sonnet.reasoning.levels();
         assert_eq!(budgets.len(), 3);
         assert_eq!(budgets[0].param, "2048", "budget travels in param");
-        assert!(sonnet.max_output.unwrap_or(0) > budgets[2].param.parse::<u64>().unwrap(),
-            "max output must exceed the largest thinking budget");
+        assert!(
+            sonnet.max_output.unwrap_or(0) > budgets[2].param.parse::<u64>().unwrap(),
+            "max output must exceed the largest thinking budget"
+        );
         let haiku35 = models
             .iter()
             .find(|m| m.id == "claude-3-5-haiku-latest")
@@ -503,7 +605,10 @@ mod tests {
         assert_eq!(glm.reasoning.levels()[0].id, "minimal");
         assert_eq!(glm.context_window, Some(200_000));
         assert_eq!(glm.max_output, Some(96_000));
-        let deepseek = models.iter().find(|m| m.id.ends_with("deepseek-chat")).unwrap();
+        let deepseek = models
+            .iter()
+            .find(|m| m.id.ends_with("deepseek-chat"))
+            .unwrap();
         assert!(!deepseek.image_input);
         assert_eq!(deepseek.note, "free");
         assert!(deepseek.reasoning.levels().is_empty());
@@ -523,7 +628,11 @@ mod tests {
              "capabilities":{"type":"embedding","supports":{}},"policy":{"state":"active"}}
         ]}"#;
         let models = parse_copilot_models(raw).unwrap();
-        assert_eq!(models.len(), 1, "entitlements and type gate the list: {models:?}");
+        assert_eq!(
+            models.len(),
+            1,
+            "entitlements and type gate the list: {models:?}"
+        );
         let gpt5 = &models[0];
         assert_eq!(gpt5.display, "GPT-5");
         assert!(gpt5.tools);

@@ -5,9 +5,9 @@
 //! transactions grouped explicitly; save state is revision-based.
 
 mod breakpoint_anchors;
-mod decor_view;
-pub mod buffer;
 pub mod budget;
+pub mod buffer;
+mod decor_view;
 pub mod decoration;
 pub mod diagnostic;
 pub mod marks;

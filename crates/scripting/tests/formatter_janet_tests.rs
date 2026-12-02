@@ -1,10 +1,10 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 // `tr` reads stdin and writes stdout, so it doubles as a deterministic
 // fake formatter: [:lower:] → [:upper:] visibly rewrites the text.
-const UPPER: &str = r#"(formatter/register "zzf" {:command "tr" :args @["[:lower:]" "[:upper:]"]})"#;
+const UPPER: &str =
+    r#"(formatter/register "zzf" {:command "tr" :args @["[:lower:]" "[:upper:]"]})"#;
 
 #[test]
 fn registered_formatter_runs_over_text() {
@@ -24,8 +24,8 @@ fn failing_formatter_keeps_text_and_reports_once() {
             scripting::eval(r#"(formatter/register "zzfail" {:command "false" :args @[]})"#),
             "ok"
         );
-        let got = scripting::eval_result(r#"(formatter/format "zzfail" "keep me")"#)
-            .unwrap_or_default();
+        let got =
+            scripting::eval_result(r#"(formatter/format "zzfail" "keep me")"#).unwrap_or_default();
         assert_eq!(got, r#""keep me""#, "a failed format leaves the text alone");
         let card = scripting::eval_result(
             r#"(let [n (first (notifications))]
@@ -100,13 +100,7 @@ fn format_on_save_respects_the_option() {
         ))
         .unwrap();
         ed.dispatch_events_scoped();
-        let text = ed
-            .buffers
-            .get(buf)
-            .unwrap()
-            .lock()
-            .unwrap()
-            .slice(0, 3);
+        let text = ed.buffers.get(buf).unwrap().lock().unwrap().slice(0, 3);
         assert_eq!(text, "abc", "no format-on-save option, no rewrite");
 
         // Option set: the same event now formats.
@@ -121,7 +115,10 @@ fn format_on_save_respects_the_option() {
             (buf.slice(0, 3), buf.read_only)
         };
         assert_eq!(text, "ABC", "format-on-save rewrote the buffer");
-        assert!(!read_only, "formatting a writable buffer must not mark it read-only");
+        assert!(
+            !read_only,
+            "formatting a writable buffer must not mark it read-only"
+        );
     });
 }
 
@@ -131,12 +128,10 @@ fn format_on_save_respects_the_option() {
 #[test]
 fn before_save_mutations_are_what_gets_written() {
     janet_test!(ed, {
-        let tmp = std::env::temp_dir().join(format!(
-            "magma_fmt_save_{}.txt",
-            std::process::id()
-        ));
+        let tmp = std::env::temp_dir().join(format!("magma_fmt_save_{}.txt", std::process::id()));
         let path = tmp.to_str().unwrap().replace('\\', "/");
-        let key = ed.view_tree
+        let key = ed
+            .view_tree
             .focused_window()
             .and_then(|wid| ed.view_tree.buffer(wid))
             .unwrap();
@@ -152,7 +147,10 @@ fn before_save_mutations_are_what_gets_written() {
         let written = std::fs::read_to_string(&tmp).unwrap_or_default();
         // The helper editor's buffer is empty; the hook appends "!" and the
         // write must contain the hook's output, not the pre-hook snapshot.
-        assert_eq!(written, "!", "the hook's mutation must be what gets written");
+        assert_eq!(
+            written, "!",
+            "the hook's mutation must be what gets written"
+        );
         std::fs::remove_file(&tmp).ok();
     });
 }
@@ -164,10 +162,7 @@ fn save_buffer_from_rust_dispatches_before_save_inside_editor_scope() {
     ed.runtime = Some(Box::new(scripting::JanetRuntime::new()));
     scripting::init(&mut ed);
 
-    let tmp = std::env::temp_dir().join(format!(
-        "magma_rust_save_{}.txt",
-        std::process::id()
-    ));
+    let tmp = std::env::temp_dir().join(format!("magma_rust_save_{}.txt", std::process::id()));
     let path = tmp.to_str().unwrap().replace('\\', "/");
     let key = helpers::focused_key(&ed);
     ed.buffers.get(key).unwrap().lock().unwrap().path = Some(path.clone());

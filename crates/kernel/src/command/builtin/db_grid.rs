@@ -403,10 +403,10 @@ fn build_batch(
     if staged.insert_row {
         let mut values = Vec::new();
         for (row, col, value) in &staged.cells {
-            if *row >= fetched_rows {
-                if let Some(field) = fields.get(*col) {
-                    values.push((field.name.clone(), value.clone()));
-                }
+            if *row >= fetched_rows
+                && let Some(field) = fields.get(*col)
+            {
+                values.push((field.name.clone(), value.clone()));
             }
         }
         batch.push(MutationOp::Insert { values });

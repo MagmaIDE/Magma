@@ -17,7 +17,9 @@ pub fn detect_dev_server_url(line: &str) -> Option<String> {
         if let Some(start) = line.find(prefix) {
             let rest = &line[start..];
             let end = rest
-                .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ')' | ']' | '>' | ','))
+                .find(|c: char| {
+                    c.is_whitespace() || matches!(c, '"' | '\'' | ')' | ']' | '>' | ',')
+                })
                 .unwrap_or(rest.len());
             let url = rest[..end].trim_end_matches('/');
             if url.len() > prefix.len() {
@@ -112,12 +114,18 @@ pub fn render_markdown_preview(md: &str) -> String {
             if lang == "mermaid" {
                 html.push_str("<div class=\"mermaid\">\n");
             } else {
-                html.push_str(&format!("<pre><code class=\"lang-{}\">", escape_html(&lang)));
+                html.push_str(&format!(
+                    "<pre><code class=\"lang-{}\">",
+                    escape_html(&lang)
+                ));
             }
             in_code = Some(lang);
             continue;
         }
-        if let Some(item) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
+        if let Some(item) = trimmed
+            .strip_prefix("- ")
+            .or_else(|| trimmed.strip_prefix("* "))
+        {
             if !in_list {
                 html.push_str("<ul>\n");
                 in_list = true;

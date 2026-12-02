@@ -153,11 +153,13 @@ pub(crate) fn candidate_words(editor: &mut Editor, buf_id: usize) -> Option<Arc<
                         break;
                     }
                 }
-                logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::BufferWords {
-                    buf_key: buf_id,
-                    revision,
-                    words: words.into_iter().collect(),
-                }));
+                logging::LogErr::log_warn(sender.send(
+                    crate::runtime::BackgroundEvent::BufferWords {
+                        buf_key: buf_id,
+                        revision,
+                        words: words.into_iter().collect(),
+                    },
+                ));
             },
         );
     }

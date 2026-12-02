@@ -44,11 +44,25 @@ fn compute_drop_zone(
     if (min_edge - dl).abs() < 1e-6 {
         (DropZone::Left, px, py, pw * 0.5, ph, "Split Left")
     } else if (min_edge - dr).abs() < 1e-6 {
-        (DropZone::Right, px + pw * 0.5, py, pw * 0.5, ph, "Split Right")
+        (
+            DropZone::Right,
+            px + pw * 0.5,
+            py,
+            pw * 0.5,
+            ph,
+            "Split Right",
+        )
     } else if (min_edge - dt).abs() < 1e-6 {
         (DropZone::Top, px, py, pw, ph * 0.5, "Split Up")
     } else {
-        (DropZone::Bottom, px, py + ph * 0.5, pw, ph * 0.5, "Split Down")
+        (
+            DropZone::Bottom,
+            px,
+            py + ph * 0.5,
+            pw,
+            ph * 0.5,
+            "Split Down",
+        )
     }
 }
 
@@ -168,6 +182,20 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
+        app.on_split_divider_dragged(move |split_id, ratio| {
+            let mut s = state.borrow_mut();
+            if split_id > 0 && s.editor.view_tree.set_split_ratio(split_id as u64, ratio) {
+                s.editor
+                    .invalidation
+                    .mark(kernel::render::damage::DirtyMask::ALL);
+                s.editor.frame_dirty = true;
+                refresh(&weak, &mut s);
+            }
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
         app.on_tree_file_drag_moved(move |path, abs_x, abs_y| {
             let Some(app) = weak.upgrade() else {
                 return;
@@ -275,10 +303,25 @@ mod tests {
 
     #[test]
     fn drop_zones_classify_edges_and_center() {
-        assert_eq!(compute_drop_zone(10.0, 50.0, 0.0, 0.0, 100.0, 100.0).0, DropZone::Left);
-        assert_eq!(compute_drop_zone(90.0, 50.0, 0.0, 0.0, 100.0, 100.0).0, DropZone::Right);
-        assert_eq!(compute_drop_zone(50.0, 10.0, 0.0, 0.0, 100.0, 100.0).0, DropZone::Top);
-        assert_eq!(compute_drop_zone(50.0, 90.0, 0.0, 0.0, 100.0, 100.0).0, DropZone::Bottom);
-        assert_eq!(compute_drop_zone(50.0, 50.0, 0.0, 0.0, 100.0, 100.0).0, DropZone::Center);
+        assert_eq!(
+            compute_drop_zone(10.0, 50.0, 0.0, 0.0, 100.0, 100.0).0,
+            DropZone::Left
+        );
+        assert_eq!(
+            compute_drop_zone(90.0, 50.0, 0.0, 0.0, 100.0, 100.0).0,
+            DropZone::Right
+        );
+        assert_eq!(
+            compute_drop_zone(50.0, 10.0, 0.0, 0.0, 100.0, 100.0).0,
+            DropZone::Top
+        );
+        assert_eq!(
+            compute_drop_zone(50.0, 90.0, 0.0, 0.0, 100.0, 100.0).0,
+            DropZone::Bottom
+        );
+        assert_eq!(
+            compute_drop_zone(50.0, 50.0, 0.0, 0.0, 100.0, 100.0).0,
+            DropZone::Center
+        );
     }
 }

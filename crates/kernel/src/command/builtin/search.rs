@@ -132,13 +132,15 @@ pub(super) fn register(editor: &mut Editor) {
         "Replace the next match of the pattern in the focused buffer",
         vec![
             crate::command::args::ArgSpec::new("pattern", crate::command::args::ArgType::String),
-            crate::command::args::ArgSpec::new("replacement", crate::command::args::ArgType::String),
+            crate::command::args::ArgSpec::new(
+                "replacement",
+                crate::command::args::ArgType::String,
+            ),
         ],
         |editor, args| {
             let (pattern, replacement) = search_args(args)?;
             let regex = args.get("regex").and_then(|a| a.as_bool()).unwrap_or(false);
-            let replaced =
-                super::search_query::replace_next(editor, pattern, replacement, regex)?;
+            let replaced = super::search_query::replace_next(editor, pattern, replacement, regex)?;
             if replaced {
                 let regex_mode = editor.search.regex;
                 search_buffer(editor, pattern, true, regex_mode)?;
@@ -152,12 +154,15 @@ pub(super) fn register(editor: &mut Editor) {
         "Replace every match of the pattern in the focused buffer (one undo step)",
         vec![
             crate::command::args::ArgSpec::new("pattern", crate::command::args::ArgType::String),
-            crate::command::args::ArgSpec::new("replacement", crate::command::args::ArgType::String),
+            crate::command::args::ArgSpec::new(
+                "replacement",
+                crate::command::args::ArgType::String,
+            ),
         ],
         |editor, args| {
             let (pattern, replacement) = search_args(args)?;
             let regex = args.get("regex").and_then(|a| a.as_bool()).unwrap_or(false);
-            let count = super::search_query::replace_all(editor, &pattern, &replacement, regex)?;
+            let count = super::search_query::replace_all(editor, pattern, replacement, regex)?;
             if count == 0 {
                 editor.show_message(
                     crate::state::MessageKind::Info,
@@ -244,7 +249,12 @@ pub(super) fn register(editor: &mut Editor) {
 
 /// The find-bar entry point: compile (smart case), highlight every match,
 /// jump to the first one at/after the cursor, and record the match count.
-fn search_buffer(editor: &mut Editor, pattern: &str, forward: bool, regex_mode: bool) -> CommandResult {
+fn search_buffer(
+    editor: &mut Editor,
+    pattern: &str,
+    forward: bool,
+    regex_mode: bool,
+) -> CommandResult {
     if pattern.is_empty() {
         editor.search.pattern = None;
         editor.search.last_match_count = 0;
@@ -291,9 +301,9 @@ fn search_buffer(editor: &mut Editor, pattern: &str, forward: bool, regex_mode: 
     Ok(())
 }
 
-fn search_args<'a>(
-    args: &'a std::collections::HashMap<String, crate::command::args::ArgValue>,
-) -> Result<(&'a str, &'a str), String> {
+fn search_args(
+    args: &std::collections::HashMap<String, crate::command::args::ArgValue>,
+) -> Result<(&str, &str), String> {
     let pattern = args
         .get("pattern")
         .and_then(|a| a.as_string())

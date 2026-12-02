@@ -233,7 +233,7 @@ pub fn accept(editor: &mut Editor) {
 /// Returns the index of the first visible item plus the slice to render.
 pub fn popup_window(items: &[CompletionItem], idx: usize) -> (usize, &[CompletionItem]) {
     let max_start = items.len().saturating_sub(POPUP_ROWS);
-    let start = idx.checked_sub(POPUP_ROWS - 1).unwrap_or(0).min(max_start);
+    let start = idx.saturating_sub(POPUP_ROWS - 1).min(max_start);
     (start, &items[start..(start + POPUP_ROWS).min(items.len())])
 }
 

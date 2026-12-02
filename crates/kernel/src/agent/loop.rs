@@ -15,6 +15,7 @@ use crate::event::keys;
 use crate::state::Editor;
 use crate::state::MessageKind;
 
+use super::AgentMode;
 use super::TranscriptEntry;
 use super::checkpoints::{
     approval_key, build_approval_preview, persist_sessions, snapshot_before_edit,
@@ -22,12 +23,11 @@ use super::checkpoints::{
 use super::connections;
 use super::context::EditorContextProvider;
 use super::llm::{self, ToolCall};
+pub use super::tools::execute_tool;
 use super::tools::{
     execute_tool_in_session, record_side_effects, requires_approval_for_editor, tool_summary,
 };
-pub use super::tools::execute_tool;
 use super::types::{AgentContext, ContextProvider, PlanStep, Planner};
-use super::AgentMode;
 
 /// Maximum model round-trips per session.
 pub use super::MAX_TURNS;
@@ -47,12 +47,10 @@ pub fn start_session_with_mode(
 ) -> Result<u64, String> {
     let resolved = connections::resolve_chat(ed).ok();
     let session_id = match &resolved {
-        Some(chat) => ed.agent.create_session_with_mode(
-            prompt,
-            chat.provider.meta().id,
-            &chat.model.id,
-            mode,
-        ),
+        Some(chat) => {
+            ed.agent
+                .create_session_with_mode(prompt, chat.provider.meta().id, &chat.model.id, mode)
+        }
         None => ed.agent.create_session_with_mode(prompt, "", "", mode),
     };
     let ctx = EditorContextProvider.gather(ed);
@@ -270,14 +268,9 @@ pub fn start_turn(ed: &mut Editor, session_id: u64) -> Result<(), String> {
                         }
                     }
                 }
-                agent::http::post_json(
-                    &req.url,
-                    &req.headers,
-                    &req.body,
-                    agent::http::CHAT_TIMEOUT,
-                )
-                .and_then(|(_, raw)| provider.parse_reply(&raw))
-                .map(|(t, c)| (t, String::new(), c, 0, 0))
+                agent::http::post_json(&req.url, &req.headers, &req.body, agent::http::CHAT_TIMEOUT)
+                    .and_then(|(_, raw)| provider.parse_reply(&raw))
+                    .map(|(t, c)| (t, String::new(), c, 0, 0))
             });
         let (content, thinking, calls, input_tokens, output_tokens, error) = match outcome {
             Ok((text, thinking, calls, in_tok, out_tok)) => {
@@ -477,14 +470,12 @@ fn spawn_async_shell_tool(
                 Err(e) => format!("error executing '{cmd}': {e}"),
             }
         };
-        logging::LogErr::log_warn(sender.send(
-            crate::runtime::BackgroundEvent::AgentToolDone {
-                session_id,
-                call_id,
-                output,
-                queued_json,
-            },
-        ));
+        logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::AgentToolDone {
+            session_id,
+            call_id,
+            output,
+            queued_json,
+        }));
     });
     true
 }
@@ -544,7 +535,8 @@ fn process_calls(ed: &mut Editor, session_id: u64, calls: Vec<ToolCall>) {
             && !ed.agent.is_allowed_for_session(session_id, &key);
         if needs_approval {
             if !results.is_empty() {
-                ed.agent.append_messages(session_id, std::mem::take(&mut results));
+                ed.agent
+                    .append_messages(session_id, std::mem::take(&mut results));
             }
             let queued: Vec<ToolCall> = calls[i + 1..].to_vec();
             let (kind, file_path, diff_preview) = build_approval_preview(ed, call);
@@ -570,7 +562,8 @@ fn process_calls(ed: &mut Editor, session_id: u64, calls: Vec<ToolCall>) {
         }
         if is_shell_tool(&call.name) && ed.background.is_some() {
             if !results.is_empty() {
-                ed.agent.append_messages(session_id, std::mem::take(&mut results));
+                ed.agent
+                    .append_messages(session_id, std::mem::take(&mut results));
             }
             let queued: Vec<ToolCall> = calls[i + 1..].to_vec();
             if spawn_async_shell_tool(ed, session_id, call, &queued) {
@@ -639,11 +632,7 @@ pub fn resolve_approval(ed: &mut Editor, approve: bool) -> bool {
 
 /// Resolve the pending approval, optionally allowing matching calls for the
 /// remainder of the session (`allow_session = true`).
-pub fn resolve_approval_with_policy(
-    ed: &mut Editor,
-    approve: bool,
-    allow_session: bool,
-) -> bool {
+pub fn resolve_approval_with_policy(ed: &mut Editor, approve: bool, allow_session: bool) -> bool {
     resolve_approval_with_feedback(ed, approve, allow_session, None)
 }
 
@@ -672,10 +661,11 @@ pub fn resolve_approval_with_feedback(
         if allow_session {
             ed.agent.allow_for_session(session_id, approval_key(&call));
         }
-        if is_shell_tool(&call.name) && ed.background.is_some() {
-            if spawn_async_shell_tool(ed, session_id, &call, &queued) {
-                return true;
-            }
+        if is_shell_tool(&call.name)
+            && ed.background.is_some()
+            && spawn_async_shell_tool(ed, session_id, &call, &queued)
+        {
+            return true;
         }
         snapshot_before_edit(ed, session_id, &call);
         let output = execute_tool_in_session(ed, session_id, &call);
@@ -790,10 +780,10 @@ fn run_builtin_session(
                 format!("ok: {}", step.description)
             };
 
-            logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::AgentStepResult {
-                session_id,
-                output,
-            }));
+            logging::LogErr::log_warn(
+                sender
+                    .send(crate::runtime::BackgroundEvent::AgentStepResult { session_id, output }),
+            );
         }
 
         let result = if plan.steps.is_empty() {
@@ -802,7 +792,9 @@ fn run_builtin_session(
             format!("{} step(s) completed", plan.steps.len())
         };
 
-        logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::AgentResult { session_id, result }));
+        logging::LogErr::log_warn(
+            sender.send(crate::runtime::BackgroundEvent::AgentResult { session_id, result }),
+        );
     });
     Ok(())
 }

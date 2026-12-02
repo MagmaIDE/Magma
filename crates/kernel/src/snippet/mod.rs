@@ -14,14 +14,11 @@ use crate::state::Editor;
 /// the `-mode` suffix stripped, or None for non-language buffers.
 fn language_of(editor: &Editor) -> Option<String> {
     let buf_id = crate::input::focused_buffer_id(editor);
-    editor
-        .buffers
-        .get(buf_id)
-        .and_then(|arc| {
-            let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
-            let name = buf.major_mode.name().to_string();
-            name.strip_suffix("-mode").map(|s| s.to_string())
-        })
+    editor.buffers.get(buf_id).and_then(|arc| {
+        let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+        let name = buf.major_mode.name().to_string();
+        name.strip_suffix("-mode").map(|s| s.to_string())
+    })
 }
 
 /// Expand a trigger: registered snippets first (language-scoped beats
@@ -45,10 +42,13 @@ pub fn register_snippet(
     language: Option<String>,
     description: Option<String>,
 ) {
-    editor.snippet.registry.register(crate::state::snippet::Snippet {
-        trigger,
-        body,
-        language,
-        description,
-    });
+    editor
+        .snippet
+        .registry
+        .register(crate::state::snippet::Snippet {
+            trigger,
+            body,
+            language,
+            description,
+        });
 }

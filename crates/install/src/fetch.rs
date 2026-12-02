@@ -82,7 +82,8 @@ pub fn decompress_gz(src: &Path, dest: &Path) -> Result<(), String> {
     let input = fs::File::open(src).map_err(|e| format!("cannot open {}: {e}", src.display()))?;
     let mut decoder = flate2::read::GzDecoder::new(input);
     if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
     }
     let mut out =
         fs::File::create(dest).map_err(|e| format!("cannot create {}: {e}", dest.display()))?;
@@ -95,10 +96,9 @@ pub fn untar_gz(src: &Path, dest_dir: &Path) -> Result<(), String> {
     let input = fs::File::open(src).map_err(|e| format!("cannot open {}: {e}", src.display()))?;
     let gz = flate2::read::GzDecoder::new(input);
     let mut archive = tar::Archive::new(gz);
-    fs::create_dir_all(dest_dir).map_err(|e| format!("cannot create {}: {e}", dest_dir.display()))?;
-    archive
-        .unpack(dest_dir)
-        .map_err(|e| format!("unpack: {e}"))
+    fs::create_dir_all(dest_dir)
+        .map_err(|e| format!("cannot create {}: {e}", dest_dir.display()))?;
+    archive.unpack(dest_dir).map_err(|e| format!("unpack: {e}"))
 }
 
 /// Make a file executable (no-op without permission bits on non-Unix).
@@ -179,10 +179,7 @@ mod tests {
             fs::create_dir_all(nested.join("bin")).unwrap();
             fs::write(nested.join("bin").join("taplo"), b"bin").unwrap();
             builder
-                .append_path_with_name(
-                    nested.join("bin").join("taplo"),
-                    "taplo-0.10.0/bin/taplo",
-                )
+                .append_path_with_name(nested.join("bin").join("taplo"), "taplo-0.10.0/bin/taplo")
                 .unwrap();
             builder.into_inner().unwrap().finish().unwrap();
         }

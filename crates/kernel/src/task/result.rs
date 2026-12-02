@@ -266,7 +266,11 @@ pub fn fallback_parse(input: &TaskParseInput, cwd: &Path) -> TaskResult {
         let summary = if warn_count > 0 {
             format!(
                 "{warn_count} {} · {dur}",
-                if warn_count == 1 { "warning" } else { "warnings" }
+                if warn_count == 1 {
+                    "warning"
+                } else {
+                    "warnings"
+                }
             )
         } else {
             dur

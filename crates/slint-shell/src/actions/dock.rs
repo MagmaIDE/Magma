@@ -401,26 +401,15 @@ fn refresh_git_history(s: &mut AppState) {
         s.message = format!("no repo in {}", dir.display());
         return;
     };
-    match kernel::vc::run_cmd(
-        &root,
-        "git",
-        &["log", "-30", "--pretty=format:%h|%an|%ad|%s"],
-    ) {
-        Ok(out) => {
-            s.git_history = out
-                .lines()
-                .filter_map(|line| {
-                    let mut parts = line.splitn(4, '|');
-                    let hash = parts.next()?.to_string();
-                    let author = parts.next().unwrap_or("").to_string();
-                    let date = parts.next().unwrap_or("").to_string();
-                    let message = parts.next().unwrap_or("").to_string();
-                    Some(GitHistoryRow {
-                        hash: hash.into(),
-                        author: author.into(),
-                        date: date.into(),
-                        message: message.into(),
-                    })
+    match kernel::vc::git_log(&root, 30) {
+        Ok(entries) => {
+            s.git_history = entries
+                .into_iter()
+                .map(|e| GitHistoryRow {
+                    hash: e.hash.into(),
+                    author: e.author.into(),
+                    date: e.date.into(),
+                    message: e.message.into(),
                 })
                 .collect();
             if s.git_history.is_empty() {
@@ -428,7 +417,7 @@ fn refresh_git_history(s: &mut AppState) {
                     hash: "empty".into(),
                     author: root.display().to_string().into(),
                     date: "".into(),
-                    message: out.into(),
+                    message: "no commits".into(),
                 });
             }
         }

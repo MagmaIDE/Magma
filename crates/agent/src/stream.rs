@@ -130,7 +130,10 @@ impl AnthropicStreamAcc {
         let kind = v.get("type").and_then(Value::as_str).unwrap_or("");
         match kind {
             "message_start" => {
-                if let Some(i) = v.pointer("/message/usage/input_tokens").and_then(Value::as_u64) {
+                if let Some(i) = v
+                    .pointer("/message/usage/input_tokens")
+                    .and_then(Value::as_u64)
+                {
                     self.input_tokens = i;
                 }
             }
@@ -144,8 +147,16 @@ impl AnthropicStreamAcc {
                 if let Some(cb) = v.get("content_block")
                     && cb.get("type").and_then(Value::as_str) == Some("tool_use")
                 {
-                    let id = cb.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-                    let name = cb.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+                    let id = cb
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    let name = cb
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
                     self.calls.insert(idx, (id, name, String::new()));
                 }
             }
@@ -237,10 +248,9 @@ mod tests {
             r#"{"choices":[{"delta":{"content":"Hello "}}]}"#,
             &mut |c| chunks.push(c.to_string()),
         );
-        acc.push_data(
-            r#"{"choices":[{"delta":{"content":"world"}}]}"#,
-            &mut |c| chunks.push(c.to_string()),
-        );
+        acc.push_data(r#"{"choices":[{"delta":{"content":"world"}}]}"#, &mut |c| {
+            chunks.push(c.to_string())
+        });
         acc.push_data(
             r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"read_file","arguments":"{\"path\":"}}]}}]}"#,
             &mut |c| chunks.push(c.to_string()),

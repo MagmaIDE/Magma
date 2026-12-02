@@ -154,9 +154,10 @@ pub fn list_slash_commands(root: Option<&Path>) -> Vec<SlashCommand> {
                 .collect();
             paths.sort();
             for p in paths {
-                if let (Some(stem), Ok(body)) =
-                    (p.file_stem().and_then(|s| s.to_str()), std::fs::read_to_string(&p))
-                {
+                if let (Some(stem), Ok(body)) = (
+                    p.file_stem().and_then(|s| s.to_str()),
+                    std::fs::read_to_string(&p),
+                ) {
                     let desc = body
                         .lines()
                         .find(|l| !l.trim().is_empty())

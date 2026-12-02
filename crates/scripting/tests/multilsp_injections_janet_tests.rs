@@ -9,10 +9,7 @@ mod tests {
     #[test]
     fn multilsp_attach_detach_and_ts_injections_from_janet() {
         janet_test!(ed, {
-            let buf_id = ed.create_buffer_from_str(
-                "doc.md",
-                "Hello\n```python\nprint(1)\n```\n",
-            );
+            let buf_id = ed.create_buffer_from_str("doc.md", "Hello\n```python\nprint(1)\n```\n");
             scripting::eval(&format!(
                 r#"(do
                      (lsp/attach-buffer {buf_id} "typescript")

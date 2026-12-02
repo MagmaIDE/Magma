@@ -120,16 +120,16 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState, logical_w: f32, ppx: f
                 let terminal_palette = theme::palette(ed, &state.theme_name).terminal;
                 // A full device-resolution blit plus texture upload only pays
                 // for itself when the rendered rows actually changed.
-                let content_key = format!("{:?}{cursor:?}{}", lines, state.theme_name);
                 let mut hasher = std::collections::hash_map::DefaultHasher::new();
-                content_key.hash(&mut hasher);
+                lines.hash(&mut hasher);
+                cursor.hash(&mut hasher);
+                state.theme_name.hash(&mut hasher);
                 let sig = hasher.finish();
                 if sig != state.terminal_sig {
                     let chain = ed.font_config.font_chain();
-                    state.atlas.ensure_glyphs(
-                        lines.iter().flat_map(|l| l.text.chars()),
-                        &chain,
-                    );
+                    state
+                        .atlas
+                        .ensure_glyphs(lines.iter().flat_map(|l| l.text.chars()), &chain);
                     let (cell_w, cell_h) = pane::cell_size(state.cell_w, state.cell_h, ppx);
                     let (rgba, tw, th) = pane::blit_terminal_rgba(
                         &lines,

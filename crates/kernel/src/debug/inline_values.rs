@@ -37,11 +37,7 @@ pub fn format_var_value(v: &Variable, scopes: &HashMap<i64, Vec<Variable>>) -> S
     format_var_value_depth(v, scopes, 0)
 }
 
-fn format_var_value_depth(
-    v: &Variable,
-    scopes: &HashMap<i64, Vec<Variable>>,
-    depth: u8,
-) -> String {
+fn format_var_value_depth(v: &Variable, scopes: &HashMap<i64, Vec<Variable>>, depth: u8) -> String {
     if !needs_summary(v) || depth >= 2 {
         return v.value.clone();
     }
@@ -192,10 +188,7 @@ pub fn sync(ed: &mut Editor, session_id: SessionId) {
 }
 
 fn is_displayable_var(name: &str, value: &str) -> bool {
-    !name.is_empty()
-        && !value.is_empty()
-        && !name.starts_with('$')
-        && !name.starts_with('(')
+    !name.is_empty() && !value.is_empty() && !name.starts_with('$') && !name.starts_with('(')
 }
 
 fn is_identifier(s: &str) -> bool {
@@ -298,7 +291,10 @@ mod tests {
     #[test]
     fn sync_attaches_and_clear_removes_debug_value_decorations() {
         let mut ed = Editor::new(Box::new(crate::storage::disk::DiskFileSystem::new()));
-        let key = ed.create_buffer_from_str("main.rs", "fn main() {\n    let x = 7;\n    let y = x + 1;\n}\n");
+        let key = ed.create_buffer_from_str(
+            "main.rs",
+            "fn main() {\n    let x = 7;\n    let y = x + 1;\n}\n",
+        );
         {
             let arc = ed.buffers.get(key).unwrap();
             arc.lock().unwrap().path = Some("/proj/main.rs".into());
@@ -335,11 +331,23 @@ mod tests {
         }
 
         sync(&mut ed, sid);
-        let layer = ed.views.get(&key).unwrap().decoration_layers.get(LAYER).unwrap();
+        let layer = ed
+            .views
+            .get(&key)
+            .unwrap()
+            .decoration_layers
+            .get(LAYER)
+            .unwrap();
         assert_eq!(layer.len(), 2);
 
         clear(&mut ed);
-        assert!(!ed.views.get(&key).unwrap().decoration_layers.contains_key(LAYER));
+        assert!(
+            !ed.views
+                .get(&key)
+                .unwrap()
+                .decoration_layers
+                .contains_key(LAYER)
+        );
     }
 
     #[test]

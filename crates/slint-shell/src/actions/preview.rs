@@ -42,7 +42,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             };
             if let Some(buf_id) = current_buffer_id(&s.editor) {
                 if parsed == PreviewMode::Editor {
-                    s.editor.previews.set_buffer_mode(buf_id, PreviewMode::Editor);
+                    s.editor
+                        .previews
+                        .set_buffer_mode(buf_id, PreviewMode::Editor);
                     if s.editor.previews.standalone_session().is_some() {
                         s.editor.previews.mode = PreviewMode::Editor;
                     }

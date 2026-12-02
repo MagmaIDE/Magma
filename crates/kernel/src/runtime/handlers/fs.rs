@@ -87,8 +87,7 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
             crate::storage::reload::handle_file_changed(ed, &path, &kind);
             // The scripting surface gets a throttled sample of bursts: the
             // tree rescan is driven by `file_index_dirty`, not this event.
-            const FS_EMIT_MIN_INTERVAL: std::time::Duration =
-                std::time::Duration::from_millis(50);
+            const FS_EMIT_MIN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
             let now = std::time::Instant::now();
             let emit = ed
                 .project_manager

@@ -120,9 +120,13 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, String>
                 if let Some(value) = other.strip_prefix("--log-level=") {
                     opts.log_level = Some(parse_level(value)?);
                 } else if let Some(addr) = other.strip_prefix("--server=") {
-                    remote = Some(Command::Server { addr: addr.to_string() });
+                    remote = Some(Command::Server {
+                        addr: addr.to_string(),
+                    });
                 } else if let Some(addr) = other.strip_prefix("--connect=") {
-                    remote = Some(Command::Connect { addr: addr.to_string() });
+                    remote = Some(Command::Connect {
+                        addr: addr.to_string(),
+                    });
                 } else {
                     return Err(format!("unknown option '{other}'"));
                 }

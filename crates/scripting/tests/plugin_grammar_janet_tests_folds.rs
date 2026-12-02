@@ -1,6 +1,5 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 // Every shipped folds.scm must compile as a query against its grammar —
 // one wrong node name would kill the whole file's folds at runtime (the
@@ -35,8 +34,7 @@ fn every_fold_query_compiles_against_its_grammar() {
             ))
             .unwrap_or_default();
             assert_eq!(
-                ok,
-                r#""true""#,
+                ok, r#""true""#,
                 "{lang}: folds.scm does not compile against its grammar"
             );
             checked += 1;

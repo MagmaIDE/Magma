@@ -204,13 +204,19 @@ pub fn register() -> Vec<JanetReg> {
     vec![
         JanetReg {
             name: c"agent/register-tool".as_ptr() as *const _,
-            cfun: Some(c_agent_register_tool as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"Register a custom tool backed by an editor command".as_ptr() as *const _,
+            cfun: Some(
+                c_agent_register_tool as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
+            ),
+            documentation: c"Register a custom tool backed by an editor command".as_ptr()
+                as *const _,
         },
         JanetReg {
             name: c"agent/unregister-tool".as_ptr() as *const _,
-            cfun: Some(c_agent_unregister_tool as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"Unregister a previously registered custom agent tool".as_ptr() as *const _,
+            cfun: Some(
+                c_agent_unregister_tool as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
+            ),
+            documentation: c"Unregister a previously registered custom agent tool".as_ptr()
+                as *const _,
         },
         JanetReg {
             name: c"agent/list-tools".as_ptr() as *const _,
@@ -220,12 +226,14 @@ pub fn register() -> Vec<JanetReg> {
         JanetReg {
             name: c"agent/allow-rule".as_ptr() as *const _,
             cfun: Some(c_agent_allow_rule as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"Add a glob permission allow rule for agent tool calls".as_ptr() as *const _,
+            documentation: c"Add a glob permission allow rule for agent tool calls".as_ptr()
+                as *const _,
         },
         JanetReg {
             name: c"agent/deny-rule".as_ptr() as *const _,
             cfun: Some(c_agent_deny_rule as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"Add a glob permission deny rule for agent tool calls".as_ptr() as *const _,
+            documentation: c"Add a glob permission deny rule for agent tool calls".as_ptr()
+                as *const _,
         },
         JanetReg {
             name: c"agent/compact".as_ptr() as *const _,
@@ -235,7 +243,8 @@ pub fn register() -> Vec<JanetReg> {
         JanetReg {
             name: c"agent/rewind".as_ptr() as *const _,
             cfun: Some(c_agent_rewind as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"Rewind an agent session and its files to an earlier turn".as_ptr() as *const _,
+            documentation: c"Rewind an agent session and its files to an earlier turn".as_ptr()
+                as *const _,
         },
         JanetReg {
             name: c"agent/fork".as_ptr() as *const _,
@@ -245,17 +254,22 @@ pub fn register() -> Vec<JanetReg> {
         JanetReg {
             name: c"agent/todos".as_ptr() as *const _,
             cfun: Some(c_agent_todos as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"Return the live checklist items for an agent session".as_ptr() as *const _,
+            documentation: c"Return the live checklist items for an agent session".as_ptr()
+                as *const _,
         },
         JanetReg {
             name: c"agent/usage".as_ptr() as *const _,
             cfun: Some(c_agent_usage as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"Return token usage and context-window fill stats for a session".as_ptr() as *const _,
+            documentation: c"Return token usage and context-window fill stats for a session"
+                .as_ptr() as *const _,
         },
         JanetReg {
             name: c"agent/inline-edit".as_ptr() as *const _,
-            cfun: Some(c_agent_inline_edit as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
-            documentation: c"Start an inline edit agent session for a buffer or selection".as_ptr() as *const _,
+            cfun: Some(
+                c_agent_inline_edit as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
+            ),
+            documentation: c"Start an inline edit agent session for a buffer or selection".as_ptr()
+                as *const _,
         },
     ]
 }

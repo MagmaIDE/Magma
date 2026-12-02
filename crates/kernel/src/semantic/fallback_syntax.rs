@@ -15,8 +15,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::fallback_scan::scan;
 pub use super::fallback_scan::FallbackRules;
+use super::fallback_scan::scan;
 use crate::state::Editor;
 use crate::text_engine::Buffer;
 use crate::text_engine::transaction::EditTransaction;

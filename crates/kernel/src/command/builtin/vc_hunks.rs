@@ -90,9 +90,9 @@ pub(crate) fn line_spans(text: &str) -> Vec<(usize, usize)> {
 
 /// Total `(added, removed)` line counts across all hunks.
 pub fn diff_stats(hunks: &[HunkRange]) -> (usize, usize) {
-    hunks.iter().fold((0, 0), |(add, del), h| {
-        (add + h.new_len, del + h.old_len)
-    })
+    hunks
+        .iter()
+        .fold((0, 0), |(add, del), h| (add + h.new_len, del + h.old_len))
 }
 
 /// 0-based anchor line on the worktree (right) side for a hunk.
