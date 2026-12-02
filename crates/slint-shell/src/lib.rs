@@ -235,6 +235,7 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         picker_selected: 0,
         picker_items: Vec::new(),
         visible_items: Vec::new(),
+        se_text_epoch: 0,
         find_visible: false,
         find_replace_visible: false,
         find_regex: false,

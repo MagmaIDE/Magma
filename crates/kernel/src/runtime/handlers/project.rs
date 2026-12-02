@@ -70,6 +70,16 @@ fn handle_project_event(ed: &mut Editor, event: crate::project::Event) {
             ed.search.in_progress = false;
             ed.search.results_epoch += 1;
         }
+        Event::SearchEverywhereTextResults {
+            generation,
+            entries,
+        } => {
+            if crate::state::search_text::SearchEverywhereTextService::apply_results(
+                ed, generation, entries,
+            ) {
+                ed.frame_dirty = true;
+            }
+        }
         // Stale generations fall through here: a newer search superseded them.
         _ => {}
     }

@@ -1,14 +1,13 @@
 //! Live Search Everywhere query aggregator and NavigationHistory service
 //! backed by `Editor::services` (`ServiceRegistry`).
 
-use semantic::AnalysisSnapshot;
-
 use crate::semantic::analysis_service::AnalysisService;
 use crate::state::Editor;
 use crate::state::navigation::{
     LocationStamp, NavigationHistory, NavigationTarget, SearchEverywhere, SearchHit,
     SearchProvider, SearchScope,
 };
+use crate::state::search_text::{collect_text_hits, fuzzy_score};
 
 #[derive(Default)]
 pub struct NavigationService {
@@ -34,32 +33,6 @@ struct VecProvider {
     scope: SearchScope,
     priority: u8,
     hits: Vec<SearchHit>,
-}
-
-fn fuzzy_score(needle: &str, haystack: &str) -> Option<i32> {
-    if needle.is_empty() {
-        return Some(0);
-    }
-    let n: Vec<char> = needle.to_lowercase().chars().collect();
-    let h: Vec<char> = haystack.to_lowercase().chars().collect();
-    if let Some(pos) = h.windows(n.len()).position(|w| w == n.as_slice()) {
-        return Some(10_000 - pos as i32);
-    }
-    let mut spread = 0i32;
-    let mut h_idx = 0usize;
-    for c in &n {
-        let mut found = None;
-        while h_idx < h.len() {
-            if h[h_idx] == *c {
-                found = Some(h_idx);
-                h_idx += 1;
-                break;
-            }
-            h_idx += 1;
-        }
-        spread += found? as i32;
-    }
-    Some(1_000 - spread)
 }
 
 impl SearchProvider for VecProvider {
@@ -148,43 +121,47 @@ pub fn search_everywhere(
     }));
 
     // 2. Semantic workspace symbols + ProjectIndex symbols (Symbols)
-    let snap = AnalysisService::snapshot(ed);
-    let mut seen_syms = std::collections::HashSet::new();
-    let mut sym_hits: Vec<SearchHit> = snap
-        .workspace_symbols(query)
-        .into_iter()
-        .map(|s| {
-            seen_syms.insert((s.file.clone(), s.line, s.name.clone()));
-            SearchHit {
-                provider_id: "symbols",
-                title: s.name.clone(),
-                detail: format!("{} ({}:{})", s.kind, s.file, s.line),
-                score: 75,
-                target: NavigationTarget::Symbol {
-                    path: s.file,
-                    name: s.name,
-                    line: s.line,
-                },
+    let mut sym_hits: Vec<SearchHit> = Vec::new();
+    if matches!(scope, SearchScope::All | SearchScope::Symbols) {
+        use semantic::AnalysisSnapshot;
+        let snap = AnalysisService::snapshot(ed);
+        let mut seen_syms = std::collections::HashSet::new();
+        sym_hits = snap
+            .workspace_symbols(query)
+            .into_iter()
+            .map(|s| {
+                seen_syms.insert((s.file.clone(), s.line, s.name.clone()));
+                SearchHit {
+                    provider_id: "symbols",
+                    title: s.name.clone(),
+                    detail: format!("{} ({}:{})", s.kind, s.file, s.line),
+                    score: 75,
+                    target: NavigationTarget::Symbol {
+                        path: s.file,
+                        name: s.name,
+                        line: s.line,
+                    },
+                }
+            })
+            .collect();
+        if !query.trim().is_empty() {
+            for (path, sym) in ed.index.symbols_matching(query.trim(), 100) {
+                let line = sym.line + 1;
+                if !seen_syms.insert((path.clone(), line, sym.name.clone())) {
+                    continue;
+                }
+                sym_hits.push(SearchHit {
+                    provider_id: "symbols",
+                    title: sym.name.clone(),
+                    detail: format!("{} ({}:{})", sym.kind, path, line),
+                    score: 72,
+                    target: NavigationTarget::Symbol {
+                        path,
+                        name: sym.name.clone(),
+                        line,
+                    },
+                });
             }
-        })
-        .collect();
-    if !query.trim().is_empty() {
-        for (path, sym) in ed.index.symbols_matching(query.trim(), 100) {
-            let line = sym.line + 1;
-            if !seen_syms.insert((path.clone(), line, sym.name.clone())) {
-                continue;
-            }
-            sym_hits.push(SearchHit {
-                provider_id: "symbols",
-                title: sym.name.clone(),
-                detail: format!("{} ({}:{})", sym.kind, path, line),
-                score: 72,
-                target: NavigationTarget::Symbol {
-                    path,
-                    name: sym.name.clone(),
-                    line,
-                },
-            });
         }
     }
     se.register(Box::new(VecProvider {
@@ -223,76 +200,12 @@ pub fn search_everywhere(
         hits: cmd_hits,
     }));
 
-    // 4. Text matches across open buffers and indexed project files (Text)
-    let q_lower = query.trim().to_ascii_lowercase();
-    let mut text_hits = Vec::new();
-    if q_lower.len() >= 2 && matches!(scope, SearchScope::All | SearchScope::Text) {
-        let mut searched_paths = std::collections::HashSet::new();
-        'bufs: for (_, arc) in ed.buffers.iter() {
-            let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
-            let path = buf.path.clone().unwrap_or_else(|| buf.name.clone());
-            searched_paths.insert(path.clone());
-            for line_idx in 0..buf.line_count() {
-                if let Some(line) = buf.line(line_idx)
-                    && let Some(col) = line.to_ascii_lowercase().find(&q_lower)
-                {
-                    text_hits.push(SearchHit {
-                        provider_id: "text",
-                        title: line.trim().to_string(),
-                        detail: format!("{}:{}", path, line_idx + 1),
-                        score: 45,
-                        target: NavigationTarget::FileLocation {
-                            path: path.clone(),
-                            line: line_idx + 1,
-                            column: col,
-                        },
-                    });
-                    if text_hits.len() >= 50 {
-                        break 'bufs;
-                    }
-                }
-            }
-        }
-        if text_hits.len() < 50
-            && let Some(root) = ed.project_manager.project.root.as_ref()
-        {
-            const MAX_TEXT_FILE_BYTES: u64 = 512 * 1024;
-            'files: for rel in &ed.project_manager.project.files {
-                let full = root.join(rel);
-                let full_str = full.to_string_lossy().to_string();
-                if searched_paths.contains(&full_str) || searched_paths.contains(rel) {
-                    continue;
-                }
-                let Ok(meta) = std::fs::metadata(&full) else {
-                    continue;
-                };
-                if meta.len() > MAX_TEXT_FILE_BYTES {
-                    continue;
-                }
-                let Ok(content) = std::fs::read_to_string(&full) else {
-                    continue;
-                };
-                for (line_idx, line) in content.lines().enumerate() {
-                    if let Some(col) = line.to_ascii_lowercase().find(&q_lower) {
-                        text_hits.push(SearchHit {
-                            provider_id: "text",
-                            title: line.trim().to_string(),
-                            detail: format!("{}:{}", rel, line_idx + 1),
-                            score: 42,
-                            target: NavigationTarget::FileLocation {
-                                path: full_str.clone(),
-                                line: line_idx + 1,
-                                column: col,
-                            },
-                        });
-                        if text_hits.len() >= 50 {
-                            break 'files;
-                        }
-                    }
-                }
-            }
-        }
-    }
+    // 4. Text matches across open buffers + async project scan (Text)
+    let text_hits = if matches!(scope, SearchScope::All | SearchScope::Text) {
+        collect_text_hits(ed, query)
+    } else {
+        Vec::new()
+    };
     se.register(Box::new(VecProvider {
         id: "text",
         scope: SearchScope::Text,

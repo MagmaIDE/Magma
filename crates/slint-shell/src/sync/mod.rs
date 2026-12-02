@@ -85,6 +85,11 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     // while the overlay is open.
     if matches!(state.picker, crate::actions::picker::PickerKind::Source(_)) {
         picker::sync_source_items(weak, state);
+    } else if matches!(
+        state.picker,
+        crate::actions::picker::PickerKind::SearchEverywhere(_)
+    ) {
+        picker::sync_search_everywhere_items(weak, state);
     }
 
     // Chord-bound `gui-*` commands ask for chrome surfaces here.

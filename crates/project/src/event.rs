@@ -19,6 +19,11 @@ pub enum Event {
     },
     /// A project-wide search finished; the quickfix index resets.
     GrepDone { generation: u64 },
+    /// Background text hits for Search Everywhere; dropped if superseded.
+    SearchEverywhereTextResults {
+        generation: u64,
+        entries: Vec<QuickfixEntry>,
+    },
 }
 
 #[cfg(test)]

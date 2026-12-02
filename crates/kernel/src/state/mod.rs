@@ -28,6 +28,7 @@ pub mod preview_md;
 mod preview_parse;
 pub mod search;
 pub mod search_service;
+pub mod search_text;
 pub mod services;
 pub mod signature;
 pub mod snippet;

@@ -202,6 +202,8 @@ pub(crate) struct AppState {
     pub(crate) picker_items: Vec<picker::PickerItem>,
     /// Indices into `picker_items` the visible rows show, in row order.
     pub(crate) visible_items: Vec<usize>,
+    /// Last applied async Search Everywhere text results epoch.
+    pub(crate) se_text_epoch: u64,
     /// Find bar state: mode, and the match readout text.
     pub(crate) find_visible: bool,
     pub(crate) find_replace_visible: bool,

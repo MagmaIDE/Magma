@@ -429,6 +429,21 @@ pub(crate) fn sync_source_items(weak: &slint::Weak<AppWindow>, s: &mut AppState)
     let _ = id;
 }
 
+/// Re-project Search Everywhere rows when background text hits land.
+pub(crate) fn sync_search_everywhere_items(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
+    if !matches!(s.picker, PickerKind::SearchEverywhere(_)) {
+        return;
+    }
+    let epoch = kernel::state::search_text::SearchEverywhereTextService::epoch(&mut s.editor);
+    if epoch == s.se_text_epoch {
+        return;
+    }
+    s.se_text_epoch = epoch;
+    let kind = s.picker.clone();
+    s.picker_items = collect_items(s, &kind);
+    refresh_rows(weak, s);
+}
+
 /// Route a `gui-*` ui_request from the keymap to its surface.  Returns true
 /// when the request was recognized.
 pub(crate) fn handle_request(
