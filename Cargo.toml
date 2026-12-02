@@ -46,6 +46,7 @@ name = "magma"
 version = "0.1.0"
 edition = "2024"
 description = "A programmable text editor – Rust kernel, Janet userland"
+license = "GPL-3.0-only"
 
 [dependencies]
 logging = { path = "crates/logging" }

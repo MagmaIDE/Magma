@@ -39,4 +39,7 @@ cargo test --workspace --features janet
 
 ## License
 
-[MIT](LICENSE)
+[GPL-3.0](LICENSE) — GPLv3 is the license under which Slint is available for
+open source projects; distributing Magma under it covers Slint's GPL option
+without requiring the Royalty-free attribution badge or its field-of-use
+restrictions.
