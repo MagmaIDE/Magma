@@ -1,10 +1,32 @@
-//! Revisioned immutable workspace analysis snapshots and fact provenance.
+//! Revisioned immutable workspace analysis snapshots, fact provenance,
+//! O(1) `Arc`-shared snapshot publishing, and cooperative cancellation.
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::provider::{Diagnostic, Symbol};
 use crate::symbol_index::SymbolRef;
+
+/// Cooperative cancellation token handed to background analysis passes.
+#[derive(Debug, Clone, Default)]
+pub struct CancellationToken {
+    cancelled: Arc<AtomicBool>,
+}
+
+impl CancellationToken {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+}
 
 /// Immutable, revision-tagged snapshot of a single file for off-thread analysis.
 #[derive(Debug, Clone)]
@@ -56,7 +78,7 @@ pub trait AnalysisSnapshot: Send + Sync {
     fn file_revision(&self, path: &str) -> Option<u64>;
 }
 
-/// Concrete `Arc`-backed immutable snapshot built from revision-tagged facts.
+/// Concrete `Arc`-backed immutable snapshot with O(1) clone via structural sharing.
 #[derive(Debug, Clone, Default)]
 pub struct WorkspaceSnapshot {
     revisions: Arc<HashMap<String, u64>>,
@@ -108,13 +130,14 @@ impl AnalysisSnapshot for WorkspaceSnapshot {
 type FactMap<T> = HashMap<String, HashMap<FactSource, RevisionedFact<Arc<[T]>>>>;
 
 /// Mutable host that accepts revision-guarded updates from Tree-sitter, LSP,
-/// and inspections, and publishes cheap immutable [`WorkspaceSnapshot`]s.
+/// and inspections, incrementally maintains an immutable [`WorkspaceSnapshot`],
+/// and cancels stale background tokens on file edits.
 #[derive(Debug, Default)]
 pub struct AnalysisHost {
-    revisions: HashMap<String, u64>,
     symbols: FactMap<Symbol>,
     diagnostics: FactMap<Diagnostic>,
-    references: HashMap<String, Vec<SymbolRef>>,
+    cached: WorkspaceSnapshot,
+    active_token: CancellationToken,
 }
 
 impl AnalysisHost {
@@ -122,11 +145,23 @@ impl AnalysisHost {
         Self::default()
     }
 
-    /// Record the latest known revision for `path`.
+    /// Return a cancellation token that triggers on the next revision change or clear.
+    pub fn cancellation_token(&self) -> CancellationToken {
+        self.active_token.clone()
+    }
+
+    fn rotate_cancellation_token(&mut self) {
+        self.active_token.cancel();
+        self.active_token = CancellationToken::new();
+    }
+
+    /// Record the latest known revision for `path` and cancel in-flight passes
+    /// when the revision advances.
     pub fn set_file_revision(&mut self, path: &str, revision: u64) {
-        let entry = self.revisions.entry(path.to_string()).or_insert(0);
-        if revision > *entry {
-            *entry = revision;
+        let current = self.cached.revisions.get(path).copied().unwrap_or(0);
+        if revision > current {
+            Arc::make_mut(&mut self.cached.revisions).insert(path.to_string(), revision);
+            self.rotate_cancellation_token();
         }
     }
 
@@ -138,13 +173,16 @@ impl AnalysisHost {
         source: FactSource,
         symbols: Vec<Symbol>,
     ) -> bool {
-        if let Some(&current) = self.revisions.get(path)
+        if let Some(&current) = self.cached.revisions.get(path)
             && revision < current
         {
             return false;
         }
-        self.set_file_revision(path, revision);
-        self.symbols.entry(path.to_string()).or_default().insert(
+        if self.cached.revisions.get(path).copied().unwrap_or(0) < revision {
+            Arc::make_mut(&mut self.cached.revisions).insert(path.to_string(), revision);
+        }
+        let by_source = self.symbols.entry(path.to_string()).or_default();
+        by_source.insert(
             source.clone(),
             RevisionedFact {
                 revision,
@@ -152,6 +190,11 @@ impl AnalysisHost {
                 value: Arc::from(symbols),
             },
         );
+        let merged: Vec<Symbol> = by_source
+            .values()
+            .flat_map(|fact| fact.value.iter().cloned())
+            .collect();
+        Arc::make_mut(&mut self.cached.symbols_by_file).insert(path.to_string(), Arc::from(merged));
         true
     }
 
@@ -163,16 +206,19 @@ impl AnalysisHost {
         source: FactSource,
         diagnostics: Vec<Diagnostic>,
     ) -> bool {
-        if let Some(&current) = self.revisions.get(path)
+        if let Some(&current) = self.cached.revisions.get(path)
             && revision < current
         {
             return false;
         }
-        self.set_file_revision(path, revision);
-        self.diagnostics
-            .entry(path.to_string())
-            .or_default()
-            .insert(
+        if self.cached.revisions.get(path).copied().unwrap_or(0) < revision {
+            Arc::make_mut(&mut self.cached.revisions).insert(path.to_string(), revision);
+        }
+        let by_source = self.diagnostics.entry(path.to_string()).or_default();
+        if diagnostics.is_empty() {
+            by_source.remove(&source);
+        } else {
+            by_source.insert(
                 source.clone(),
                 RevisionedFact {
                     revision,
@@ -180,44 +226,44 @@ impl AnalysisHost {
                     value: Arc::from(diagnostics),
                 },
             );
+        }
+        if by_source.is_empty() {
+            self.diagnostics.remove(path);
+            Arc::make_mut(&mut self.cached.diagnostics_by_file).remove(path);
+        } else {
+            let merged: Vec<Diagnostic> = by_source
+                .values()
+                .flat_map(|fact| fact.value.iter().cloned())
+                .collect();
+            Arc::make_mut(&mut self.cached.diagnostics_by_file)
+                .insert(path.to_string(), Arc::from(merged));
+        }
         true
     }
 
     pub fn set_references(&mut self, name: impl Into<String>, refs: Vec<SymbolRef>) {
-        self.references.insert(name.into(), refs);
+        Arc::make_mut(&mut self.cached.references_by_name).insert(name.into(), refs);
     }
 
+    pub fn remove_file(&mut self, path: &str) {
+        self.symbols.remove(path);
+        self.diagnostics.remove(path);
+        Arc::make_mut(&mut self.cached.revisions).remove(path);
+        Arc::make_mut(&mut self.cached.symbols_by_file).remove(path);
+        Arc::make_mut(&mut self.cached.diagnostics_by_file).remove(path);
+        self.rotate_cancellation_token();
+    }
+
+    pub fn clear(&mut self) {
+        self.symbols.clear();
+        self.diagnostics.clear();
+        self.cached = WorkspaceSnapshot::default();
+        self.rotate_cancellation_token();
+    }
+
+    /// O(1) snapshot via `Arc` structural sharing.
     pub fn snapshot(&self) -> WorkspaceSnapshot {
-        let symbols_by_file = self
-            .symbols
-            .iter()
-            .map(|(path, by_source)| {
-                let merged: Vec<Symbol> = by_source
-                    .values()
-                    .flat_map(|fact| fact.value.iter().cloned())
-                    .collect();
-                (path.clone(), Arc::from(merged))
-            })
-            .collect();
-
-        let diagnostics_by_file = self
-            .diagnostics
-            .iter()
-            .map(|(path, by_source)| {
-                let merged: Vec<Diagnostic> = by_source
-                    .values()
-                    .flat_map(|fact| fact.value.iter().cloned())
-                    .collect();
-                (path.clone(), Arc::from(merged))
-            })
-            .collect();
-
-        WorkspaceSnapshot {
-            revisions: Arc::new(self.revisions.clone()),
-            symbols_by_file: Arc::new(symbols_by_file),
-            references_by_name: Arc::new(self.references.clone()),
-            diagnostics_by_file: Arc::new(diagnostics_by_file),
-        }
+        self.cached.clone()
     }
 }
 
@@ -277,5 +323,23 @@ mod tests {
         assert_eq!(snap.file_revision("src/lib.rs"), Some(5));
         assert_eq!(snap.symbols("src/lib.rs").len(), 2);
         assert_eq!(snap.workspace_symbols("fresh").len(), 1);
+    }
+
+    #[test]
+    fn snapshot_is_arc_shared_and_revision_bump_cancels_token() {
+        let mut host = AnalysisHost::new();
+        host.set_file_revision("a.rs", 1);
+        let tok1 = host.cancellation_token();
+        assert!(!tok1.is_cancelled());
+
+        let snap_a = host.snapshot();
+        let snap_b = host.snapshot();
+        assert!(Arc::ptr_eq(&snap_a.revisions, &snap_b.revisions));
+
+        host.set_file_revision("a.rs", 2);
+        assert!(tok1.is_cancelled());
+        assert!(!host.cancellation_token().is_cancelled());
+        assert_eq!(snap_a.file_revision("a.rs"), Some(1));
+        assert_eq!(host.snapshot().file_revision("a.rs"), Some(2));
     }
 }

@@ -106,6 +106,7 @@ mod render_host_tests;
 mod semantic_and_refactor_tests;
 mod task_event_tests;
 mod task_output_parser_tests;
+mod tiered_semantic_tests;
 mod unified_index_tests;
 mod vc_event_tests;
 mod viewport_scroll_tests;

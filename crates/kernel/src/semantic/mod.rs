@@ -17,16 +17,19 @@
 //! path resolving.
 
 pub use semantic::{
-    engine, inspection, language_registry, lsp, lsp_proto, lsp_provider, project_graph, provider,
-    snapshot, symbol_index, treesitter_provider, ts_injections, ts_registry,
+    capabilities, engine, inspection, language_registry, lsp, lsp_proto, lsp_provider,
+    project_graph, provider, refactor, snapshot, symbol_index, treesitter_provider, ts_injections,
+    ts_registry,
 };
 
 pub use semantic::{
-    AnalysisHost, AnalysisSnapshot, CompletionItem, CompletionKind, Diagnostic, DiagnosticSeverity,
-    FactSource, FileNode, FileSnapshot, Inspection, InspectionFinding, InspectionProfile,
-    InspectionRegistry, InspectionSeverity, LanguageInfo, LanguageProvider, LanguageRegistry,
-    LspLanguageProvider, ParseResult, ProjectGraph, RevisionedFact, SemanticEngine, Symbol,
-    SymbolIndex, SymbolKind, SymbolRef, TreesitterLanguageProvider, WorkspaceSnapshot,
+    AnalysisHost, AnalysisSnapshot, AnalysisTier, ByteTextEdit, CancellationToken, CompletionItem,
+    CompletionKind, Diagnostic, DiagnosticSeverity, FactSource, FileEditPlan, FileNode,
+    FileSnapshot, Inspection, InspectionFinding, InspectionProfile, InspectionRegistry,
+    InspectionSeverity, LanguageInfo, LanguageProvider, LanguageRegistry, LspLanguageProvider,
+    ModuleLspRouter, ParseResult, ProjectGraph, RefactorPlan, RevisionedFact, SemanticCapabilities,
+    SemanticEngine, SemanticRoute, StructuralAnalyzer, Symbol, SymbolIndex, SymbolKind, SymbolRef,
+    TreesitterLanguageProvider, TreesitterStructuralAnalyzer, WorkspaceSnapshot, apply_byte_edits,
 };
 
 pub use semantic::{Event, LspRegistry};

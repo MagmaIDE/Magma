@@ -12,6 +12,7 @@
 //! The editor-coupled pieces stay in the kernel: `edit_apply` mutates buffers
 //! and `ts_schedule` submits parses to the background lane.
 
+pub mod capabilities;
 pub mod engine;
 pub mod inspection;
 pub mod language_registry;
@@ -19,6 +20,7 @@ pub mod lsp;
 pub mod lsp_provider;
 pub mod project_graph;
 pub mod provider;
+pub mod refactor;
 pub mod snapshot;
 pub mod symbol_index;
 pub mod treesitter_provider;
@@ -28,6 +30,10 @@ pub mod ts_registry;
 /// LSP wire protocol — framing and JSON-RPC shaping.
 pub mod lsp_proto;
 
+pub use capabilities::{
+    AnalysisTier, ModuleLspRouter, SemanticCapabilities, SemanticRoute, StructuralAnalyzer,
+    TreesitterStructuralAnalyzer,
+};
 pub use engine::SemanticEngine;
 pub use inspection::{
     Inspection, InspectionFinding, InspectionProfile, InspectionRegistry, InspectionSeverity,
@@ -40,8 +46,10 @@ pub use provider::{
     CompletionItem, CompletionKind, Diagnostic, DiagnosticSeverity, LanguageProvider, ParseResult,
     Symbol, SymbolKind,
 };
+pub use refactor::{ByteTextEdit, FileEditPlan, RefactorPlan, apply_byte_edits};
 pub use snapshot::{
-    AnalysisHost, AnalysisSnapshot, FactSource, FileSnapshot, RevisionedFact, WorkspaceSnapshot,
+    AnalysisHost, AnalysisSnapshot, CancellationToken, FactSource, FileSnapshot, RevisionedFact,
+    WorkspaceSnapshot,
 };
 pub use symbol_index::{SymbolIndex, SymbolRef};
 pub use treesitter_provider::TreesitterLanguageProvider;
