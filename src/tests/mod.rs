@@ -89,6 +89,7 @@ test_pairs!(
     e2e_scenarios
 );
 
+mod analysis_daemon_tests;
 mod concurrency_and_persistence_tests;
 mod containers_tests;
 mod dap_event_tests;

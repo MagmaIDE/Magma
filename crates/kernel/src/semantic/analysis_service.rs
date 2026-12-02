@@ -6,8 +6,8 @@
 use std::sync::Arc;
 
 use semantic::{
-    AnalysisHost, Diagnostic, FactSource, FileSnapshot, InspectionProfile, InspectionRegistry,
-    WorkspaceSnapshot,
+    AnalysisDaemon, AnalysisHost, DaemonRunReport, Diagnostic, FactSource, FileSnapshot,
+    InspectionProfile, InspectionRegistry, ModuleLspRouter, SemanticRoute, WorkspaceSnapshot,
 };
 
 use crate::state::Editor;
@@ -17,6 +17,8 @@ pub struct AnalysisService {
     pub host: AnalysisHost,
     pub inspections: InspectionRegistry,
     pub profile: InspectionProfile,
+    pub daemon: AnalysisDaemon,
+    pub router: ModuleLspRouter,
 }
 
 impl AnalysisService {
@@ -26,6 +28,56 @@ impl AnalysisService {
 
     pub fn snapshot(ed: &mut Editor) -> WorkspaceSnapshot {
         Self::for_editor(ed).host.snapshot()
+    }
+
+    pub fn set_dumb_mode(ed: &mut Editor, dumb: bool, reason: &str) {
+        let svc = Self::for_editor(ed);
+        if dumb {
+            svc.daemon.enter_dumb_mode(reason);
+        } else {
+            svc.daemon.exit_dumb_mode();
+        }
+    }
+
+    pub fn is_dumb_mode(ed: &mut Editor) -> bool {
+        Self::for_editor(ed).daemon.is_dumb()
+    }
+
+    pub fn sync_router_from_workspace(ed: &mut Editor) {
+        let ws = ed.project_manager.project.workspace_model.snapshot();
+        let mods = ws
+            .modules
+            .iter()
+            .map(|m| (m.name.clone(), m.root.clone(), m.language.clone()))
+            .collect();
+        Self::for_editor(ed).router.set_modules(mods);
+    }
+
+    pub fn route_lsp(ed: &mut Editor, path: &str, language_id: &str) -> SemanticRoute {
+        Self::sync_router_from_workspace(ed);
+        Self::for_editor(ed)
+            .router
+            .route(std::path::Path::new(path), language_id)
+    }
+
+    pub fn run_daemon_for_buffer(ed: &mut Editor, buf_key: usize) -> DaemonRunReport {
+        let Some(arc) = ed.buffers.get(buf_key).cloned() else {
+            return DaemonRunReport::default();
+        };
+        let (path, rev, lang, text) = {
+            let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+            let path = buf
+                .path
+                .clone()
+                .unwrap_or_else(|| format!("buffer://{buf_key}"));
+            let rev = buf.revision();
+            let lang = buf.major_mode.name().to_string();
+            let text: Arc<str> = Arc::from(buf.slice(0, buf.len()));
+            (path, rev, lang, text)
+        };
+        let snap = FileSnapshot::new(path, rev, lang, text);
+        let svc = Self::for_editor(ed);
+        svc.daemon.run_for_file(&snap, &mut svc.host)
     }
 
     pub fn publish_lsp_diagnostics(

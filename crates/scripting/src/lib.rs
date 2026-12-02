@@ -498,6 +498,8 @@ mod vc_api;
 mod window_api;
 #[cfg(feature = "janet")]
 mod workspace_api;
+#[cfg(feature = "janet")]
+mod workspace_model_api;
 
 #[cfg(feature = "janet")]
 mod loader;

@@ -13,6 +13,7 @@
 //! and `ts_schedule` submits parses to the background lane.
 
 pub mod capabilities;
+pub mod daemon;
 pub mod engine;
 pub mod inspection;
 pub mod language_registry;
@@ -33,6 +34,10 @@ pub mod lsp_proto;
 pub use capabilities::{
     AnalysisTier, ModuleLspRouter, SemanticCapabilities, SemanticRoute, StructuralAnalyzer,
     TreesitterStructuralAnalyzer,
+};
+pub use daemon::{
+    AnalysisDaemon, AnalysisPass, AnalysisPassKind, DaemonRunReport, IndexingState, PassOutcome,
+    PassOutput,
 };
 pub use engine::SemanticEngine;
 pub use inspection::{

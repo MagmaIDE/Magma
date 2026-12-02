@@ -151,6 +151,7 @@ pub fn init_vm() {
         regs.extend(super::project_registry_api::register());
         regs.extend(super::framework_api::register());
         regs.extend(super::workspace_api::register());
+        regs.extend(super::workspace_model_api::register());
         regs.extend(super::face_api::register());
         regs.extend(super::treesitter_api::register());
         regs.extend(super::semantic_api::register());

@@ -17,19 +17,21 @@
 //! path resolving.
 
 pub use semantic::{
-    capabilities, engine, inspection, language_registry, lsp, lsp_proto, lsp_provider,
+    capabilities, daemon, engine, inspection, language_registry, lsp, lsp_proto, lsp_provider,
     project_graph, provider, refactor, snapshot, symbol_index, treesitter_provider, ts_injections,
     ts_registry,
 };
 
 pub use semantic::{
-    AnalysisHost, AnalysisSnapshot, AnalysisTier, ByteTextEdit, CancellationToken, CompletionItem,
-    CompletionKind, Diagnostic, DiagnosticSeverity, FactSource, FileEditPlan, FileNode,
-    FileSnapshot, Inspection, InspectionFinding, InspectionProfile, InspectionRegistry,
-    InspectionSeverity, LanguageInfo, LanguageProvider, LanguageRegistry, LspLanguageProvider,
-    ModuleLspRouter, ParseResult, ProjectGraph, RefactorPlan, RevisionedFact, SemanticCapabilities,
-    SemanticEngine, SemanticRoute, StructuralAnalyzer, Symbol, SymbolIndex, SymbolKind, SymbolRef,
-    TreesitterLanguageProvider, TreesitterStructuralAnalyzer, WorkspaceSnapshot, apply_byte_edits,
+    AnalysisDaemon, AnalysisHost, AnalysisPass, AnalysisPassKind, AnalysisSnapshot, AnalysisTier,
+    ByteTextEdit, CancellationToken, CompletionItem, CompletionKind, DaemonRunReport, Diagnostic,
+    DiagnosticSeverity, FactSource, FileEditPlan, FileNode, FileSnapshot, IndexingState,
+    Inspection, InspectionFinding, InspectionProfile, InspectionRegistry, InspectionSeverity,
+    LanguageInfo, LanguageProvider, LanguageRegistry, LspLanguageProvider, ModuleLspRouter,
+    ParseResult, PassOutcome, PassOutput, ProjectGraph, RefactorPlan, RevisionedFact,
+    SemanticCapabilities, SemanticEngine, SemanticRoute, StructuralAnalyzer, Symbol, SymbolIndex,
+    SymbolKind, SymbolRef, TreesitterLanguageProvider, TreesitterStructuralAnalyzer,
+    WorkspaceSnapshot, apply_byte_edits,
 };
 
 pub use semantic::{Event, LspRegistry};

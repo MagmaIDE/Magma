@@ -2657,3 +2657,33 @@ Open or toggle the Containers dock, optionally selecting `"docker"`, `"k8s"`, or
 
 Return a summary table of the current Docker, Compose, and Kubernetes state.
 
+## Workspace Model & Analysis Daemon
+
+### `(project/modules)` → `[{:id :name :root :language :facets} …]`
+
+Return an array of module tables discovered in the active workspace model.
+
+### `(project/module-for-path path)` → `{:id :name :root :language :facets}` or `nil`
+
+Return the deepest module owning `path`, or `nil` if `path` is outside all modules.
+
+### `(project/root-kind path)` → keyword or `nil`
+
+Return the content-root classification for `path` (`:source`, `:test`, `:resource`, `:generated`, or `:excluded`), or `nil` if unclassified.
+
+### `(semantic/dumb-mode?)` → bool
+
+Return `true` when the analysis daemon is in dumb (indexing) mode and deferring smart passes.
+
+### `(semantic/set-dumb-mode flag &opt reason)` → nil
+
+Enter or exit analysis daemon dumb mode, optionally recording a human-readable `reason`.
+
+### `(semantic/route-lsp path lang)` → `{:module :root :language :server-key}`
+
+Resolve the module-scoped language server route for `path` and `lang`.
+
+### `(semantic/run-inspections buf-id)` → `[[line col severity message] …]`
+
+Run registered local inspections on buffer `buf-id`, publish results to the analysis snapshot, and return the resulting diagnostics.
+
