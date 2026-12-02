@@ -518,7 +518,7 @@ pub fn execute_tool_in_session(ed: &mut Editor, session_id: u64, call: &ToolCall
             let prompt = args.get("prompt").and_then(Value::as_str).unwrap_or("");
             crate::agent::subagent::run_read_only_subagent(ed, session_id, role, prompt)
         }
-        name if name.starts_with("mcp__") => match ed.mcp.call_tool(name, args) {
+        name if name.starts_with("mcp__") => match ed.mcp_mut().call_tool(name, args) {
             Ok(out) => agent::llm::truncate_for_context(&out),
             Err(e) => format!("error: {e}"),
         },

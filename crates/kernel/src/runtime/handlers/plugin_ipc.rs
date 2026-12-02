@@ -19,7 +19,7 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
         } => {
             let caller = PluginCaller::Plugin(plugin.clone());
             let result = ed.execute(&caller, request);
-            let _ = ed.plugin_ipc.send_reply(&plugin, id, result);
+            let _ = ed.plugin_ipc_mut().send_reply(&plugin, id, result);
         }
         PluginIpcEvent::CommandResult {
             plugin,
@@ -43,7 +43,7 @@ pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
             ed.frame_dirty = true;
         }
         PluginIpcEvent::Exited { plugin, exit_code } => {
-            ed.plugin_ipc.mark_exited(&plugin);
+            ed.plugin_ipc_mut().mark_exited(&plugin);
             if let Some(rec) = ed.plugin_registry.get_mut(&plugin) {
                 rec.loaded = false;
             }

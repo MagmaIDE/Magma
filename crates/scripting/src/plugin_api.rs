@@ -214,7 +214,7 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
                 .unwrap_or_default();
             let workdir = (!root.is_empty()).then(|| std::path::Path::new(&root));
             return match ed
-                .plugin_ipc
+                .plugin_ipc_mut()
                 .spawn(name.clone(), &command, &args, workdir, caps, &bg)
             {
                 Ok(()) => {
@@ -325,7 +325,7 @@ unsafe extern "C-unwind" fn c_plugin_unload(argc: i32, argv: *mut Janet) -> Jane
         if !record.loaded {
             return conv::keyword("ok");
         }
-        ed.plugin_ipc.stop(&name);
+        ed.plugin_ipc_mut().stop(&name);
         ed.tool_windows.unregister_by_owner(&name);
         ed.extension_registry.unregister(&name);
         let owned: Vec<String> = ed

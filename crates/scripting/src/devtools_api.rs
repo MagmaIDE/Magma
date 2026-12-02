@@ -108,7 +108,7 @@ unsafe extern "C-unwind" fn c_test_discover_buffer(argc: i32, argv: *mut Janet) 
             );
             janet_array_push(arr, janet_wrap_table(tbl));
         }
-        ed.tests.upsert_for_file(&file, discovered);
+        ed.tests_mut().upsert_for_file(&file, discovered);
         janet_wrap_array(arr)
     })
 }
@@ -125,14 +125,14 @@ unsafe extern "C-unwind" fn c_test_set_status(argc: i32, argv: *mut Janet) -> Ja
         let Some(status) = TestStatus::parse(&status_s) else {
             return conv::boolean(false);
         };
-        conv::boolean(ed.tests.set_status(&id, status))
+        conv::boolean(ed.tests_mut().set_status(&id, status))
     })
 }
 
 /// `(test/summary)` → `{:passed :failed :total}`
 unsafe extern "C-unwind" fn c_test_summary(_argc: i32, _argv: *mut Janet) -> Janet {
     with_editor(|ed| unsafe {
-        let (passed, failed, total) = ed.tests.summary();
+        let (passed, failed, total) = ed.tests().summary();
         let tbl = janet_table(3);
         janet_table_put(tbl, conv::keyword("passed"), conv::integer(passed as i32));
         janet_table_put(tbl, conv::keyword("failed"), conv::integer(failed as i32));

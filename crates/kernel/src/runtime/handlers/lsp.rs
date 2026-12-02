@@ -204,7 +204,7 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
                 })
                 .collect();
             for buf in ids {
-                ed.inlay.requested_revision.remove(&buf);
+                ed.inlay_mut().requested_revision.remove(&buf);
                 crate::inlay_hints::request(ed, buf);
             }
         }
@@ -217,7 +217,7 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
             // edit or quiescence instead of nagging.
             if method == "textDocument/inlayHint" {
                 if let Some(buf) = buf_key {
-                    ed.inlay.requested_revision.remove(&buf);
+                    ed.inlay_mut().requested_revision.remove(&buf);
                 }
                 return;
             }
@@ -385,7 +385,7 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
                 && let Some(pending) =
                     crate::semantic::edit_apply::PendingRefactor::stage(ed, "Rename Symbol", json)
             {
-                ed.pending_refactor = Some(pending);
+                *ed.pending_refactor_mut() = Some(pending);
             }
             ed.events.emit_typed(
                 keys::events::LSP_RENAME_RESULT,
@@ -484,7 +484,7 @@ fn apply_lsp_references(
     }
 
     let count = items.len();
-    ed.usages.set_results(target_symbol.clone(), items);
+    ed.usages_mut().set_results(target_symbol.clone(), items);
     crate::semantic::analysis_service::AnalysisService::for_editor(ed)
         .host
         .set_references(target_symbol.clone(), sym_refs);
@@ -495,7 +495,7 @@ fn apply_lsp_references(
         .root
         .as_ref()
         .map(|p| p.to_string_lossy().into_owned());
-    let nodes = ed.usages.to_tree_nodes(root.as_deref());
+    let nodes = ed.usages().to_tree_nodes(root.as_deref());
     let title = if count == 0 {
         format!("Find Usages: {target_symbol}")
     } else {

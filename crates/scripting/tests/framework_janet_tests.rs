@@ -23,8 +23,8 @@ mod tests {
             scripting::eval(
                 r#"(framework/register {:id "custom-fw" :name "CustomFW" :kind "web" :files ["astro.config.*"]})"#,
             );
-            assert_eq!(ed.frameworks.rules().len(), 1);
-            assert_eq!(ed.frameworks.rules()[0].id, "custom-fw");
+            assert_eq!(ed.frameworks().rules().len(), 1);
+            assert_eq!(ed.frameworks().rules()[0].id, "custom-fw");
 
             scripting::eval(&format!("(project/set-root \"{root}\")"));
             scripting::eval("(frameworks/sync-targets)");

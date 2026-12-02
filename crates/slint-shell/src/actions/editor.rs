@@ -301,7 +301,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             let Ok(mut s) = state.try_borrow_mut() else {
                 return;
             };
-            if let Some(pending) = s.editor.pending_refactor.take() {
+            if let Some(pending) = s.editor.pending_refactor_mut().take() {
                 match kernel::semantic::edit_apply::apply_pending_refactor(&mut s.editor, &pending)
                 {
                     Ok(count) => {
@@ -323,7 +323,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             let Ok(mut s) = state.try_borrow_mut() else {
                 return;
             };
-            s.editor.pending_refactor = None;
+            *s.editor.pending_refactor_mut() = None;
             s.message = "Refactor cancelled".into();
             s.editor.frame_dirty = true;
             refresh(&weak, &mut s);

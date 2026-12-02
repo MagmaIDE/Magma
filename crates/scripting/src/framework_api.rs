@@ -26,7 +26,7 @@ unsafe extern "C-unwind" fn c_detect_frameworks(argc: i32, argv: *mut Janet) -> 
         let Some(root) = resolve_root(ed, opt_root) else {
             return janet_wrap_array(janet_array(0));
         };
-        let matches = ed.frameworks.detect(&root);
+        let matches = ed.frameworks().detect(&root);
         let arr = janet_array(matches.len() as i32);
         for m in matches {
             let tbl = janet_table(4);
@@ -78,7 +78,7 @@ unsafe extern "C-unwind" fn c_subprojects(argc: i32, argv: *mut Janet) -> Janet 
         let Some(root) = resolve_root(ed, opt_root) else {
             return janet_wrap_array(janet_array(0));
         };
-        let subs = discover_subprojects(&root, ed.frameworks.rules());
+        let subs = discover_subprojects(&root, ed.frameworks().rules());
         let arr = janet_array(subs.len() as i32);
         for s in subs {
             let tbl = janet_table(3);
@@ -126,7 +126,7 @@ unsafe extern "C-unwind" fn c_framework_register(argc: i32, argv: *mut Janet) ->
             dep_file,
             dep_keys,
         };
-        if let Err(e) = ed.frameworks.register(rule) {
+        if let Err(e) = ed.frameworks_mut().register(rule) {
             conv::signal_err(&format!("framework/register: {e}"));
         }
         conv::keyword("ok")

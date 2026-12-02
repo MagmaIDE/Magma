@@ -58,7 +58,7 @@ pub(crate) fn sync_current_buffer_preview(ed: &mut Editor, mode: PreviewMode) ->
 pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
     // ── Test Explorer (change-gated) ─────────────────────────────────────
     let mut th = DefaultHasher::new();
-    for item in state.editor.tests.items() {
+    for item in state.editor.tests().items() {
         item.id.hash(&mut th);
         item.status.as_str().hash(&mut th);
         item.line.hash(&mut th);
@@ -69,7 +69,7 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
         LAST_TESTS_SIG.with(|c| *c.borrow_mut() = Some(tests_sig));
         let test_rows: Vec<TestRow> = state
             .editor
-            .tests
+            .tests()
             .items()
             .iter()
             .map(|item| TestRow {

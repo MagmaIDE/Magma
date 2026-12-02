@@ -25,7 +25,7 @@ mod tests {
                      (assert (= (length (get cov "a.rs")) 1)))"#
             ));
 
-            assert_eq!(ed.tests.summary(), (1, 0, 1));
+            assert_eq!(ed.tests().summary(), (1, 0, 1));
         });
     }
 }

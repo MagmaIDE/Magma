@@ -248,7 +248,7 @@ pub(super) fn sync_outline(app: &AppWindow, state: &mut AppState) {
 }
 
 pub(super) fn sync_refactor_preview(app: &AppWindow, state: &AppState) {
-    if let Some(pending) = &state.editor.pending_refactor {
+    if let Some(pending) = state.editor.pending_refactor() {
         app.set_refactor_preview_visible(true);
         app.set_refactor_preview_title(pending.title.as_str().into());
         let rows: Vec<crate::RefactorFileRow> = pending

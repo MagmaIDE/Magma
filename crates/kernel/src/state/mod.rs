@@ -15,6 +15,7 @@ pub mod editing;
 pub mod gutter;
 pub mod hover_markdown;
 pub mod icons_theme;
+pub mod integrations;
 pub mod io;
 pub mod minimap;
 pub mod navigation;
@@ -206,8 +207,6 @@ pub struct Editor {
     pub search: SearchState,
     /// Per-buffer document outline symbols from LSP `textDocument/documentSymbol`.
     pub outline: crate::outline::OutlineState,
-    /// Staged multi-file rename/replace awaiting user confirmation.
-    pub pending_refactor: Option<crate::semantic::edit_apply::PendingRefactor>,
     /// Yank/put, macro, change-list, and last-motion state (R-24).
     pub editing: EditingState,
     pub clipboard: Clipboard,
@@ -283,8 +282,6 @@ pub struct Editor {
     pub project_manager: ProjectManager,
     pub io: IoState,
     pub gutter: GutterRegistry,
-    /// Native inlay-hint request bookkeeping (see `crate::inlay_hints`).
-    pub inlay: crate::inlay_hints::InlayState,
     pub semantic: SemanticEngine,
     pub language_registry: LanguageRegistry,
     /// Fallback (non-tree-sitter) syntax highlighting state and caches.
@@ -305,8 +302,6 @@ pub struct Editor {
     pub scheduler: WorkScheduler,
     pub extension_registry: ExtensionRegistry,
     pub plugin_registry: PluginRegistry,
-    /// Out-of-process plugin IPC worker manager.
-    pub plugin_ipc: crate::plugin_ipc::PluginProcessHost,
     /// Script-level registrations per plugin (commands, event
     /// subscriptions, keymap bindings), recorded at registration time so
     /// `plugin/unload` can remove what registries cannot attribute.
@@ -334,21 +329,16 @@ pub struct Editor {
     pub template_jobs: crate::templates::TemplateJobs,
     /// Plugin-registered toolchains / project-type detectors.
     pub toolchains: crate::toolchains::ToolchainRegistry,
-    /// Plugin-registered content-aware framework detection rules.
-    pub frameworks: crate::project::framework::FrameworkRegistry,
     /// Custom non-text viewer registry and active preview sessions.
     pub previews: preview::PreviewRegistry,
-    /// Discovered tests and their latest pass/fail status.
-    pub tests: devtools::TestExplorerState,
     /// Plugin-registered color themes (plugins/<family>/); the shell
     /// resolves the `gui-theme` option here.
     pub themes: themes::ThemeRegistry,
     /// Plugin-contributed declarative tool windows and sidebar panels.
     pub tool_windows: tool_windows::ToolWindowRegistry,
-    /// Dedicated Find Usages results (independent of project text search).
-    pub usages: usages::UsagesState,
-    /// Kernel-side MCP server host for `.magma/mcp.json` tools.
-    pub mcp: crate::agent::mcp_host::McpHost,
+    /// Owned integration/feature services (MCP, plugin IPC, usages, inlay,
+    /// staged refactors, test explorer, framework rules).
+    pub integrations: integrations::IntegrationsState,
     pub agent: AgentManager,
     /// Per-provider connection state for the agent (auth, model catalogs).
     pub agent_connections: crate::agent::connections::AgentConnections,
@@ -402,7 +392,6 @@ impl Editor {
             marks: std::collections::HashMap::new(),
             command_history: Vec::new(),
             outline: crate::outline::OutlineState::default(),
-            pending_refactor: None,
             search: crate::state::search::SearchState {
                 pattern: None,
                 forward: true,
@@ -463,7 +452,6 @@ impl Editor {
             project_manager: ProjectManager::default(),
             io: IoState::default(),
             gutter: GutterRegistry::default(),
-            inlay: Default::default(),
             semantic: SemanticEngine::new(),
             language_registry: LanguageRegistry::new(),
             fallback_syntax: Default::default(),
@@ -478,7 +466,6 @@ impl Editor {
             scheduler: WorkScheduler::new(),
             extension_registry: ExtensionRegistry::new(),
             plugin_registry: PluginRegistry::new(),
-            plugin_ipc: crate::plugin_ipc::PluginProcessHost::default(),
             plugin_contributions: contributions::ContributionJournal::default(),
             picker_sources: picker::PickerSourceRegistry::default(),
             picker_state: picker::PickerState::default(),
@@ -490,13 +477,10 @@ impl Editor {
             templates: crate::templates::TemplateRegistry::default(),
             template_jobs: crate::templates::TemplateJobs::default(),
             toolchains: crate::toolchains::ToolchainRegistry::default(),
-            frameworks: crate::project::framework::FrameworkRegistry::default(),
             previews: preview::PreviewRegistry::default(),
-            tests: devtools::TestExplorerState::default(),
             themes: themes::ThemeRegistry::default(),
             tool_windows: tool_windows::ToolWindowRegistry::default(),
-            usages: usages::UsagesState::default(),
-            mcp: crate::agent::mcp_host::McpHost::default(),
+            integrations: integrations::IntegrationsState::default(),
             agent: AgentManager::new(),
             agent_connections: crate::agent::connections::AgentConnections::default(),
             db: Default::default(),

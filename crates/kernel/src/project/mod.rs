@@ -339,8 +339,8 @@ pub fn open_root(editor: &mut crate::state::Editor, path: &str) -> Result<(), St
     editor.session_restore_pending = 0;
     editor.index.clear_pending();
     editor.semantic.clear_workspace_state();
-    if editor.mcp.load_from_root(std::path::Path::new(path)) > 0 {
-        for err in editor.mcp.ensure_connected() {
+    if editor.mcp_mut().load_from_root(std::path::Path::new(path)) > 0 {
+        for err in editor.mcp_mut().ensure_connected() {
             editor.notifications.post("warn", "MCP".into(), err);
         }
     }

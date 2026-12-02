@@ -55,10 +55,13 @@ pub fn request(ed: &mut Editor, buf_id: usize) {
             last_line_len,
         )
     };
-    if ed.inlay.requested_revision.get(&buf_id) == Some(&revision) {
+    if ed.integrations.inlay.requested_revision.get(&buf_id) == Some(&revision) {
         return;
     }
-    ed.inlay.requested_revision.insert(buf_id, revision);
+    ed.integrations
+        .inlay
+        .requested_revision
+        .insert(buf_id, revision);
     let params = serde_json::json!({
         "textDocument": { "uri": uri },
         "range": {
@@ -205,7 +208,7 @@ mod tests {
         let mut ed = editor();
         let key = ed.create_buffer_from_str("scratch", "text\n");
         request(&mut ed, key);
-        assert!(ed.inlay.requested_revision.is_empty());
+        assert!(ed.inlay().requested_revision.is_empty());
         request(&mut ed, 99);
     }
 }
