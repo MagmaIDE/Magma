@@ -74,6 +74,21 @@ pub const DEFERRED_BUILTINS: &[(&str, &str, &str)] = &[
         "builtins/agent.janet",
         include_str!("../../../builtins/agent.janet"),
     ),
+    (
+        "frameworks",
+        "builtins/frameworks.janet",
+        include_str!("../../../builtins/frameworks.janet"),
+    ),
+    (
+        "formatter",
+        "builtins/formatter.janet",
+        include_str!("../../../builtins/formatter.janet"),
+    ),
+    (
+        "plugin_images",
+        "builtins/plugin_images.janet",
+        include_str!("../../../builtins/plugin_images.janet"),
+    ),
 ];
 
 /// Reset tracking when the Janet VM is re-initialized in tests.

@@ -298,10 +298,6 @@ pub fn init_vm() {
         include_str!("../../../builtins/project.janet"),
     );
     load_builtin(
-        "builtins/frameworks.janet",
-        include_str!("../../../builtins/frameworks.janet"),
-    );
-    load_builtin(
         "builtins/treesitter.janet",
         include_str!("../../../builtins/treesitter.janet"),
     );
@@ -344,10 +340,6 @@ pub fn init_vm() {
     load_builtin(
         "builtins/ui.janet",
         include_str!("../../../builtins/ui.janet"),
-    );
-    load_builtin(
-        "builtins/formatter.janet",
-        include_str!("../../../builtins/formatter.janet"),
     );
     load_builtin(
         "builtins/lsp_diag_eol.janet",
@@ -430,10 +422,6 @@ pub fn init_vm() {
     load_builtin(
         "builtins/plugin_verbs.janet",
         include_str!("../../../builtins/plugin_verbs.janet"),
-    );
-    load_builtin(
-        "builtins/plugin_images.janet",
-        include_str!("../../../builtins/plugin_images.janet"),
     );
 
     // Discover plugins from the working directory (the bundled plugins/
