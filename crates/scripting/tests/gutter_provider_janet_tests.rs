@@ -299,3 +299,64 @@ fn builtin_layout_puts_markers_before_line_numbers() {
         assert_eq!(run.width(), 2, "the run triangle gets a two-cell slot");
     });
 }
+
+#[test]
+fn run_gutter_skips_excluded_roots_and_debounces_buffer_changed() {
+    janet_test!(ed, {
+        let dir = std::env::temp_dir().join(format!("magma_rg_excl_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join("target")).unwrap();
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        let root = dir.to_string_lossy().to_string();
+        kernel::project::open_root(&mut ed, &root).unwrap();
+        ed.project_manager.detect(&root);
+
+        let excl_path = format!("{root}/target/gen.rs");
+        let excl_buf = ed.create_buffer(&excl_path);
+        {
+            let mut b = ed.buffers.get(excl_buf).unwrap().lock().unwrap();
+            b.path = Some(excl_path);
+            b.insert(0, "fn main() {}\n");
+            b.major_mode = kernel::text_engine::MajorMode::Custom("rust-mode".to_string());
+        }
+        scripting::eval(&format!(r#"(run-gutter/refresh {excl_buf})"#));
+        assert!(
+            ed.gutter.cached_cell(":run-gutter", excl_buf, 0).is_none(),
+            "excluded roots must not be scanned by run-gutter"
+        );
+
+        let src_path = format!("{root}/src/main.rs");
+        let src_buf = ed.create_buffer(&src_path);
+        {
+            let mut b = ed.buffers.get(src_buf).unwrap().lock().unwrap();
+            b.path = Some(src_path);
+            b.insert(0, "fn main() {}\n");
+            b.major_mode = kernel::text_engine::MajorMode::Custom("rust-mode".to_string());
+        }
+        scripting::eval(&format!(r#"(run-gutter/refresh {src_buf})"#));
+        assert!(
+            ed.gutter.cached_cell(":run-gutter", src_buf, 0).is_some(),
+            "source root should receive ▶ marker"
+        );
+        // Mutating buffer and emitting buffer-changed immediately should be debounced.
+        {
+            let mut b = ed.buffers.get(src_buf).unwrap().lock().unwrap();
+            b.insert(0, "\n");
+        }
+        scripting::eval(&format!(
+            r#"(event/emit "buffer-changed" {{"buffer-id" "{src_buf}"}})"#
+        ));
+        ed.dispatch_events_scoped();
+        assert!(
+            ed.gutter.cached_cell(":run-gutter", src_buf, 0).is_some(),
+            "rapid buffer-changed must be debounced and retain previous cached marker"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+}

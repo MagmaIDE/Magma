@@ -7,6 +7,8 @@
 (def *run-gutter-lines* @{})    # buf-id -> @{line-index true-or-entry}
 (def *run-gutter-matchers* @{}) # lang   -> (fn [trimmed-line] bool)
 (def *run-gutter-handlers* @{}) # lang   -> @[{:pred fn :handler fn :glyph str}]
+(def *run-gutter-last-scan* @{}) # buf-id -> monotonic seconds from os/clock
+(def- *run-gutter-debounce-s* 0.25)
 
 (defn run-gutter/register
   "Register a line predicate `(fn [trimmed] bool)` that marks runnable entry
@@ -93,13 +95,21 @@
       (string/slice mode 0 (- (length mode) 5))
       mode)))
 
+(defn- skip-root-kind? [buf-id]
+  (def path (try (buffer/path buf-id) ([_] nil)))
+  (when (and path (> (length path) 0))
+    (def rk (project/root-kind path))
+    (or (= rk :excluded) (= rk :generated))))
+
 (defn run-gutter/refresh [buf-id]
   (when (and buf-id (number? buf-id))
+    (put *run-gutter-last-scan* buf-id (os/clock))
     (def mode (try (buffer/major-mode buf-id) ([_] nil)))
     (def lang (mode->lang mode))
     (def pred (when lang (get *run-gutter-matchers* lang)))
     (def handlers (when lang (get *run-gutter-handlers* lang)))
-    (if (and (nil? pred) (or (nil? handlers) (empty? handlers)))
+    (if (or (skip-root-kind? buf-id)
+            (and (nil? pred) (or (nil? handlers) (empty? handlers))))
       (do
         (put *run-gutter-lines* buf-id nil)
         (gutter/provider-update ":run-gutter" buf-id @[]))
@@ -129,16 +139,44 @@
         (put *run-gutter-lines* buf-id hit-set)
         (gutter/provider-update ":run-gutter" buf-id cells)))))
 
+(defn run-gutter/run-at-or-above
+  "Run the nearest registered runnable handler at or above the cursor in `buf-id`.
+   Returns true if a handler ran, false otherwise."
+  [buf-id]
+  (when (and buf-id (number? buf-id))
+    (unless (get *run-gutter-lines* buf-id)
+      (run-gutter/refresh buf-id))
+    (def hits (get *run-gutter-lines* buf-id))
+    (def cur-line (buffer/line-of buf-id (or (buffer/cursor buf-id) 0)))
+    (var best-line -1)
+    (var best-entry nil)
+    (when hits
+      (eachp [ln entry] hits
+        (when (and (<= ln cur-line) (> ln best-line)
+                   (dictionary? entry) (get entry :handler))
+          (set best-line ln)
+          (set best-entry entry))))
+    (if best-entry
+      (do ((get best-entry :handler) buf-id best-line (get best-entry :match)) true)
+      false)))
+
 (defn- parse-buf-id [val]
   (cond
     (number? val) val
     (string? val) (scan-number val)
     nil))
 
-(each ev ["buffer-created" "major-mode-changed" "buffer-after-save" "buffer-changed"]
+(each ev ["buffer-created" "major-mode-changed" "buffer-after-save"]
   (event/on ev
     (fn [data]
       (when-let [buf-id (parse-buf-id (or (get data :buffer-id) (get data :buffer)))]
+        (run-gutter/refresh buf-id)))))
+
+(event/on "buffer-changed"
+  (fn [data]
+    (when-let [buf-id (parse-buf-id (or (get data :buffer-id) (get data :buffer)))]
+      (def last-t (get *run-gutter-last-scan* buf-id -1))
+      (when (>= (- (os/clock) last-t) *run-gutter-debounce-s*)
         (run-gutter/refresh buf-id)))))
 
 (event/on "gutter-clicked"
