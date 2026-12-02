@@ -6,6 +6,7 @@
 //! `Project`, `ProjectManager`, and the workspace walk itself live in the
 //! editor — they hold state and run Janet handlers.
 
+pub mod build_model;
 pub mod detect;
 pub mod event;
 pub mod framework;
@@ -18,6 +19,10 @@ pub mod vfs;
 pub mod workspace_model;
 
 pub use event::Event;
+pub use build_model::{
+    BuildDiagnostic, CargoBuildModel, CargoPackage, CargoTarget, CargoTargetKind,
+    parse_cargo_json_diagnostic,
+};
 pub use importer::{DefaultProjectImporter, ProjectImporter};
 pub use scope::SearchScope;
 pub use vfs::{FileId, FileMeta, Vfs, VfsChange};

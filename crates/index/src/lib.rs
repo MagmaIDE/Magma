@@ -19,12 +19,17 @@ pub mod builtin_indexers;
 pub mod event;
 pub mod extract;
 pub mod file_index;
+pub mod resolver;
 pub mod store;
 pub mod workspace_index;
 
 pub use builtin_indexers::{
     ImportEdge, ImportEdgeIndexer, StubEntry, StubSymbolIndexer, TodoEntry, TodoIndexer,
     TrigramIndexer,
+};
+pub use resolver::{
+    ResolutionConfidence, ResolvedDefinition, ResolvedReference, find_references,
+    resolve_definition,
 };
 pub use event::Event;
 pub use extract::IndexedSymbol;

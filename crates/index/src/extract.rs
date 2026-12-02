@@ -108,8 +108,18 @@ pub fn extract(file: &str, text: &str) -> Vec<IndexedSymbol> {
         // Visibility and qualifiers: `pub`, `pub(crate)`, `pub(super)`,
         // plus Lua's `local` — the keyword comes after them.
         let mut line = line;
-        for qualifier in ["pub(crate)", "pub(super)", "pub", "local"] {
-            if let Some(rest) = line.strip_prefix(qualifier) {
+        for qualifier in [
+            "pub(crate)",
+            "pub(super)",
+            "pub",
+            "export",
+            "default",
+            "async",
+            "local",
+        ] {
+            if let Some(rest) = line.strip_prefix(qualifier)
+                && rest.starts_with(char::is_whitespace)
+            {
                 line = rest.trim_start();
             }
         }
