@@ -285,4 +285,29 @@ mod tests {
         dmg.merge(SurfaceDamage::Pane(WindowId(2)));
         assert_eq!(dmg, SurfaceDamage::Full);
     }
+
+    #[test]
+    fn typing_single_character_records_line_level_damage() {
+        let mut ed = Editor::new(Box::new(crate::storage::DiskFileSystem));
+        let key = ed.create_buffer_from_str("demo.rs", "line 0\nline 1\nline 2\n");
+        let wid = ed.view_tree.focused_window().unwrap();
+        if let Some(win) = ed.view_tree.focused_window_mut() {
+            win.buffer_id = Some(key);
+        }
+        if let Some(view) = ed.view_of_buffer_mut(key) {
+            view.set_cursor(7); // start of line 1
+        }
+        ed.editor_mode.accepts_text = true;
+        let _ = ed.invalidation.take();
+
+        crate::input::dispatch_key(&mut ed, "x");
+        assert_eq!(
+            ed.invalidation.surface,
+            SurfaceDamage::Lines {
+                pane: wid,
+                start_line: 1,
+                end_line: 1,
+            }
+        );
+    }
 }

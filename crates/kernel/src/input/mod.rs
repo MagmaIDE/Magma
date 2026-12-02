@@ -268,13 +268,13 @@ pub fn dispatch_key(ed: &mut crate::state::Editor, key: &str) {
         {
             ed.show_message(crate::state::MessageKind::Error, e);
         }
+        ed.invalidation.mark(
+            crate::render::damage::DirtyMask::SURFACE | crate::render::damage::DirtyMask::MINIMAP,
+        );
     } else if ed.editor_mode.accepts_text {
         handle_text_input(ed, key);
     }
     ed.frame_dirty = true;
-    ed.invalidation.mark(
-        crate::render::damage::DirtyMask::SURFACE | crate::render::damage::DirtyMask::MINIMAP,
-    );
     ed.dispatch_events_scoped();
 }
 
@@ -336,13 +336,16 @@ pub fn handle_text_input(ed: &mut crate::state::Editor, key: &str) {
     }
 
     // Buffer text insertion.
-    if let Some(slab) = ed
-        .view_tree
-        .focused_window()
-        .and_then(|wid| ed.view_tree.buffer(wid))
+    if let Some(wid) = ed.view_tree.focused_window()
+        && let Some(slab) = ed.view_tree.buffer(wid)
     {
         if ed.multi_cursor.active && !ed.multi_cursor.extra_cursors.is_empty() {
             apply_to_all_cursors(ed, slab, key);
+            ed.invalidation.mark_pane(
+                wid,
+                crate::render::damage::DirtyMask::SURFACE
+                    | crate::render::damage::DirtyMask::MINIMAP,
+            );
             return;
         }
 
@@ -354,12 +357,31 @@ pub fn handle_text_input(ed: &mut crate::state::Editor, key: &str) {
                 .unwrap_or_else(|e| e.into_inner())
                 .has_open_undo_session()
         });
+        let mut edited_line = None;
         if let Some(view) = ed.view_of_buffer_mut(slab) {
             if !session_open {
                 view.open_undo_session();
             }
             let cur = view.cursor_offset();
+            let line = view
+                .buffer
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .line_col_bytes(cur)
+                .0;
             view.insert(cur, key);
+            edited_line = Some(line);
+        }
+        if !key.contains('\n')
+            && let Some(line) = edited_line
+        {
+            ed.invalidation.mark_lines(wid, line, line);
+        } else {
+            ed.invalidation.mark_pane(
+                wid,
+                crate::render::damage::DirtyMask::SURFACE
+                    | crate::render::damage::DirtyMask::MINIMAP,
+            );
         }
         // Typing a word extends or starts the completion popup.
         crate::completion::auto_trigger_if_word(ed, key);

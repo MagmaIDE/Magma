@@ -9,7 +9,10 @@ pub mod blit;
 pub mod markers;
 pub mod wgpu_renderer;
 
-pub use blit::{blit_image, blit_minimap, blit_rgba, blit_terminal_rgba, surface_signature};
+pub use blit::{
+    blit_image, blit_minimap, blit_rgba, blit_rgba_rows, blit_terminal_rgba, surface_row_signature,
+    surface_signature,
+};
 
 use kernel::render::gpu_atlas::GpuGlyphAtlas;
 

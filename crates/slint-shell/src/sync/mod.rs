@@ -184,6 +184,8 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
         }
         // The grid did not change, but every glyph pixel did.
         state.surface_sig = 0;
+        state.pane_row_sigs.clear();
+        state.pane_rgba.clear();
         state.gutter_sig = 0;
     }
 
@@ -211,13 +213,28 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
             ed.view_tree.resize(cols as u16, rows as u16);
             state.rendered_revision = u64::MAX;
             state.surface_sig = 0;
+            state.pane_row_sigs.clear();
+            state.pane_rgba.clear();
             state.gutter_sig = 0;
         }
         let rev_changed = state.rendered_revision != revision_of(ed);
+        let scroll_before = ed
+            .view_tree
+            .focused_window()
+            .and_then(|wid| ed.view_tree.window(wid))
+            .map(|w| w.scroll_offset);
         sync_viewport_scroll(ed);
+        let scroll_after = ed
+            .view_tree
+            .focused_window()
+            .and_then(|wid| ed.view_tree.window(wid))
+            .map(|w| w.scroll_offset);
+        let scrolled = scroll_before != scroll_after;
+        let force_full =
+            resized || scrolled || (rev_changed && !ed.invalidation.needs_surface_repaint());
         // Caret and completion popup are native overlays (a grid-stamped
         // caret can only color whole cells); the kernel draws neither.
-        render::render_and_sync_surface(&app, state, ppx, resized || rev_changed);
+        render::render_and_sync_surface(&app, state, ppx, force_full);
     } else {
         // Hold the pane blank until the layout is honest — a surface sized
         // from stub geometry would paint only part of the view.

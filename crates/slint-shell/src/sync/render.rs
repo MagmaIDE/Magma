@@ -9,6 +9,34 @@ use kernel::render::surface::{Style, Surface};
 
 use crate::{AppState, AppWindow, pane};
 
+/// Map `SurfaceDamage` to an inclusive `(start_row, end_row)` range on the
+/// surface, or `None` when the entire surface must be scanned.
+fn damaged_row_range(state: &AppState, damage: &SurfaceDamage) -> Option<(u16, u16)> {
+    let h = state.surface.height;
+    if h == 0 {
+        return None;
+    }
+    match damage {
+        SurfaceDamage::Lines {
+            pane,
+            start_line,
+            end_line,
+        } => {
+            let win = state.editor.view_tree.window(*pane)?;
+            let area = kernel::render::frame::frame_panes(&state.editor)
+                .into_iter()
+                .find(|(p, _)| p.id == *pane)
+                .map(|(_, a)| a)?;
+            let rel_start = start_line.saturating_sub(win.scroll_offset);
+            let rel_end = end_line.saturating_sub(win.scroll_offset);
+            let y0 = area.y.saturating_add(rel_start as u16).min(h - 1);
+            let y1 = area.y.saturating_add(rel_end as u16).min(h - 1);
+            Some((y0, y1))
+        }
+        _ => None,
+    }
+}
+
 /// Consume accumulated kernel invalidation and repaint the text `Surface` only
 /// when editor content, gutter, overlays, or viewport size actually changed.
 pub(crate) fn render_and_sync_surface(
@@ -26,13 +54,14 @@ pub(crate) fn render_and_sync_surface(
     if damage.is_empty() {
         damage = SurfaceDamage::Full;
     }
+    let rows = damaged_row_range(state, &damage);
     render_frame_damaged(
         &state.editor,
         &mut state.surface,
         CursorPaint::Skip,
         &damage,
     );
-    sync_pane_images(app, state, ppx);
+    sync_pane_images(app, state, ppx, rows);
 }
 
 /// Intrinsic size of a blitted buffer in logical pixels.  The image elements
@@ -43,7 +72,12 @@ fn logical(px: u32, ppx: f32) -> f32 {
     px as f32 / ppx.max(1.0)
 }
 
-pub(crate) fn sync_pane_images(app: &AppWindow, state: &mut AppState, _ppx: f32) {
+pub(crate) fn sync_pane_images(
+    app: &AppWindow,
+    state: &mut AppState,
+    _ppx: f32,
+    damaged_rows: Option<(u16, u16)>,
+) {
     let ed = &mut state.editor;
 
     // Only re-blit and re-upload when the grid actually changed: status,
@@ -219,8 +253,36 @@ pub(crate) fn sync_pane_images(app: &AppWindow, state: &mut AppState, _ppx: f32)
         let (row_w, _) = pane::logical_cell(state.cell_w, state.cell_h, state.atlas_ppx);
         app.set_gutter_width((gutter_cols as f32) * row_w);
 
-        // Now compute pane signature (after blanking) and re-blit if changed.
-        let mut sig = pane::surface_signature(&state.surface);
+        // Hash only damaged rows when row cache matches current surface height.
+        let surf_h = state.surface.height as usize;
+        let full_rehash =
+            state.pane_row_sigs.len() != surf_h || damaged_rows.is_none() || state.surface_sig == 0;
+        let (check_start, check_end) = if full_rehash || surf_h == 0 {
+            (0u16, state.surface.height.saturating_sub(1))
+        } else {
+            damaged_rows.unwrap()
+        };
+        if state.pane_row_sigs.len() != surf_h {
+            state.pane_row_sigs.resize(surf_h, 0);
+        }
+        let mut dirty_range: Option<(u16, u16)> = None;
+        if surf_h > 0 {
+            for y in check_start..=check_end.min(state.surface.height - 1) {
+                let row_sig = pane::surface_row_signature(&state.surface, y);
+                if full_rehash || state.pane_row_sigs[y as usize] != row_sig {
+                    state.pane_row_sigs[y as usize] = row_sig;
+                    dirty_range = Some(match dirty_range {
+                        Some((s, e)) => (s.min(y), e.max(y)),
+                        None => (y, y),
+                    });
+                }
+            }
+        }
+        let mut sig = 0xcbf2_9ce4_8422_2325u64;
+        for &rs in &state.pane_row_sigs {
+            sig ^= rs;
+            sig = sig.wrapping_mul(0x0000_0100_0000_01b3);
+        }
         let mut pane_markers = if multi_pane {
             pane::markers::take_markers(&mut state.surface)
         } else {
@@ -228,6 +290,9 @@ pub(crate) fn sync_pane_images(app: &AppWindow, state: &mut AppState, _ppx: f32)
         };
         if let Some((hx, hy)) = pane::markers::apply_hover(&mut pane_markers, hover_cell) {
             sig ^= ((hx as u64 + 1) << 32) ^ ((hy as u64 + 1) * 0x9e37_79b9_7f4a_7c15);
+            if state.surface.height > 0 {
+                dirty_range = Some((0, state.surface.height - 1));
+            }
         }
         if sig != state.surface_sig {
             let bg = ed.theme_color("bg");
@@ -248,16 +313,37 @@ pub(crate) fn sync_pane_images(app: &AppWindow, state: &mut AppState, _ppx: f32)
                 app.set_pane_width(logical(pw, state.atlas_ppx));
                 app.set_pane_height(logical(ph, state.atlas_ppx));
             } else {
-                let (mut rgba, pw, ph) = pane::blit_rgba(
-                    &state.surface,
-                    &state.atlas,
-                    state.cell_w,
-                    state.cell_h,
-                    state.atlas_ppx,
-                );
+                let (cw, ch) = pane::cell_size(state.cell_w, state.cell_h, state.atlas_ppx);
+                let pw = state.surface.width as u32 * cw;
+                let ph = state.surface.height as u32 * ch;
+                let needed_len = (pw * ph * 4) as usize;
+                let needs_full_blit = state.pane_rgba.len() != needed_len
+                    || state.pane_px_size != (pw, ph)
+                    || full_rehash;
+                if state.pane_rgba.len() != needed_len {
+                    state.pane_rgba.resize(needed_len, 0);
+                }
+                state.pane_px_size = (pw, ph);
+                let (blit_start, blit_end) = if needs_full_blit || state.surface.height == 0 {
+                    (0u16, state.surface.height.saturating_sub(1))
+                } else {
+                    dirty_range.unwrap_or((0, state.surface.height.saturating_sub(1)))
+                };
+                if state.surface.height > 0 {
+                    pane::blit_rgba_rows(
+                        &state.surface,
+                        &state.atlas,
+                        state.cell_w,
+                        state.cell_h,
+                        state.atlas_ppx,
+                        &mut state.pane_rgba,
+                        blit_start,
+                        blit_end,
+                    );
+                }
                 if !pane_markers.is_empty() {
                     pane::markers::paint_markers(
-                        &mut rgba,
+                        &mut state.pane_rgba,
                         pw,
                         ph,
                         &pane_markers,
@@ -269,8 +355,8 @@ pub(crate) fn sync_pane_images(app: &AppWindow, state: &mut AppState, _ppx: f32)
                 let mut buffer =
                     slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(pw.max(1), ph.max(1));
                 let dst = buffer.make_mut_bytes();
-                let n = dst.len().min(rgba.len());
-                dst[..n].copy_from_slice(&rgba[..n]);
+                let n = dst.len().min(state.pane_rgba.len());
+                dst[..n].copy_from_slice(&state.pane_rgba[..n]);
                 app.set_pane(slint::Image::from_rgba8(buffer));
                 app.set_pane_width(logical(pw, state.atlas_ppx));
                 app.set_pane_height(logical(ph, state.atlas_ppx));

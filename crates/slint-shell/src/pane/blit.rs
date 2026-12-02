@@ -62,15 +62,51 @@ pub fn blit_rgba(
     cell_h: u32,
     scale: f32,
 ) -> (Vec<u8>, u32, u32) {
+    let (cw, ch) = cell_size(cell_w, cell_h, scale);
+    let w = surface.width as u32 * cw;
+    let h = surface.height as u32 * ch;
+    let mut dst = vec![0u8; (w * h * 4) as usize];
+    if surface.height > 0 {
+        blit_rgba_rows(
+            surface,
+            atlas,
+            cell_w,
+            cell_h,
+            scale,
+            &mut dst,
+            0,
+            surface.height - 1,
+        );
+    }
+    (dst, w, h)
+}
+
+/// Rasterize only rows `[start_row..=end_row]` into an existing RGBA buffer.
+#[allow(clippy::too_many_arguments)]
+pub fn blit_rgba_rows(
+    surface: &Surface,
+    atlas: &GpuGlyphAtlas,
+    cell_w: u32,
+    cell_h: u32,
+    scale: f32,
+    dst: &mut [u8],
+    start_row: u16,
+    end_row: u16,
+) {
+    if surface.height == 0 || surface.width == 0 {
+        return;
+    }
     let (cell_w, cell_h) = cell_size(cell_w, cell_h, scale);
     let w = surface.width as u32 * cell_w;
-    let h = surface.height as u32 * cell_h;
-    let mut dst = vec![0u8; (w * h * 4) as usize];
     let aw = atlas.atlas_width;
+    let max_row = end_row.min(surface.height - 1);
+    if start_row > max_row {
+        return;
+    }
 
     let cells = surface.cells();
     let surf_w = surface.width as usize;
-    for cy in 0..surface.height {
+    for cy in start_row..=max_row {
         for cx in 0..surface.width {
             // SAFETY: (cx, cy) is within surface dimensions.
             let cell = unsafe { cells.get_unchecked((cy as usize) * surf_w + (cx as usize)) };
@@ -167,7 +203,6 @@ pub fn blit_rgba(
             }
         }
     }
-    (dst, w, h)
 }
 
 /// Scale an image buffer's pixels into a target RGBA buffer of size
@@ -214,36 +249,45 @@ pub fn blit_image(
     (dst, tw, th)
 }
 
-/// Cheap content fingerprint for the cell grid.  Frontends use it to skip the
-/// pixel blit and texture upload when only chrome changed.
-pub fn surface_signature(surface: &Surface) -> u64 {
+/// Cheap content fingerprint for a single surface row.
+pub fn surface_row_signature(surface: &Surface, y: u16) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
+    if y >= surface.height {
+        return h;
+    }
     let mut feed = |v: u64| {
         h ^= v;
         h = h.wrapping_mul(0x0000_0100_0000_01b3);
     };
     let cells = surface.cells();
     let surf_w = surface.width as usize;
+    let row_off = (y as usize) * surf_w;
+    for x in 0..surf_w {
+        // SAFETY: (x, y) is within surface dimensions.
+        let c = unsafe { cells.get_unchecked(row_off + x) };
+        feed(c.ch as u64);
+        feed(u32::from_be_bytes([
+            c.style.fg.0,
+            c.style.fg.1,
+            c.style.fg.2,
+            c.style.bold as u8
+                | (c.style.italic as u8) << 1
+                | (c.style.underline as u8) << 2
+                | (c.style.strikethrough as u8) << 3
+                | (c.style.dim as u8) << 4,
+        ]) as u64);
+        feed(u32::from_be_bytes([c.style.bg.0, c.style.bg.1, c.style.bg.2, 0]) as u64);
+    }
+    h
+}
+
+/// Cheap content fingerprint for the cell grid.  Frontends use it to skip the
+/// pixel blit and texture upload when only chrome changed.
+pub fn surface_signature(surface: &Surface) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
     for y in 0..surface.height {
-        for x in 0..surface.width {
-            // SAFETY: (x, y) is within surface dimensions.
-            let c = unsafe { cells.get_unchecked((y as usize) * surf_w + (x as usize)) };
-            feed(c.ch as u64);
-            // Every style bit the blit renders must reach the hash, or an
-            // attribute-only change (dim/italic/underline/strike) reuses a
-            // stale frame.
-            feed(u32::from_be_bytes([
-                c.style.fg.0,
-                c.style.fg.1,
-                c.style.fg.2,
-                c.style.bold as u8
-                    | (c.style.italic as u8) << 1
-                    | (c.style.underline as u8) << 2
-                    | (c.style.strikethrough as u8) << 3
-                    | (c.style.dim as u8) << 4,
-            ]) as u64);
-            feed(u32::from_be_bytes([c.style.bg.0, c.style.bg.1, c.style.bg.2, 0]) as u64);
-        }
+        h ^= surface_row_signature(surface, y);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
     }
     h
 }
