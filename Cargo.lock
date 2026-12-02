@@ -3078,6 +3078,7 @@ name = "index"
 version = "0.1.0"
 dependencies = [
  "logging",
+ "project",
  "serde",
  "serde_json",
 ]
@@ -5097,6 +5098,7 @@ name = "project"
 version = "0.1.0"
 dependencies = [
  "run_config",
+ "serde",
  "serde_json",
  "tool_diag",
 ]
