@@ -1,6 +1,5 @@
 #[macro_use]
 mod helpers;
-use scripting;
 
 use std::io::Write as _;
 
@@ -522,6 +521,87 @@ fn bundled_c_plugin_contributes_run_configs_per_project_type() {
     });
 }
 
+// ── bundled slint plugin (end to end) ────────────────────────────────────────
+
+#[test]
+fn bundled_slint_plugin_discovers_enables_and_contributes() {
+    janet_test!(ed, {
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        scripting::eval(&format!(
+            r#"(plugin/discover "{}")"#,
+            root_str(&repo.join("plugins"))
+        ));
+        let result = scripting::eval_result(r#"(plugin/enable "slint")"#).unwrap_or_default();
+        assert_eq!(result, ":ok", "bundled slint plugin must enable cleanly");
+
+        let status = scripting::eval_result(r#"(string (get (plugin/status "slint") :loaded))"#)
+            .unwrap_or_default();
+        assert_eq!(status, r#""true""#);
+
+        let lang = scripting::eval_result(
+            r#"(let [l (find (fn [i] (= (get i :name) "slint")) (language/list))]
+                 (if l (string (get l :loaded)) "missing"))"#,
+        )
+        .unwrap_or_default();
+        assert_eq!(
+            lang, r#""true""#,
+            "slint language registered and marked loaded"
+        );
+
+        // Mode, preview, and inspection commands the plugin's entry defines.
+        assert!(
+            ed.commands.exists("slint-mode"),
+            "slint-mode should be registered"
+        );
+        assert!(
+            ed.commands.exists("slint-preview"),
+            "slint-preview should be registered"
+        );
+        assert!(
+            ed.commands.exists("slint-live-preview"),
+            "slint-live-preview should be registered"
+        );
+        assert!(
+            ed.commands.exists("slint-check"),
+            "slint-check should be registered"
+        );
+
+        // slint-lsp's formatter reads /dev/stdin, so it is Unix-only.
+        #[cfg(not(windows))]
+        assert!(
+            ed.commands.exists("slint-format-buffer"),
+            "formatter command should be registered"
+        );
+
+        let major_modes =
+            scripting::eval_result(r#"(string (if (get *major-modes* "slint-mode") "yes" "no"))"#)
+                .unwrap_or_default();
+        assert_eq!(major_modes, r#""yes""#, "slint-mode should be a major mode");
+
+        let query_len = scripting::eval_result(r#"(length (get *ts-mode-queries* "slint-mode"))"#)
+            .unwrap_or_default();
+        assert_ne!(
+            query_len, "0",
+            "slint-mode must have a tree-sitter highlight query"
+        );
+
+        // Per-buffer LSP start, plus the project file that starts it on open.
+        let lsp = scripting::eval_result(
+            r#"(let [s (get *lang-lsp-specs* "slint")]
+                 (if s (string (get s :single-file) "|" (length (get s :markers))) "missing"))"#,
+        )
+        .unwrap_or_default();
+        assert_eq!(
+            lsp, r#""true|1""#,
+            "slint's LSP spec must start per buffer and keep a project marker"
+        );
+    });
+}
+
 // ── plugin images ─────────────────────────────────────────────────────────────
 
 fn copy_dir(src: &std::path::Path, dst: &std::path::Path) {
@@ -561,7 +641,7 @@ fn plugin_build_creates_loadable_image() {
         assert!(image.exists(), "plugin/build should write the image");
 
         // The image must stand alone: remove the source, flip :entry, load.
-        std::fs::remove_file(&root.join("main.janet")).unwrap();
+        std::fs::remove_file(root.join("main.janet")).unwrap();
         scripting::eval(&format!(
             r#"(plugin/register "zz-test-image" "1.0" "{}" "main.jimage" @[] @[] @[])"#,
             root_str(&root)
@@ -775,9 +855,8 @@ fn plugins_disabled_option_is_never_offered_for_enablement() {
         .unwrap();
         assert_eq!(ok, "true");
         ed.dispatch_events_scoped();
-        let pending =
-            scripting::eval_result(r#"(string (offer/pending "plugin" "zz-test-dis"))"#)
-                .unwrap_or_default();
+        let pending = scripting::eval_result(r#"(string (offer/pending "plugin" "zz-test-dis"))"#)
+            .unwrap_or_default();
         assert_eq!(
             pending, r#""false""#,
             "a plugins-disabled name must never be offered"
@@ -946,6 +1025,7 @@ fn http_plugin_sends_request_with_variables_and_headers() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     child.kill().ok();
+    child.wait().ok();
     std::fs::remove_dir_all(&dir).ok();
 
     assert!(
@@ -1094,7 +1174,10 @@ fn plugin_install_clones_enables_and_registers() {
                  :languages ["zzinst"] :extensions {"zzinst" ["zzinst"]}
                  :capabilities [:editor-access]})"#,
         );
-        write_file(&src.join("main.janet"), "(plugin-state/set \"installed\" \"yes\")");
+        write_file(
+            &src.join("main.janet"),
+            "(plugin-state/set \"installed\" \"yes\")",
+        );
         let git = |args: &[&str]| {
             let mut cmd = std::process::Command::new("git");
             cmd.args(args)
@@ -1102,13 +1185,17 @@ fn plugin_install_clones_enables_and_registers() {
                 .env("GIT_AUTHOR_EMAIL", "t@t")
                 .env("GIT_COMMITTER_NAME", "t")
                 .env("GIT_COMMITTER_EMAIL", "t@t");
-            assert!(cmd.current_dir(&src).status().unwrap().success(), "git {args:?}");
+            assert!(
+                cmd.current_dir(&src).status().unwrap().success(),
+                "git {args:?}"
+            );
         };
         git(&["init", "-q"]);
         git(&["add", "."]);
         git(&["commit", "-q", "-m", "init"]);
 
-        let dst_root = std::env::temp_dir().join(format!("magma_install_root_{}", std::process::id()));
+        let dst_root =
+            std::env::temp_dir().join(format!("magma_install_root_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dst_root);
         std::fs::create_dir_all(&dst_root).unwrap();
 
@@ -1120,17 +1207,19 @@ fn plugin_install_clones_enables_and_registers() {
         .unwrap_or_default();
         assert_eq!(result, r#"":ok""#, "install must clone, discover, enable");
 
-        let loaded = scripting::eval_result(
-            r#"(string (get (plugin/status "zz-installed") :loaded))"#,
-        )
-        .unwrap_or_default();
+        let loaded =
+            scripting::eval_result(r#"(string (get (plugin/status "zz-installed") :loaded))"#)
+                .unwrap_or_default();
         assert_eq!(loaded, r#""true""#, "the installed plugin must be loaded");
         assert!(
             ed.language_registry.get("zzinst").is_some(),
             "the installed plugin's language is registered"
         );
         assert!(
-            dst_root.join(format!("zz-installed-{}", std::process::id())).join("manifest.janet").exists(),
+            dst_root
+                .join(format!("zz-installed-{}", std::process::id()))
+                .join("manifest.janet")
+                .exists(),
             "the clone lands in the plugin root"
         );
 
@@ -1164,8 +1253,14 @@ fn project_config_disables_and_enables_plugins() {
         let wanted = root.join("zz-wanted");
         std::fs::create_dir_all(&victim).unwrap();
         std::fs::create_dir_all(&wanted).unwrap();
-        write_file(&victim.join("main.janet"), "(command/define \"zz-victim-cmd\" (fn [&] nil))");
-        write_file(&wanted.join("main.janet"), "(command/define \"zz-wanted-cmd\" (fn [&] nil))");
+        write_file(
+            &victim.join("main.janet"),
+            "(command/define \"zz-victim-cmd\" (fn [&] nil))",
+        );
+        write_file(
+            &wanted.join("main.janet"),
+            "(command/define \"zz-wanted-cmd\" (fn [&] nil))",
+        );
         scripting::eval(&format!(
             r#"(do (plugin/register "zz-victim" "1.0" "{}" "main.janet" @[] @[] @[:editor-access])
                   (plugin/register "zz-wanted" "1.0" "{}" "main.janet" @[] @[] @[:editor-access]))"#,
@@ -1234,9 +1329,7 @@ fn mainstream_plugins_declare_toolchains_with_actions() {
             r#"(plugin/enable-many @["go" "python" "javascript" "java" "kotlin" "zig" "swift" "dart"])"#,
         );
 
-        let actions = |id: &str| {
-            ed.toolchains.get(id).map(|t| t.actions.len()).unwrap_or(0)
-        };
+        let actions = |id: &str| ed.toolchains.get(id).map(|t| t.actions.len()).unwrap_or(0);
         for id in [
             "go.toolchain",
             "python.toolchain",
@@ -1248,10 +1341,7 @@ fn mainstream_plugins_declare_toolchains_with_actions() {
             "swift.package",
             "dart.pub",
         ] {
-            assert!(
-                actions(id) >= 2,
-                "{id} must declare build/test/run actions"
-            );
+            assert!(actions(id) >= 2, "{id} must declare build/test/run actions");
         }
         // Toolchain actions seed run configs at detection: a go project
         // gets its build/test/run even though the core table already has
@@ -1270,7 +1360,11 @@ fn mainstream_plugins_declare_toolchains_with_actions() {
             "detection seeds the test config"
         );
         assert!(
-            ed.project_manager.run_configs.named("run").unwrap().debuggable,
+            ed.project_manager
+                .run_configs
+                .named("run")
+                .unwrap()
+                .debuggable,
             "toolchain run action carries debuggable"
         );
         std::fs::remove_dir_all(&root).ok();
@@ -1309,10 +1403,7 @@ fn mainstream_plugins_declare_toolchains_with_actions() {
             ("nix.flake", "flake.nix", "run"),
             ("terraform.cli", "main.tf", "check"),
         ] {
-            assert!(
-                ed.toolchains.get(id).is_some(),
-                "{id} must be registered"
-            );
+            assert!(ed.toolchains.get(id).is_some(), "{id} must be registered");
             let dir = std::env::temp_dir().join(format!(
                 "magma_tc_seed_{}_{}",
                 id.replace('.', "_"),
@@ -1322,7 +1413,8 @@ fn mainstream_plugins_declare_toolchains_with_actions() {
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join(file), "").unwrap();
             let mut mgr = kernel::run_config::RunConfigManager::default();
-            let detected = kernel::toolchains::detect_and_seed(&dir, ed.toolchains.list(), &mut mgr);
+            let detected =
+                kernel::toolchains::detect_and_seed(&dir, ed.toolchains.list(), &mut mgr);
             assert!(detected.is_some(), "{id} should detect {file}");
             assert_eq!(
                 mgr.active.as_deref(),
@@ -1345,7 +1437,10 @@ fn plugin_entry_sees_magma_plugin_dir_and_loads_sibling_files() {
         scripting::eval_result(&format!(r#"(plugin/discover "{dir_str}")"#)).unwrap();
 
         let r = scripting::eval_result(r#"(plugin/enable "markdown")"#).unwrap();
-        assert_eq!(r, ":ok", "markdown plugin must load hover.janet via :magma/plugin-dir");
+        assert_eq!(
+            r, ":ok",
+            "markdown plugin must load hover.janet via :magma/plugin-dir"
+        );
         assert!(
             ed.plugin_registry.get("markdown").unwrap().loaded,
             "markdown plugin must be marked loaded"

@@ -6,6 +6,16 @@
 
 use std::collections::HashMap;
 
+/// Execution isolation mode for a registered plugin.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum PluginRuntime {
+    /// Trusted in-process Janet script evaluated on the editor VM.
+    #[default]
+    InProcessJanet,
+    /// Out-of-process isolated worker speaking framed JSON over stdio.
+    Subprocess { command: String, args: Vec<String> },
+}
+
 /// Metadata for one registered plugin.
 #[derive(Debug, Clone)]
 pub struct PluginRecord {
@@ -30,6 +40,8 @@ pub struct PluginRecord {
     /// Core plugins load right after discovery — they provide editor-wide
     /// surfaces (themes, …), not per-project language support.
     pub core: bool,
+    /// Isolation mode (in-process Janet or out-of-process IPC worker).
+    pub runtime: PluginRuntime,
 }
 
 /// Registry of installed plugins, keyed by name.
@@ -96,6 +108,7 @@ mod tests {
             homepage: None,
             tags: Vec::new(),
             core: false,
+            runtime: PluginRuntime::InProcessJanet,
         }
     }
 

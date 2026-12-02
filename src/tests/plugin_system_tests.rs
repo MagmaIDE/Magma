@@ -14,6 +14,7 @@ fn record(name: &str, deps: &[&str], langs: &[&str]) -> PluginRecord {
         homepage: None,
         tags: Vec::new(),
         core: false,
+        runtime: Default::default(),
     }
 }
 

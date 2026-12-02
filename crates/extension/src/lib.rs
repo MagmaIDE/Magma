@@ -5,9 +5,9 @@
 //! functions are called while a named extension is the active context.
 
 mod plugin;
-pub use plugin::{PluginRecord, PluginRegistry};
+pub use plugin::{PluginRecord, PluginRegistry, PluginRuntime};
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Permissions an extension may request.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -18,6 +18,8 @@ pub enum Capability {
     Network,
     /// Spawn external processes (`process/spawn`, `task/spawn` shell commands).
     ProcessExecution,
+    /// Read-only access to editor buffers and metadata.
+    EditorRead,
     /// Read and modify editor state (buffers, cursor, commands, events, …).
     EditorAccess,
 }
@@ -28,6 +30,7 @@ impl Capability {
             Capability::Filesystem => "filesystem",
             Capability::Network => "network",
             Capability::ProcessExecution => "process-execution",
+            Capability::EditorRead => "editor-read",
             Capability::EditorAccess => "editor-access",
         }
     }
@@ -38,6 +41,7 @@ impl Capability {
             "filesystem" => Some(Capability::Filesystem),
             "network" => Some(Capability::Network),
             "process-execution" => Some(Capability::ProcessExecution),
+            "editor-read" => Some(Capability::EditorRead),
             "editor-access" => Some(Capability::EditorAccess),
             _ => None,
         }
@@ -69,6 +73,10 @@ impl ExtensionManifest {
     }
 
     pub fn has_capability(&self, cap: &Capability) -> bool {
+        if *cap == Capability::EditorRead {
+            return self.capabilities.contains(&Capability::EditorRead)
+                || self.capabilities.contains(&Capability::EditorAccess);
+        }
         self.capabilities.contains(cap)
     }
 }
@@ -81,6 +89,7 @@ impl ExtensionManifest {
 #[derive(Default)]
 pub struct ExtensionRegistry {
     extensions: HashMap<String, ExtensionManifest>,
+    revoked: HashSet<String>,
 }
 
 impl ExtensionRegistry {
@@ -90,12 +99,23 @@ impl ExtensionRegistry {
 
     /// Register a manifest, replacing any previous registration for the same name.
     pub fn register(&mut self, manifest: ExtensionManifest) {
+        self.revoked.remove(&manifest.name);
         self.extensions.insert(manifest.name.clone(), manifest);
     }
 
     /// Unregister an extension by name.
     pub fn unregister(&mut self, name: &str) {
         self.extensions.remove(name);
+    }
+
+    /// Revoke an extension so future host requests are rejected regardless of cached caller tokens.
+    pub fn revoke(&mut self, name: &str) {
+        self.revoked.insert(name.to_string());
+        self.extensions.remove(name);
+    }
+
+    pub fn is_revoked(&self, name: &str) -> bool {
+        self.revoked.contains(name)
     }
 
     /// Return a reference to the manifest for `name`, if registered.
@@ -112,11 +132,13 @@ impl ExtensionRegistry {
 
     /// Return true if extension `name` has declared `capability`.
     ///
-    /// Returns `false` for unregistered names so that extensions that declare
-    /// themselves but forget to call `extension/declare` before using a
-    /// privileged API are denied.  Core code (no active extension) always
-    /// passes — the caller handles the `None` case.
+    /// Returns `false` for unregistered or revoked names so that extensions that
+    /// declare themselves but forget to call `extension/declare` before using a
+    /// privileged API are denied.
     pub fn has_capability(&self, name: &str, capability: &Capability) -> bool {
+        if self.revoked.contains(name) {
+            return false;
+        }
         self.extensions
             .get(name)
             .is_some_and(|m| m.has_capability(capability))

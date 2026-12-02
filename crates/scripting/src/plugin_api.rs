@@ -20,9 +20,9 @@ use kernel::event::keys;
 use kernel::event::payload::{
     LanguageUnregisteredPayload, PluginLoadedPayload, PluginRegisteredPayload,
 };
-use kernel::extension::{Capability, ExtensionManifest, PluginRecord};
+use kernel::extension::{Capability, ExtensionManifest, PluginRecord, PluginRuntime};
 
-use super::extension_api::{ExecContext, with_context};
+use super::extension_api::{ExecContext, current_caller, with_context};
 
 // ── C functions ──────────────────────────────────────────────────────────────
 
@@ -36,57 +36,83 @@ use super::extension_api::{ExecContext, with_context};
 /// installs the extension manifest, so the declared capabilities gate
 /// this plugin's handlers at invocation time.
 unsafe extern "C-unwind" fn c_plugin_register(argc: i32, argv: *mut Janet) -> Janet {
+    if !matches!(current_caller(), kernel::plugin_host::PluginCaller::Core) {
+        conv::signal_err("plugin/register: only Core context may register plugins");
+    }
     with_editor(|ed| unsafe {
-        let (name, version, root, entry, deps, langs, caps, description, author, homepage, tags, core) =
-            if argc >= 1 && jtable::is_spec(*argv.add(0)) {
-                let spec = *argv.add(0);
-                let get_arr =
-                    |key: &str| -> Vec<String> { jtable::get_str_array(spec, key).unwrap_or_default() };
-                let get_str =
-                    |key: &str| -> Option<String> { jtable::get_str(spec, key).filter(|s| !s.is_empty()) };
-                (
-                    get_str("name")
-                        .unwrap_or_else(|| conv::signal_err("plugin/register: :name required")),
-                    get_str("version").unwrap_or_else(|| "0.0.0".to_string()),
-                    get_str("root").unwrap_or_default(),
-                    get_str("entry").unwrap_or_else(|| "main.janet".to_string()),
-                    get_arr("deps"),
-                    get_arr("languages"),
-                    get_arr("capabilities")
-                        .iter()
-                        .filter_map(|s| Capability::from_str(s))
-                        .collect::<Vec<Capability>>(),
-                    get_str("description"),
-                    get_str("author"),
-                    get_str("homepage"),
-                    get_arr("tags"),
-                    jtable::get_bool(spec, "core").unwrap_or(false),
-                )
-            } else {
-                if argc < 4 {
-                    conv::signal_err("plugin/register: name version root entry required");
-                }
-                let name = conv::get_str(argc, argv, 0)
-                    .unwrap_or_else(|| conv::signal_err("plugin/register: name must be a string"));
-                (
-                    name,
-                    conv::get_str(argc, argv, 1).unwrap_or_else(|| "0.0.0".to_string()),
-                    conv::get_str(argc, argv, 2).unwrap_or_default(),
-                    conv::get_str(argc, argv, 3).unwrap_or_default(),
-                    conv::get_str_array(argc, argv, 4).unwrap_or_default(),
-                    conv::get_str_array(argc, argv, 5).unwrap_or_default(),
-                    conv::get_str_array(argc, argv, 6)
-                        .unwrap_or_default()
-                        .iter()
-                        .filter_map(|s| Capability::from_str(s))
-                        .collect(),
-                    None,
-                    None,
-                    None,
-                    Vec::new(),
-                    false,
-                )
+        let (
+            name,
+            version,
+            root,
+            entry,
+            deps,
+            langs,
+            caps,
+            description,
+            author,
+            homepage,
+            tags,
+            core,
+            runtime,
+        ) = if argc >= 1 && jtable::is_spec(*argv.add(0)) {
+            let spec = *argv.add(0);
+            let get_arr =
+                |key: &str| -> Vec<String> { jtable::get_str_array(spec, key).unwrap_or_default() };
+            let get_str = |key: &str| -> Option<String> {
+                jtable::get_str(spec, key).filter(|s| !s.is_empty())
             };
+            let runtime = match get_str("command") {
+                Some(command) => PluginRuntime::Subprocess {
+                    command,
+                    args: get_arr("args"),
+                },
+                None => PluginRuntime::InProcessJanet,
+            };
+            (
+                get_str("name")
+                    .unwrap_or_else(|| conv::signal_err("plugin/register: :name required")),
+                get_str("version").unwrap_or_else(|| "0.0.0".to_string()),
+                get_str("root").unwrap_or_default(),
+                get_str("entry").unwrap_or_else(|| "main.janet".to_string()),
+                get_arr("deps"),
+                get_arr("languages"),
+                get_arr("capabilities")
+                    .iter()
+                    .filter_map(|s| Capability::from_str(s))
+                    .collect::<Vec<Capability>>(),
+                get_str("description"),
+                get_str("author"),
+                get_str("homepage"),
+                get_arr("tags"),
+                jtable::get_bool(spec, "core").unwrap_or(false),
+                runtime,
+            )
+        } else {
+            if argc < 4 {
+                conv::signal_err("plugin/register: name version root entry required");
+            }
+            let name = conv::get_str(argc, argv, 0)
+                .unwrap_or_else(|| conv::signal_err("plugin/register: name must be a string"));
+            (
+                name,
+                conv::get_str(argc, argv, 1).unwrap_or_else(|| "0.0.0".to_string()),
+                conv::get_str(argc, argv, 2).unwrap_or_default(),
+                conv::get_str(argc, argv, 3).unwrap_or_default(),
+                conv::get_str_array(argc, argv, 4).unwrap_or_default(),
+                conv::get_str_array(argc, argv, 5).unwrap_or_default(),
+                conv::get_str_array(argc, argv, 6)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|s| Capability::from_str(s))
+                    .collect(),
+                None,
+                None,
+                None,
+                Vec::new(),
+                false,
+                PluginRuntime::InProcessJanet,
+            )
+        };
 
         let manifest = ExtensionManifest::new(name.clone(), version.clone(), caps, entry.clone());
         ed.extension_registry.register(manifest);
@@ -104,6 +130,7 @@ unsafe extern "C-unwind" fn c_plugin_register(argc: i32, argv: *mut Janet) -> Ja
             homepage,
             tags,
             core,
+            runtime,
         };
         ed.plugin_registry.register(record);
         ed.events.emit_typed(
@@ -163,10 +190,47 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
         // Clone what the eval needs so no borrow of ed is held across it —
         // eval re-enters through with_editor (see language/load for the
         // established pattern).
-        let (root, entry, languages) = match ed.plugin_registry.get(&name) {
-            Some(p) => (p.root.clone(), p.entry_point.clone(), p.languages.clone()),
+        let (root, entry, languages, runtime) = match ed.plugin_registry.get(&name) {
+            Some(p) => (
+                p.root.clone(),
+                p.entry_point.clone(),
+                p.languages.clone(),
+                p.runtime.clone(),
+            ),
             None => return conv::keyword("error"),
         };
+        if let PluginRuntime::Subprocess { command, args } = runtime {
+            let Some(bg) = ed.background.clone() else {
+                ed.show_message(
+                    kernel::state::MessageKind::Error,
+                    format!("plugin {name}: background runtime unavailable for subprocess host"),
+                );
+                return conv::keyword("error");
+            };
+            let caps = ed
+                .extension_registry
+                .get(&name)
+                .map(|m| m.capabilities.clone())
+                .unwrap_or_default();
+            let workdir = (!root.is_empty()).then(|| std::path::Path::new(&root));
+            return match ed
+                .plugin_ipc
+                .spawn(name.clone(), &command, &args, workdir, caps, &bg)
+            {
+                Ok(()) => {
+                    if let Some(record) = ed.plugin_registry.get_mut(&name) {
+                        record.loaded = true;
+                    }
+                    ed.events
+                        .emit_typed(keys::events::PLUGIN_LOADED, PluginLoadedPayload { name });
+                    conv::keyword("ok")
+                }
+                Err(e) => {
+                    ed.show_message(kernel::state::MessageKind::Error, e);
+                    conv::keyword("error")
+                }
+            };
+        }
         let path = std::path::Path::new(&root).join(&entry);
         let bytes = match std::fs::read(&path) {
             Ok(c) => c,
@@ -178,14 +242,29 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
                 return conv::keyword("error");
             }
         };
-        // An image is marshaled bytecode: all binary handling lives in
-        // Janet; Rust sniffs only the magic and hands over the path.
-        let source = if bytes.starts_with(b"MGIMG1") {
-            let shown = path.display().to_string().replace('"', "\\\"");
-            format!(r#"(plugin/load-image "{shown}")"#)
+        // An image is marshaled bytecode: read/validate/unmarshal in Core
+        // (so plugins don't need Filesystem just to load their own image),
+        // then invoke the staged entry closure inside the plugin's Extension context.
+        let result = if bytes.starts_with(b"MGIMG1") {
+            let shown = path
+                .display()
+                .to_string()
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"");
+            let prep = with_context(ExecContext::Core, || unsafe {
+                eval_entry(&format!(r#"(plugin/prepare-image "{shown}")"#), &root)
+            });
+            match prep {
+                Ok(()) => with_context(ExecContext::Extension(name.clone()), || unsafe {
+                    eval_entry("(plugin/run-prepared-image)", &root)
+                }),
+                Err(e) => Err(e),
+            }
         } else {
             match String::from_utf8(bytes) {
-                Ok(text) => text,
+                Ok(source) => with_context(ExecContext::Extension(name.clone()), || unsafe {
+                    eval_entry(&source, &root)
+                }),
                 Err(e) => {
                     logging::error!("plugin_api.rs:140: {e}");
                     ed.show_message(
@@ -196,11 +275,6 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
                 }
             }
         };
-
-        // janet_dostring — safe from within a C callback.
-        let result = with_context(ExecContext::Extension(name.clone()), || unsafe {
-            eval_entry(&source, &root)
-        });
         match result {
             Ok(()) => {
                 if let Some(record) = ed.plugin_registry.get_mut(&name) {
@@ -251,6 +325,9 @@ unsafe extern "C-unwind" fn c_plugin_unload(argc: i32, argv: *mut Janet) -> Jane
         if !record.loaded {
             return conv::keyword("ok");
         }
+        ed.plugin_ipc.stop(&name);
+        ed.tool_windows.unregister_by_owner(&name);
+        ed.extension_registry.unregister(&name);
         let owned: Vec<String> = ed
             .language_registry
             .list()
@@ -312,7 +389,15 @@ unsafe extern "C-unwind" fn c_plugin_unload(argc: i32, argv: *mut Janet) -> Jane
         }
         info!(
             "plugin unloaded: {name} ({} languages, {} templates, {} toolchains, {} themes, {} commands, {} handlers, {} keybindings, {} snippets, {} picker sources)",
-            langs_removed, templates_removed, toolchains_removed, themes_removed, commands, events, keymaps, snippets_removed_total, sources
+            langs_removed,
+            templates_removed,
+            toolchains_removed,
+            themes_removed,
+            commands,
+            events,
+            keymaps,
+            snippets_removed_total,
+            sources
         );
         ed.events.emit(
             kernel::event::keys::events::PLUGIN_UNLOADED,
@@ -322,8 +407,6 @@ unsafe extern "C-unwind" fn c_plugin_unload(argc: i32, argv: *mut Janet) -> Jane
     })
 }
 
-/// `(plugin/list)` → array of
-/// `{:name :version :root :entry :deps :languages :capabilities :loaded}`
 // ── Registration ─────────────────────────────────────────────────────────────
 
 pub fn register() -> Vec<JanetReg> {

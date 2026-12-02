@@ -87,11 +87,12 @@
 
 # ── Load ─────────────────────────────────────────────────────────────────────
 
-(defn plugin/load-image
-  "Load a plugin image built by plugin/build: validate the header, resolve
-   the bytecode's symbolic references against this VM, and run the entry.
-   Called by plugin/load with the plugin's capability context already
-   active, so handlers the image registers are gated exactly like source."
+(var- prepared-image-fn nil)
+
+(defn plugin/prepare-image
+  "Read, validate, and unmarshal a plugin image in Core context, staging its
+   entry closure so `plugin/run-prepared-image` can invoke it inside the
+   plugin's capability-restricted Extension context without granting Filesystem."
   [path]
   (def raw (slurp path))
   (unless (string/has-prefix? image-magic raw)
@@ -102,8 +103,25 @@
   (def built-for (string/slice raw (inc (length image-magic)) header-end))
   (unless (= built-for janet/version)
     (errorf "plugin/load-image: %s was built for Janet %s, this VM is %s — rebuild the plugin with :plugin-build" path built-for janet/version))
-  (def entry-fn (unmarshal (string/slice raw (inc header-end)) (forward-table)))
-  (entry-fn))
+  (set prepared-image-fn
+       (unmarshal (string/slice raw (inc header-end)) (forward-table)))
+  :ok)
+
+(defn plugin/run-prepared-image
+  "Invoke the entry closure staged by `plugin/prepare-image` and clear the slot."
+  []
+  (def f prepared-image-fn)
+  (set prepared-image-fn nil)
+  (unless f
+    (error "plugin/run-prepared-image: no image staged"))
+  (f))
+
+(defn plugin/load-image
+  "Load a plugin image built by plugin/build: validate the header, resolve
+   the bytecode's symbolic references against this VM, and run the entry."
+  [path]
+  (plugin/prepare-image path)
+  (plugin/run-prepared-image))
 
 # ── Colon verbs ──────────────────────────────────────────────────────────────
 

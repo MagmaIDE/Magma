@@ -6,7 +6,7 @@
 (semantic/register-provider "kotlin" "lsp")
 
 (when-let [dir (dyn :magma/plugin-dir)]
-  (try (dofile (string dir "/../java/task_parser.janet")) ([_] nil)))
+  (dofile (string dir "/task_parser.janet")))
 
 # ── Major mode ───────────────────────────────────────────────────────────────
 
