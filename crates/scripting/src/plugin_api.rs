@@ -146,19 +146,34 @@ unsafe extern "C-unwind" fn c_plugin_register(argc: i32, argv: *mut Janet) -> Ja
 /// the generic `eval_result` discards it.  `janet_dostring` runs in a fresh
 /// fiber that does not inherit the caller's dynamic bindings, so
 /// `:magma/plugin-dir` is bound on the same first line to preserve line numbers.
-unsafe fn eval_entry(source: &str, root: &str) -> Result<(), String> {
+const DEFAULT_PLUGIN_LOAD_BUDGET_MS: u64 = 2_000;
+
+unsafe fn eval_entry(
+    source: &str,
+    root: &str,
+    budget: std::time::Duration,
+) -> Result<(), String> {
     unsafe {
         let escaped_root = root.replace('\\', "\\\\").replace('"', "\\\"");
         let wrapped = format!(r#"(setdyn :magma/plugin-dir "{escaped_root}") {source}"#);
         let c_name = std::ffi::CString::new("plugin-entry").map_err(|e| e.to_string())?;
         let c_source = std::ffi::CString::new(wrapped).map_err(|e| e.to_string())?;
         let mut result = std::mem::MaybeUninit::<Janet>::zeroed();
+        let guard = super::watchdog::ExecutionBudgetGuard::arm(budget);
         let status = janet_dostring(
             janet_core_env(std::ptr::null_mut()),
             c_source.as_ptr(),
             c_name.as_ptr(),
             result.as_mut_ptr(),
         );
+        let timed_out = guard.was_interrupted();
+        drop(guard);
+        if timed_out {
+            return Err(format!(
+                "plugin entry exceeded {}ms execution budget",
+                budget.as_millis()
+            ));
+        }
         if status == 0 {
             return Ok(());
         }
@@ -194,11 +209,18 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
             root: String,
             entry: String,
             languages: Vec<String>,
+            budget_ms: u64,
         },
     }
 
     let mut plan = LoadPlan::Done(conv::keyword("error"));
     with_editor(|ed| {
+        let budget_ms = ed
+            .options
+            .get("plugin-load-budget-ms")
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|&ms| ms > 0)
+            .unwrap_or(DEFAULT_PLUGIN_LOAD_BUDGET_MS);
         let (root, entry, languages, runtime) = match ed.plugin_registry.get(&name) {
             Some(p) => (
                 p.root.clone(),
@@ -248,6 +270,7 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
             root,
             entry,
             languages,
+            budget_ms,
         };
         conv::nil()
     });
@@ -256,6 +279,7 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
         root,
         entry,
         languages,
+        budget_ms,
     } = plan
     else {
         let LoadPlan::Done(res) = plan else {
@@ -264,29 +288,38 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
         return res;
     };
 
-    // Phase 2: read & evaluate plugin entry with NO `&mut Editor` borrow held.
+    // Phase 2: ensure deferred builtins plugins depend on are loaded, then
+    // evaluate plugin entry with NO `&mut Editor` borrow held.
+    super::lazy_builtins::ensure_loaded("formatter");
+    super::lazy_builtins::ensure_loaded("frameworks");
+    let budget = std::time::Duration::from_millis(budget_ms);
     let path = std::path::Path::new(&root).join(&entry);
     let result = match std::fs::read(&path) {
         Err(e) => Err(format!("cannot read {entry}: {e}")),
         Ok(bytes) if bytes.starts_with(b"MGIMG1") => {
+            super::lazy_builtins::ensure_loaded("plugin_images");
             let shown = path
                 .display()
                 .to_string()
                 .replace('\\', "\\\\")
                 .replace('"', "\\\"");
             let prep = with_context(ExecContext::Core, || unsafe {
-                eval_entry(&format!(r#"(plugin/prepare-image "{shown}")"#), &root)
+                eval_entry(
+                    &format!(r#"(plugin/prepare-image "{shown}")"#),
+                    &root,
+                    budget,
+                )
             });
             match prep {
                 Ok(()) => with_context(ExecContext::Extension(name.clone()), || unsafe {
-                    eval_entry("(plugin/run-prepared-image)", &root)
+                    eval_entry("(plugin/run-prepared-image)", &root, budget)
                 }),
                 Err(e) => Err(e),
             }
         }
         Ok(bytes) => match String::from_utf8(bytes) {
             Ok(source) => with_context(ExecContext::Extension(name.clone()), || unsafe {
-                eval_entry(&source, &root)
+                eval_entry(&source, &root, budget)
             }),
             Err(e) => {
                 logging::error!("plugin_api.rs:140: {e}");
