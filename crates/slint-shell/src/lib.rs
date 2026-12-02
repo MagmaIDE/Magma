@@ -15,7 +15,7 @@ mod lifecycle;
 mod new_project;
 mod offers;
 mod palettes;
-mod pane;
+pub mod pane;
 mod projection;
 mod sync;
 mod theme;

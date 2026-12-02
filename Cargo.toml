@@ -152,6 +152,10 @@ harness = false
 name = "perf_gates"
 harness = false
 
+[[bench]]
+name = "e2e_keystroke_pixels"
+harness = false
+
 [features]
 default = ["janet"]
 janet = ["ui/janet", "scripting/janet"]
