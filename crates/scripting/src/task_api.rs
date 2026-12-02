@@ -354,9 +354,9 @@ pub(crate) fn execute_task_complete_callback(ed: &mut kernel::state::Editor, tas
         return;
     };
 
-    unsafe {
+    let arg = unsafe {
         janet_gcunroot(fn_ref);
-        let arg = match ed.task_scheduler.output(task_id) {
+        match ed.task_scheduler.output(task_id) {
             Some(out) => {
                 let tbl = janet_wrap_table(janet_table(4));
                 let t = janet_unwrap_table(tbl);
@@ -371,7 +371,9 @@ pub(crate) fn execute_task_complete_callback(ed: &mut kernel::state::Editor, tas
                 tbl
             }
             None => conv::nil(),
-        };
+        }
+    };
+    super::scoped_editor(ed, || unsafe {
         super::extension_api::with_context(ctx, || {
             let func = janet_unwrap_function(fn_ref);
             let args = [arg];
@@ -382,7 +384,7 @@ pub(crate) fn execute_task_complete_callback(ed: &mut kernel::state::Editor, tas
             let mut out: Janet = std::mem::zeroed();
             janet_continue(fiber, janet_wrap_nil(), &mut out);
         });
-    }
+    });
 }
 
 // ── Registration ─────────────────────────────────────────────────────────────

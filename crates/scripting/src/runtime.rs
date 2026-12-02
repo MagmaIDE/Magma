@@ -51,13 +51,11 @@ impl ScriptRuntime for JanetRuntime {
     }
 
     fn execute_stored_task(&mut self, editor: &mut kernel::state::Editor, task_id: u64) {
-        super::scoped_editor(editor, || super::execute_stored_task_scoped(task_id));
+        super::process_api::execute_stored_task(editor, task_id);
     }
 
     fn execute_task_complete_callback(&mut self, editor: &mut kernel::state::Editor, task_id: u64) {
-        super::scoped_editor(editor, || {
-            super::execute_task_complete_callback_scoped(task_id)
-        });
+        super::task_api::execute_task_complete_callback(editor, task_id);
     }
 
     fn parse_task_output(

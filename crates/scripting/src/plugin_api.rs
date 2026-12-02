@@ -181,15 +181,24 @@ unsafe fn eval_entry(source: &str, root: &str) -> Result<(), String> {
 /// `plugin/load-image` inside the same context window.  Dependency
 /// resolution happens before this is reached (Janet side).
 unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet {
-    with_editor(|ed| {
-        let name = match unsafe { conv::get_str(argc, argv, 0) } {
-            Some(s) => s,
-            None => conv::signal_err("plugin/load: name string required"),
-        };
+    let name = match unsafe { conv::get_str(argc, argv, 0) } {
+        Some(s) => s,
+        None => conv::signal_err("plugin/load: name string required"),
+    };
 
-        // Clone what the eval needs so no borrow of ed is held across it —
-        // eval re-enters through with_editor (see language/load for the
-        // established pattern).
+    // Phase 1: inspect registry (and handle subprocess plugins) under `with_editor`,
+    // then drop the `&mut Editor` borrow BEFORE evaluating Janet plugin code.
+    enum LoadPlan {
+        Done(Janet),
+        InProcess {
+            root: String,
+            entry: String,
+            languages: Vec<String>,
+        },
+    }
+
+    let mut plan = LoadPlan::Done(conv::keyword("error"));
+    with_editor(|ed| {
         let (root, entry, languages, runtime) = match ed.plugin_registry.get(&name) {
             Some(p) => (
                 p.root.clone(),
@@ -197,7 +206,7 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
                 p.languages.clone(),
                 p.runtime.clone(),
             ),
-            None => return conv::keyword("error"),
+            None => return conv::nil(),
         };
         if let PluginRuntime::Subprocess { command, args } = runtime {
             let Some(bg) = ed.background.clone() else {
@@ -205,7 +214,8 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
                     kernel::state::MessageKind::Error,
                     format!("plugin {name}: background runtime unavailable for subprocess host"),
                 );
-                return conv::keyword("error");
+                plan = LoadPlan::Done(conv::keyword("error"));
+                return conv::nil();
             };
             let caps = ed
                 .extension_registry
@@ -213,7 +223,7 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
                 .map(|m| m.capabilities.clone())
                 .unwrap_or_default();
             let workdir = (!root.is_empty()).then(|| std::path::Path::new(&root));
-            return match ed
+            plan = match ed
                 .plugin_ipc_mut()
                 .spawn(name.clone(), &command, &args, workdir, caps, &bg)
             {
@@ -221,31 +231,44 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
                     if let Some(record) = ed.plugin_registry.get_mut(&name) {
                         record.loaded = true;
                     }
-                    ed.events
-                        .emit_typed(keys::events::PLUGIN_LOADED, PluginLoadedPayload { name });
-                    conv::keyword("ok")
+                    ed.events.emit_typed(
+                        keys::events::PLUGIN_LOADED,
+                        PluginLoadedPayload { name: name.clone() },
+                    );
+                    LoadPlan::Done(conv::keyword("ok"))
                 }
                 Err(e) => {
                     ed.show_message(kernel::state::MessageKind::Error, e);
-                    conv::keyword("error")
+                    LoadPlan::Done(conv::keyword("error"))
                 }
             };
+            return conv::nil();
         }
-        let path = std::path::Path::new(&root).join(&entry);
-        let bytes = match std::fs::read(&path) {
-            Ok(c) => c,
-            Err(e) => {
-                ed.show_message(
-                    kernel::state::MessageKind::Error,
-                    format!("plugin {name}: cannot read {entry}: {e}"),
-                );
-                return conv::keyword("error");
-            }
+        plan = LoadPlan::InProcess {
+            root,
+            entry,
+            languages,
         };
-        // An image is marshaled bytecode: read/validate/unmarshal in Core
-        // (so plugins don't need Filesystem just to load their own image),
-        // then invoke the staged entry closure inside the plugin's Extension context.
-        let result = if bytes.starts_with(b"MGIMG1") {
+        conv::nil()
+    });
+
+    let LoadPlan::InProcess {
+        root,
+        entry,
+        languages,
+    } = plan
+    else {
+        let LoadPlan::Done(res) = plan else {
+            unreachable!()
+        };
+        return res;
+    };
+
+    // Phase 2: read & evaluate plugin entry with NO `&mut Editor` borrow held.
+    let path = std::path::Path::new(&root).join(&entry);
+    let result = match std::fs::read(&path) {
+        Err(e) => Err(format!("cannot read {entry}: {e}")),
+        Ok(bytes) if bytes.starts_with(b"MGIMG1") => {
             let shown = path
                 .display()
                 .to_string()
@@ -260,44 +283,39 @@ unsafe extern "C-unwind" fn c_plugin_load(argc: i32, argv: *mut Janet) -> Janet 
                 }),
                 Err(e) => Err(e),
             }
-        } else {
-            match String::from_utf8(bytes) {
-                Ok(source) => with_context(ExecContext::Extension(name.clone()), || unsafe {
-                    eval_entry(&source, &root)
-                }),
-                Err(e) => {
-                    logging::error!("plugin_api.rs:140: {e}");
-                    ed.show_message(
-                        kernel::state::MessageKind::Error,
-                        format!("plugin {name}: {entry} is neither source nor an image"),
-                    );
-                    return conv::keyword("error");
-                }
-            }
-        };
-        match result {
-            Ok(()) => {
-                if let Some(record) = ed.plugin_registry.get_mut(&name) {
-                    record.loaded = true;
-                }
-                // The entry script owns the whole language surface; mark the
-                // plugin's languages loaded so :lang-list reflects reality.
-                for lang in &languages {
-                    if ed.language_registry.get(lang).is_some() {
-                        ed.language_registry.mark_loaded(lang);
-                    }
-                }
-                ed.events
-                    .emit_typed(keys::events::PLUGIN_LOADED, PluginLoadedPayload { name });
-                conv::keyword("ok")
-            }
+        }
+        Ok(bytes) => match String::from_utf8(bytes) {
+            Ok(source) => with_context(ExecContext::Extension(name.clone()), || unsafe {
+                eval_entry(&source, &root)
+            }),
             Err(e) => {
-                ed.show_message(
-                    kernel::state::MessageKind::Error,
-                    format!("plugin {name} failed to load: {e}"),
-                );
-                conv::keyword("error")
+                logging::error!("plugin_api.rs:140: {e}");
+                Err(format!("{entry} is neither source nor an image"))
             }
+        },
+    };
+
+    // Phase 3: record load result on `Editor`.
+    with_editor(|ed| match result {
+        Ok(()) => {
+            if let Some(record) = ed.plugin_registry.get_mut(&name) {
+                record.loaded = true;
+            }
+            for lang in &languages {
+                if ed.language_registry.get(lang).is_some() {
+                    ed.language_registry.mark_loaded(lang);
+                }
+            }
+            ed.events
+                .emit_typed(keys::events::PLUGIN_LOADED, PluginLoadedPayload { name });
+            conv::keyword("ok")
+        }
+        Err(e) => {
+            ed.show_message(
+                kernel::state::MessageKind::Error,
+                format!("plugin {name} failed to load: {e}"),
+            );
+            conv::keyword("error")
         }
     })
 }

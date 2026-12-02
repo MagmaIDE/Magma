@@ -218,30 +218,27 @@ pub(crate) fn execute_stored_task(ed: &mut kernel::state::Editor, task_id: u64) 
         tasks.remove(&task_id)
     };
     if let Some((JanetSend(fn_ref), ctx)) = entry {
-        unsafe {
+        let payload = super::scoped_editor(ed, || unsafe {
             janet_gcunroot(fn_ref);
-            super::extension_api::with_context(ctx, || execute_stored_fn(ed, task_id, fn_ref));
-        }
+            super::extension_api::with_context(ctx, || execute_stored_fn(task_id, fn_ref))
+        });
+        ed.events.emit_typed(keys::events::TASK_RESULT, payload);
     }
 }
 
-/// Run a stored task/spawn function and report its result as a `task-result`
-/// event.  Caller supplies the capability context.
-unsafe fn execute_stored_fn(ed: &mut kernel::state::Editor, task_id: u64, fn_ref: Janet) {
+/// Run a stored task/spawn function and return its `TaskResultPayload`.
+/// Caller supplies the capability context and installs `EditorScope`.
+unsafe fn execute_stored_fn(task_id: u64, fn_ref: Janet) -> TaskResultPayload {
     unsafe {
         let func = janet_unwrap_function(fn_ref);
         let args = [janet_wrap_nil()];
         let fiber = janet_fiber(func, 64, 1, args.as_ptr());
         if fiber.is_null() {
-            ed.events.emit_typed(
-                keys::events::TASK_RESULT,
-                TaskResultPayload {
-                    id: task_id.to_string(),
-                    value: String::new(),
-                    error: "fiber creation failed".to_string(),
-                },
-            );
-            return;
+            return TaskResultPayload {
+                id: task_id.to_string(),
+                value: String::new(),
+                error: "fiber creation failed".to_string(),
+            };
         }
         let mut out: Janet = std::mem::zeroed();
         let sig = janet_continue(fiber, janet_wrap_nil(), &mut out);
@@ -262,23 +259,17 @@ unsafe fn execute_stored_fn(ed: &mut kernel::state::Editor, task_id: u64, fn_ref
             } else {
                 "ok".to_string()
             };
-            ed.events.emit_typed(
-                keys::events::TASK_RESULT,
-                TaskResultPayload {
-                    id: task_id.to_string(),
-                    value: result,
-                    error: String::new(),
-                },
-            );
+            TaskResultPayload {
+                id: task_id.to_string(),
+                value: result,
+                error: String::new(),
+            }
         } else {
-            ed.events.emit_typed(
-                keys::events::TASK_RESULT,
-                TaskResultPayload {
-                    id: task_id.to_string(),
-                    value: String::new(),
-                    error: format!("signal {}", sig),
-                },
-            );
+            TaskResultPayload {
+                id: task_id.to_string(),
+                value: String::new(),
+                error: format!("signal {}", sig),
+            }
         }
     }
 }
