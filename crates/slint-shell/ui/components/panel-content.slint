@@ -1,0 +1,147 @@
+import { Theme } from "../theme.slint";
+import { ListView } from "std-widgets.slint";
+import { RowPill } from "panel-kit.slint";
+
+export struct PanelRowItem {
+    label: string,
+    detail: string,
+    path: string,
+    line: int,
+    command: string,
+    depth: int,
+    is-header: bool,
+}
+
+export struct PanelActionItem {
+    id: string,
+    label: string,
+    command: string,
+}
+
+export struct DockPanelTab {
+    id: string,
+    title: string,
+    icon: string,
+    side: string,
+}
+
+// Generic renderer for kernel `PanelContent`: list, tree, table, or stream.
+export component PanelContentView inherits Rectangle {
+    in property <string> content-kind: "list";
+    in property <[PanelRowItem]> rows;
+    in property <[string]> table-columns;
+    in property <[string]> stream-lines;
+    callback item-activated(string, int, string);
+
+    background: Theme.surface;
+    clip: true;
+
+    VerticalLayout {
+        width: 100%;
+        height: 100%;
+        spacing: 0px;
+
+        if root.content-kind == "table" && root.table-columns.length > 0 : Rectangle {
+            height: 24px;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 12px;
+                for col in root.table-columns : Text {
+                    horizontal-stretch: 1;
+                    text: col;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-small;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                width: 100%;
+                background: Theme.border;
+            }
+        }
+
+        if root.content-kind == "stream" : ListView {
+            vertical-stretch: 1;
+            for line in root.stream-lines : Rectangle {
+                height: 20px;
+                Text {
+                    x: 10px;
+                    width: parent.width - 20px;
+                    height: 100%;
+                    text: line;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-small;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        if root.content-kind != "stream" && root.rows.length == 0 : Rectangle {
+            vertical-stretch: 1;
+            Text {
+                text: "No items";
+                color: Theme.text-faint;
+                font-size: Theme.font-small;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.content-kind != "stream" && root.rows.length > 0 : ListView {
+            vertical-stretch: 1;
+            for row in root.rows : Rectangle {
+                height: 24px;
+
+                RowPill {
+                    width: 100%;
+                    height: 100%;
+                    selected: false;
+                    hovered: row-touch.has-hover;
+                }
+
+                HorizontalLayout {
+                    padding-left: 10px + row.depth * 14px;
+                    padding-right: 10px;
+                    spacing: 8px;
+
+                    Text {
+                        text: row.label;
+                        color: row.is-header ? Theme.text-primary : Theme.text-secondary;
+                        font-size: Theme.font-small;
+                        font-weight: row.is-header ? 600 : 400;
+                        font-family: row.is-header ? "" : Theme.font-mono;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    if row.detail != "" : Text {
+                        text: row.detail;
+                        color: Theme.text-faint;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                row-touch := TouchArea {
+                    mouse-cursor: (row.path != "" || row.command != "") ? pointer : default;
+                    clicked => {
+                        if (row.path != "" || row.command != "") {
+                            root.item-activated(row.path, row.line, row.command);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

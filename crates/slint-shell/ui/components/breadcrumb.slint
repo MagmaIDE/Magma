@@ -1,10 +1,17 @@
 import { Theme } from "../theme.slint";
 import { MIconRow } from "icon.slint";
 
-// Path segments are links: clicking one reveals that directory in the
-// project tree.  The last segment (the open file) is plain text.
+export struct BreadcrumbItem {
+    label: string,
+    icon: string,
+    is-symbol: bool,
+    clickable: bool,
+}
+
+// Path segments reveal directories in the project tree; trailing symbol
+// segments jump directly to the enclosing symbol definition.
 export component Breadcrumb inherits Rectangle {
-    in property <[string]> segments;
+    in property <[BreadcrumbItem]> segments;
     callback segment-clicked(int);
 
     height: Theme.breadcrumb-height;
@@ -29,7 +36,7 @@ export component Breadcrumb inherits Rectangle {
 
             Rectangle {
                 border-radius: Theme.radius;
-                background: crumb-touch.has-hover && !last ? Theme.fill-muted : transparent;
+                background: crumb-touch.has-hover && seg.clickable ? Theme.fill-muted : transparent;
                 height: parent.height - 4px;
                 y: 2px;
                 min-width: crumb-row.preferred-width + 10px;
@@ -41,23 +48,25 @@ export component Breadcrumb inherits Rectangle {
 
                     MIconRow {
                         width: 12px;
-                        name: last ? "ui/file" : "ui/folder";
+                        name: seg.icon;
                         size: 12px;
-                        tint: last ? Theme.text-muted : Theme.text-faint;
+                        tint: seg.is-symbol ? Theme.accent : (last ? Theme.text-muted : Theme.text-faint);
                     }
                     Text {
-                        text: seg;
-                        color: last ? Theme.text-secondary
-                            : crumb-touch.has-hover ? Theme.text-primary
+                        text: seg.label;
+                        color: last ? Theme.text-primary
+                            : crumb-touch.has-hover && seg.clickable ? Theme.text-primary
+                            : seg.is-symbol ? Theme.text-secondary
                             : Theme.text-muted;
                         font-size: Theme.font-small;
+                        font-weight: seg.is-symbol && last ? 500 : 400;
                         vertical-alignment: center;
                     }
                 }
 
                 crumb-touch := TouchArea {
-                    mouse-cursor: !last ? pointer : default;
-                    enabled: !last;
+                    mouse-cursor: seg.clickable ? pointer : default;
+                    enabled: seg.clickable;
                     clicked => { root.segment-clicked(i); }
                 }
             }

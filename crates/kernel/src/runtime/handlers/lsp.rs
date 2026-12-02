@@ -5,7 +5,6 @@ use crate::event::keys;
 use crate::event::payload::*;
 use crate::state::Editor;
 use crate::state::overlay;
-use crate::task::QuickfixEntry;
 
 use super::super::BackgroundEvent;
 
@@ -90,9 +89,8 @@ fn apply_semantic_tokens(
 }
 
 pub(super) fn handle(ed: &mut Editor, event: BackgroundEvent) {
-    match event {
-        BackgroundEvent::Lsp(event) => handle_lsp_event(ed, event),
-        _ => {}
+    if let BackgroundEvent::Lsp(event) = event {
+        handle_lsp_event(ed, event)
     }
 }
 
@@ -127,9 +125,9 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
                 &server,
                 diagnostics.clone(),
             );
-            let merged = ed
-                .semantic
-                .update_diagnostics_for_server(&decoded_path, &server, diagnostics);
+            let merged =
+                ed.semantic
+                    .update_diagnostics_for_server(&decoded_path, &server, diagnostics);
             let count = merged.len();
             let display: Vec<String> = merged.iter().map(|d| d.display()).collect();
             let mut buffer_id: Option<usize> = None;
@@ -201,7 +199,9 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
                 .buffers
                 .iter()
                 .map(|(key, _)| key)
-                .filter(|key| ed.lsp.language_for_buffer(*key).as_deref() == Some(language.as_str()))
+                .filter(|key| {
+                    ed.lsp.language_for_buffer(*key).as_deref() == Some(language.as_str())
+                })
                 .collect();
             for buf in ids {
                 ed.inlay.requested_revision.remove(&buf);
@@ -443,7 +443,10 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
                     crate::semantic::edit_apply::apply_workspace_edit(ed, &v);
                     true
                 }
-                Err(e) => { logging::error!("lsp.rs:386: {e}"); false }
+                Err(e) => {
+                    logging::error!("lsp.rs:386: {e}");
+                    false
+                }
             };
             if let Some(server) = ed.lsp.get(&language) {
                 server.respond(request_id, serde_json::json!({ "applied": applied }));
@@ -459,35 +462,78 @@ fn apply_lsp_references(
     language: &str,
     locations: &[(String, usize, usize, usize, usize)],
 ) {
-    let mut entries = Vec::with_capacity(locations.len());
+    let target_symbol = word_under_focused_cursor(ed).unwrap_or_else(|| "symbol".to_string());
+    let mut items = Vec::with_capacity(locations.len());
+    let mut sym_refs = Vec::with_capacity(locations.len());
     for (uri, line, col, _el, _ec) in locations {
         let path = crate::semantic::lsp_proto::uri_to_path(uri);
         let byte_col = reference_col(ed, &path, *line, *col);
-        entries.push(QuickfixEntry {
-            filename: path,
+        let snippet = line_snippet(ed, &path, *line);
+        items.push(crate::state::usages::UsageItem {
+            path: path.clone(),
             line: *line + 1,
-            col: byte_col + 1,
-            message: "reference".to_string(),
-            severity: crate::semantic::provider::DiagnosticSeverity::Info,
+            column: byte_col + 1,
+            snippet,
+        });
+        sym_refs.push(semantic::SymbolRef {
+            name: target_symbol.clone(),
+            file: path,
+            line: *line + 1,
+            column: byte_col + 1,
         });
     }
 
-    let count = entries.len();
-    ed.search.set_results(entries);
-    ed.quickfix_focus = crate::task::QuickfixList::Search;
-    ed.ui_requests.push("project-find".to_string());
+    let count = items.len();
+    ed.usages.set_results(target_symbol.clone(), items);
+    crate::semantic::analysis_service::AnalysisService::for_editor(ed)
+        .host
+        .set_references(target_symbol.clone(), sym_refs);
+
+    let root = ed
+        .project_manager
+        .project
+        .root
+        .as_ref()
+        .map(|p| p.to_string_lossy().into_owned());
+    let nodes = ed.usages.to_tree_nodes(root.as_deref());
+    let title = if count == 0 {
+        format!("Find Usages: {target_symbol}")
+    } else {
+        format!("Find Usages: {target_symbol} ({count})")
+    };
+    ed.tool_windows.register(
+        "usages".to_string(),
+        title,
+        crate::state::tool_windows::ToolWindowSide::Bottom,
+        "ui/search".to_string(),
+        None,
+    );
+    ed.tool_windows.set_content(
+        "usages",
+        crate::state::tool_windows::PanelContent::Tree(nodes),
+    );
+    ed.tool_windows.set_visible("usages", true);
+    ed.invalidation
+        .mark(crate::render::damage::DirtyMask::TOOL_WINDOWS);
+    ed.ui_requests.push("tool-window:usages".to_string());
     ed.frame_dirty = true;
 
-    let locations_json = serde_json::to_string(&locations.iter().map(|(uri, sl, sc, el, ec)| {
-        serde_json::json!({
-            "uri": uri,
-            "path": crate::semantic::lsp_proto::uri_to_path(uri),
-            "start-line": sl,
-            "start-col": sc,
-            "end-line": el,
-            "end-col": ec,
-        })
-    }).collect::<Vec<_>>()).unwrap_or_else(|_| "[]".to_string());
+    let locations_json = serde_json::to_string(
+        &locations
+            .iter()
+            .map(|(uri, sl, sc, el, ec)| {
+                serde_json::json!({
+                    "uri": uri,
+                    "path": crate::semantic::lsp_proto::uri_to_path(uri),
+                    "start-line": sl,
+                    "start-col": sc,
+                    "end-line": el,
+                    "end-col": ec,
+                })
+            })
+            .collect::<Vec<_>>(),
+    )
+    .unwrap_or_else(|_| "[]".to_string());
     ed.events.emit_typed(
         keys::events::LSP_REFERENCES,
         LspReferencesPayload {
@@ -501,9 +547,44 @@ fn apply_lsp_references(
         if count == 0 {
             "no references found".to_string()
         } else {
-            format!("{count} reference(s)")
+            format!("{count} usage(s) of {target_symbol}")
         },
     );
+}
+
+fn word_under_focused_cursor(ed: &Editor) -> Option<String> {
+    let key = ed.focused_buffer_key();
+    let offset = ed.view_of_buffer(key).map(|v| v.cursor.offset).unwrap_or(0);
+    let arc = ed.buffers.get(key)?;
+    let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+    let pos = buf.position_of(offset.min(buf.len()));
+    let line = buf.line(pos.line)?;
+    let bytes = line.as_bytes();
+    let mut start = pos.column.min(bytes.len());
+    while start > 0 && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_') {
+        start -= 1;
+    }
+    let mut end = pos.column.min(bytes.len());
+    while end < bytes.len() && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_') {
+        end += 1;
+    }
+    (end > start).then(|| line[start..end].to_string())
+}
+
+fn line_snippet(ed: &Editor, path: &str, line_idx: usize) -> String {
+    for (_, arc) in ed.buffers.iter() {
+        let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+        if buf.path.as_deref() == Some(path) {
+            return buf
+                .line(line_idx)
+                .map(|l| l.trim().to_string())
+                .unwrap_or_default();
+        }
+    }
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| s.lines().nth(line_idx).map(|l| l.trim().to_string()))
+        .unwrap_or_default()
 }
 
 fn reference_col(ed: &Editor, path: &str, line: usize, utf16_col: usize) -> usize {

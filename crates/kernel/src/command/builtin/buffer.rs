@@ -65,11 +65,11 @@ pub(super) fn register(editor: &mut Editor) {
             // Sidebar rows, finder results, and sessions speak
             // project-relative paths; the fs layer reads against the
             // process cwd — anchor them to the project root here.
-            let path = crate::project::resolve_path(
-                editor.project_manager.project.root.as_deref(),
-                raw,
-            );
-            // Opening an already-open path focuses it — never fork a duplicate.
+            let path =
+                crate::project::resolve_path(editor.project_manager.project.root.as_deref(), raw);
+            // Opening an already-open path focuses its tab (or opens a new tab
+            // if its previous tab was closed) — never fork a duplicate buffer
+            // and never overwrite another file's tab.
             if let Some((key, _)) = editor.buffers.iter().find(|(_, arc)| {
                 arc.lock()
                     .unwrap_or_else(|e| e.into_inner())
@@ -77,20 +77,7 @@ pub(super) fn register(editor: &mut Editor) {
                     .as_deref()
                     == Some(path.as_str())
             }) {
-                let pane = editor
-                    .view_tree
-                    .panes()
-                    .iter()
-                    .find(|p| p.buffer_id == Some(key))
-                    .map(|p| p.id);
-                match pane {
-                    Some(id) => editor.view_tree.focus(id),
-                    None => {
-                        if let Some(win) = editor.view_tree.focused_window_mut() {
-                            win.buffer_id = Some(key);
-                        }
-                    }
-                }
+                attach_buffer_to_tab(editor, key);
                 editor.db.active_tab = None;
                 editor.events.emit_typed(
                     keys::events::BUFFER_FOCUSED,
@@ -122,7 +109,8 @@ pub(super) fn register(editor: &mut Editor) {
             let is_pdf = ext == "pdf";
             if is_image || is_pdf {
                 // Binary document: read bytes and decode, never treat as text.
-                let bytes = std::fs::read(&path).map_err(|e| format!("Read failed: {path}: {e}"))?;
+                let bytes =
+                    std::fs::read(&path).map_err(|e| format!("Read failed: {path}: {e}"))?;
                 if is_image {
                     let dyn_img = image::load_from_memory(&bytes)
                         .map_err(|e| format!("Image decode failed: {path}: {e}"))?;
@@ -141,33 +129,7 @@ pub(super) fn register(editor: &mut Editor) {
                         b.image = Some(img);
                         b.read_only = true;
                     }
-                    // reuse tab logic below by jumping to common? We'll inline tab handling.
-                    let reusable = editor.view_tree.focused_window().and_then(|wid| {
-                        let pane = editor.view_tree.window(wid)?;
-                        match pane.buffer_id {
-                            None => Some((wid, None)),
-                            Some(buf_key) => {
-                                let arc = editor
-                                    .buffers
-                                    .get(buf_key)?
-                                    .lock()
-                                    .unwrap_or_else(|e| e.into_inner());
-                                (arc.path.is_none()
-                                    && !arc.modified()
-                                    && arc.slice(0, arc.len()).is_empty())
-                                .then_some((wid, Some(buf_key)))
-                            }
-                        }
-                    });
-                    match reusable {
-                        Some((wid, _old)) => {
-                            editor.view_tree.set_buffer(wid, key);
-                            editor.view_tree.focus(wid);
-                        }
-                        None => {
-                            editor.view_tree.open_tab(Some(key));
-                        }
-                    }
+                    attach_buffer_to_tab(editor, key);
                     editor.db.active_tab = None;
                     editor.events.emit_typed(
                         keys::events::BUFFER_CREATED,
@@ -211,6 +173,50 @@ pub(super) fn register(editor: &mut Editor) {
     );
 }
 
+/// Focus an existing tab for `key`, reuse an empty/untouched scratch pane, or
+/// open a new tab — never overwriting another file's tab.
+pub fn attach_buffer_to_tab(editor: &mut Editor, key: usize) {
+    if let Some(id) = editor
+        .view_tree
+        .panes()
+        .iter()
+        .find(|p| p.buffer_id == Some(key))
+        .map(|p| p.id)
+    {
+        editor.view_tree.focus(id);
+    } else {
+        let reusable = editor.view_tree.focused_window().and_then(|wid| {
+            let pane = editor.view_tree.window(wid)?;
+            match pane.buffer_id {
+                None => Some(wid),
+                Some(buf_key) => {
+                    let arc = editor
+                        .buffers
+                        .get(buf_key)?
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner());
+                    (arc.path.is_none() && !arc.modified() && arc.slice(0, arc.len()).is_empty())
+                        .then_some(wid)
+                }
+            }
+        });
+        match reusable {
+            Some(wid) => {
+                editor.view_tree.set_buffer(wid, key);
+                editor.view_tree.focus(wid);
+            }
+            None => {
+                editor.view_tree.open_tab(Some(key));
+            }
+        }
+    }
+    editor.invalidation.mark(
+        crate::render::damage::DirtyMask::SURFACE
+            | crate::render::damage::DirtyMask::CHROME_TABS
+            | crate::render::damage::DirtyMask::MINIMAP,
+    );
+}
+
 /// Build the buffer/view/tab for file content that finished loading —
 /// the async open event's sink and the sync path share this.
 pub fn open_loaded_file(editor: &mut Editor, path: &str, content: &str) {
@@ -224,35 +230,7 @@ pub fn open_loaded_file(editor: &mut Editor, path: &str, content: &str) {
     if let Some(arc) = editor.buffers.get(key) {
         arc.lock().unwrap_or_else(|e| e.into_inner()).path = Some(path.to_string());
     }
-    // A newly opened file opens its own tab — never over the file already on
-    // screen.  Two exceptions reuse the focused pane: an untouched, empty
-    // scratch buffer (JetBrains Untitled behavior), and an empty editor pane
-    // with no buffer at all — otherwise a bufferless pane would linger
-    // underneath the file, swallowing clicks and wheel events.
-    let reusable = editor.view_tree.focused_window().and_then(|wid| {
-        let pane = editor.view_tree.window(wid)?;
-        match pane.buffer_id {
-            None => Some((wid, None)),
-            Some(buf_key) => {
-                let arc = editor
-                    .buffers
-                    .get(buf_key)?
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner());
-                (arc.path.is_none() && !arc.modified() && arc.slice(0, arc.len()).is_empty())
-                    .then_some((wid, Some(buf_key)))
-            }
-        }
-    });
-    match reusable {
-        Some((wid, _old)) => {
-            editor.view_tree.set_buffer(wid, key);
-            editor.view_tree.focus(wid);
-        }
-        None => {
-            editor.view_tree.open_tab(Some(key));
-        }
-    }
+    attach_buffer_to_tab(editor, key);
     editor.events.emit_typed(
         keys::events::BUFFER_CREATED,
         BufferCreatedPayload {
@@ -332,9 +310,11 @@ pub(super) fn find_files_register(cmds: &mut crate::command::CommandRegistry) {
                 let sender = bg.sender.clone();
                 bg.spawn_blocking(move || {
                     let files = walk_matching(&cwd, &pattern);
-                    logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::Project(
-                        crate::project::Event::FileSearchListed { pattern, files },
-                    )));
+                    logging::LogErr::log_warn(sender.send(
+                        crate::runtime::BackgroundEvent::Project(
+                            crate::project::Event::FileSearchListed { pattern, files },
+                        ),
+                    ));
                 });
                 return Ok(());
             }
@@ -513,17 +493,21 @@ fn save_buffer_common(
         let fs = crate::storage::DiskFileSystem::new();
         match fs.write(&path, &content) {
             Ok(()) => {
-                logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::SaveWritten {
-                    buf_key: buf_id,
-                    path,
-                    saved_rev,
-                }));
+                logging::LogErr::log_warn(sender.send(
+                    crate::runtime::BackgroundEvent::SaveWritten {
+                        buf_key: buf_id,
+                        path,
+                        saved_rev,
+                    },
+                ));
             }
             Err(e) => {
-                logging::LogErr::log_warn(sender.send(crate::runtime::BackgroundEvent::SaveFailed {
-                    buf_key: buf_id,
-                    error: e.to_string(),
-                }));
+                logging::LogErr::log_warn(sender.send(
+                    crate::runtime::BackgroundEvent::SaveFailed {
+                        buf_key: buf_id,
+                        error: e.to_string(),
+                    },
+                ));
             }
         }
     });
@@ -545,7 +529,10 @@ fn walk_matching(cwd: &std::path::Path, pattern: &str) -> Vec<String> {
     while let Some(dir) = dirs.pop() {
         let entries = match std::fs::read_dir(&dir) {
             Ok(e) => e,
-            Err(e) => { logging::error!("buffer.rs:541: {e}"); continue }
+            Err(e) => {
+                logging::error!("buffer.rs:541: {e}");
+                continue;
+            }
         };
         for entry in entries.flatten() {
             let path = entry.path();
@@ -558,7 +545,10 @@ fn walk_matching(cwd: &std::path::Path, pattern: &str) -> Vec<String> {
             // still match by their own name.
             let file_type = match entry.file_type() {
                 Ok(ft) => ft,
-                Err(e) => { logging::error!("buffer.rs:554: {e}"); continue }
+                Err(e) => {
+                    logging::error!("buffer.rs:554: {e}");
+                    continue;
+                }
             };
             if file_type.is_symlink() {
                 let rel = path
@@ -566,7 +556,8 @@ fn walk_matching(cwd: &std::path::Path, pattern: &str) -> Vec<String> {
                     .unwrap_or(&path)
                     .to_string_lossy()
                     .to_string();
-                if !file_type.is_dir() && (pattern.is_empty() || rel.to_lowercase().contains(pattern))
+                if !file_type.is_dir()
+                    && (pattern.is_empty() || rel.to_lowercase().contains(pattern))
                 {
                     files.push(rel);
                 }

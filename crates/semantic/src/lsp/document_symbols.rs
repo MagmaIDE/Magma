@@ -51,10 +51,12 @@ fn push_doc_symbol(val: &Value, depth: usize, out: &mut Vec<DocumentSymbolItem>)
         .to_string();
 
     // Hierarchical DocumentSymbol has selectionRange/range; flat SymbolInformation has location.range.
+    let full_range = val
+        .get("range")
+        .or_else(|| val.get("location").and_then(|l| l.get("range")));
     let start = val
         .get("selectionRange")
-        .or_else(|| val.get("range"))
-        .or_else(|| val.get("location").and_then(|l| l.get("range")))
+        .or(full_range)
         .and_then(|r| r.get("start"));
 
     let line = start
@@ -65,6 +67,11 @@ fn push_doc_symbol(val: &Value, depth: usize, out: &mut Vec<DocumentSymbolItem>)
         .and_then(|s| s.get("character"))
         .and_then(Value::as_u64)
         .unwrap_or(0) as usize;
+    let end_line = full_range
+        .and_then(|r| r.get("end"))
+        .and_then(|e| e.get("line"))
+        .and_then(Value::as_u64)
+        .map(|v| v as usize);
 
     out.push(DocumentSymbolItem {
         name: name.to_string(),
@@ -72,6 +79,7 @@ fn push_doc_symbol(val: &Value, depth: usize, out: &mut Vec<DocumentSymbolItem>)
         detail,
         line,
         column,
+        end_line,
         depth,
     });
 
@@ -89,9 +97,11 @@ pub fn parse_document_symbols(result: &Value) -> Vec<DocumentSymbolItem> {
     let Some(arr) = result.as_array() else {
         return Vec::new();
     };
-    let has_children = arr
-        .iter()
-        .any(|v| v.get("children").and_then(Value::as_array).is_some_and(|c| !c.is_empty()));
+    let has_children = arr.iter().any(|v| {
+        v.get("children")
+            .and_then(Value::as_array)
+            .is_some_and(|c| !c.is_empty())
+    });
     let has_containers = !has_children
         && arr.iter().any(|v| {
             v.get("containerName")

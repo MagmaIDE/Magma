@@ -13,27 +13,28 @@ pub mod design;
 pub mod devtools;
 pub mod editing;
 pub mod gutter;
+pub mod hover_markdown;
 pub mod icons_theme;
 pub mod io;
 pub mod minimap;
 pub mod navigation;
-pub mod options;
 pub mod notifications;
 pub mod offers;
-pub mod status_segment;
+pub mod options;
+pub mod overlay;
 pub mod picker;
 pub mod preview;
 pub mod preview_md;
 mod preview_parse;
-pub mod hover_markdown;
-pub mod overlay;
 pub mod search;
 pub mod search_service;
 pub mod services;
 pub mod signature;
 pub mod snippet;
+pub mod status_segment;
 pub mod themes;
 pub mod tool_windows;
+pub mod usages;
 pub mod visual;
 
 use std::sync::{Arc, Mutex};
@@ -303,6 +304,8 @@ pub struct Editor {
     pub scheduler: WorkScheduler,
     pub extension_registry: ExtensionRegistry,
     pub plugin_registry: PluginRegistry,
+    /// Out-of-process plugin IPC worker manager.
+    pub plugin_ipc: crate::plugin_ipc::PluginProcessHost,
     /// Script-level registrations per plugin (commands, event
     /// subscriptions, keymap bindings), recorded at registration time so
     /// `plugin/unload` can remove what registries cannot attribute.
@@ -341,6 +344,8 @@ pub struct Editor {
     pub themes: themes::ThemeRegistry,
     /// Plugin-contributed declarative tool windows and sidebar panels.
     pub tool_windows: tool_windows::ToolWindowRegistry,
+    /// Dedicated Find Usages results (independent of project text search).
+    pub usages: usages::UsagesState,
     /// Kernel-side MCP server host for `.magma/mcp.json` tools.
     pub mcp: crate::agent::mcp_host::McpHost,
     pub agent: AgentManager,
@@ -472,6 +477,7 @@ impl Editor {
             scheduler: WorkScheduler::new(),
             extension_registry: ExtensionRegistry::new(),
             plugin_registry: PluginRegistry::new(),
+            plugin_ipc: crate::plugin_ipc::PluginProcessHost::default(),
             plugin_contributions: contributions::ContributionJournal::default(),
             picker_sources: picker::PickerSourceRegistry::default(),
             picker_state: picker::PickerState::default(),
@@ -488,6 +494,7 @@ impl Editor {
             tests: devtools::TestExplorerState::default(),
             themes: themes::ThemeRegistry::default(),
             tool_windows: tool_windows::ToolWindowRegistry::default(),
+            usages: usages::UsagesState::default(),
             mcp: crate::agent::mcp_host::McpHost::default(),
             agent: AgentManager::new(),
             agent_connections: crate::agent::connections::AgentConnections::default(),

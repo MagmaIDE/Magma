@@ -1,0 +1,170 @@
+import { Theme } from "../theme.slint";
+import { MIcon } from "icon.slint";
+import {
+    DockPanelTab,
+    PanelActionItem,
+    PanelContentView,
+    PanelRowItem,
+} from "panel-content.slint";
+
+// Generic dockable container hosting any kernel/plugin ToolWindowRegistry panel.
+export component DockArea inherits Rectangle {
+    in property <string> side: "bottom";
+    in property <[DockPanelTab]> tabs;
+    in property <string> active-id: "";
+    in property <string> active-title: "";
+    in property <[PanelActionItem]> actions;
+    in property <string> content-kind: "list";
+    in property <[PanelRowItem]> rows;
+    in property <[string]> table-columns;
+    in property <[string]> stream-lines;
+
+    callback tab-selected(string);
+    callback move-dock(string, string);
+    callback action-clicked(string);
+    callback item-activated(string, int, string);
+    callback close-panel(string);
+
+    background: Theme.surface-panel;
+    clip: true;
+
+    VerticalLayout {
+        width: 100%;
+        height: 100%;
+        spacing: 0px;
+
+        // Dock header: panel tabs + actions + dock-side switcher + close.
+        Rectangle {
+            height: 28px;
+            background: Theme.chrome;
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 6px;
+                spacing: 4px;
+                alignment: start;
+
+                for tab in root.tabs : Rectangle {
+                    y: 3px;
+                    height: 22px;
+                    min-width: tab-lbl.preferred-width + 14px;
+                    border-radius: Theme.radius;
+                    background: tab.id == root.active-id ? Theme.fill-muted
+                        : tab-touch.has-hover ? Theme.fill-muted : transparent;
+
+                    tab-lbl := Text {
+                        text: tab.title;
+                        color: tab.id == root.active-id ? Theme.text-primary : Theme.text-muted;
+                        font-size: Theme.font-small;
+                        font-weight: tab.id == root.active-id ? 600 : 400;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    tab-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.tab-selected(tab.id); }
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                for act in root.actions : Rectangle {
+                    y: 4px;
+                    height: 20px;
+                    min-width: act-lbl.preferred-width + 12px;
+                    border-radius: Theme.radius;
+                    background: act-touch.has-hover ? Theme.fill-muted : transparent;
+
+                    act-lbl := Text {
+                        text: act.label;
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    act-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.action-clicked(act.command); }
+                    }
+                }
+
+                // Dock-side move buttons (Left / Bottom / Right)
+                for target in [
+                    { code: "L", side: "left" },
+                    { code: "B", side: "bottom" },
+                    { code: "R", side: "right" },
+                ] : Rectangle {
+                    y: 4px;
+                    width: 20px;
+                    height: 20px;
+                    border-radius: Theme.radius;
+                    background: root.side == target.side ? Theme.accent.with-alpha(0.2)
+                        : move-touch.has-hover ? Theme.fill-muted : transparent;
+
+                    Text {
+                        text: target.code;
+                        color: root.side == target.side ? Theme.accent : Theme.text-faint;
+                        font-size: 10px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    move-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if (root.active-id != "" && root.side != target.side) {
+                                root.move-dock(root.active-id, target.side);
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    y: 4px;
+                    width: 20px;
+                    height: 20px;
+                    border-radius: Theme.radius;
+                    background: close-touch.has-hover ? Theme.fill-muted : transparent;
+
+                    MIcon {
+                        width: 12px;
+                        height: 12px;
+                        x: 4px;
+                        y: 4px;
+                        name: "ui/close";
+                        size: 12px;
+                        tint: Theme.text-muted;
+                    }
+
+                    close-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if (root.active-id != "") {
+                                root.close-panel(root.active-id);
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                width: 100%;
+                background: Theme.border;
+            }
+        }
+
+        PanelContentView {
+            vertical-stretch: 1;
+            content-kind: root.content-kind;
+            rows: root.rows;
+            table-columns: root.table-columns;
+            stream-lines: root.stream-lines;
+            item-activated(p, l, c) => { root.item-activated(p, l, c); }
+        }
+    }
+}

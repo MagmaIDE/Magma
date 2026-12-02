@@ -15,12 +15,8 @@ use tree_sitter::StreamingIterator;
 fn lang() -> tree_sitter::Language {
     let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
     let dylib = plugins.join("rust/grammars/tree-sitter-rust.dylib");
-    let language = ts_registry::load_grammar_from_lib(
-        dylib.to_str().unwrap(),
-        "rustsim",
-        None,
-    )
-    .expect("grammar loads");
+    let language = ts_registry::load_grammar_from_lib(dylib.to_str().unwrap(), "rustsim", None)
+        .expect("grammar loads");
     ts_registry::register_language("rustsim", language.clone());
     language
 }
@@ -30,7 +26,11 @@ fn query_src() -> String {
     std::fs::read_to_string(plugins.join("rust/syntax.scm")).unwrap()
 }
 
-fn captures(tree: &tree_sitter::Tree, text: &str, query: &tree_sitter::Query) -> Vec<(usize, usize, String)> {
+fn captures(
+    tree: &tree_sitter::Tree,
+    text: &str,
+    query: &tree_sitter::Query,
+) -> Vec<(usize, usize, String)> {
     let mut cursor = tree_sitter::QueryCursor::new();
     let mut out = Vec::new();
     let mut iter = cursor.captures(query, tree.root_node(), text.as_bytes());
@@ -103,7 +103,13 @@ fn main() {
     type Step = Box<dyn Fn(&str) -> (usize, usize, String)>;
     let steps: Vec<Step> = vec![
         // multibyte insertion in the middle of the first line
-        Box::new(|t: &str| (t.find("() {").unwrap() + 4, t.find("() {").unwrap() + 4, "é".into())),
+        Box::new(|t: &str| {
+            (
+                t.find("() {").unwrap() + 4,
+                t.find("() {").unwrap() + 4,
+                "é".into(),
+            )
+        }),
         // insertion with a newline after `let `
         Box::new(|t: &str| {
             let i = t.find("let ").unwrap();
@@ -160,7 +166,9 @@ fn main() {
                 )
                 .map(|t| captures(&t, &after, &query))
         } else {
-            parser.parse(&after, None).map(|t| captures(&t, &after, &query))
+            parser
+                .parse(&after, None)
+                .map(|t| captures(&t, &after, &query))
         };
 
         // Path B: lane — always fed.

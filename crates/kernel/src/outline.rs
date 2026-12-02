@@ -48,7 +48,11 @@ pub fn request(ed: &mut Editor, buf_key: usize) {
     let Some(path) = path else {
         return;
     };
-    let Some(lang) = ed.language_registry.language_for_path(&path).map(str::to_string) else {
+    let Some(lang) = ed
+        .language_registry
+        .language_for_path(&path)
+        .map(str::to_string)
+    else {
         return;
     };
     let Some(server) = ed.lsp.get(&lang).cloned() else {
@@ -157,10 +161,43 @@ fn infer_nesting_from_indent(
             detail: String::new(),
             line: sym.line,
             column: char_col,
+            end_line: None,
             depth,
         });
     }
     out
+}
+
+/// Compute the nested enclosing symbol chain at 0-based `cursor_line`.
+pub fn symbol_breadcrumb_chain(
+    ed: &Editor,
+    buf_key: usize,
+    cursor_line: usize,
+) -> Vec<DocumentSymbolItem> {
+    let symbols = effective_symbols(ed, buf_key);
+    enclosing_chain(&symbols, cursor_line)
+}
+
+pub fn enclosing_chain(
+    symbols: &[DocumentSymbolItem],
+    cursor_line: usize,
+) -> Vec<DocumentSymbolItem> {
+    let mut stack: Vec<DocumentSymbolItem> = Vec::new();
+    for sym in symbols {
+        if sym.line > cursor_line {
+            break;
+        }
+        while let Some(top) = stack.last() {
+            if top.depth >= sym.depth {
+                stack.pop();
+            } else {
+                break;
+            }
+        }
+        stack.push(sym.clone());
+    }
+    stack.retain(|sym| sym.end_line.is_none_or(|end| cursor_line <= end));
+    stack
 }
 
 #[cfg(test)]
@@ -170,11 +207,31 @@ mod tests {
     #[test]
     fn infers_nested_depths_from_source_indentation() {
         let syms = vec![
-            index::IndexedSymbol { name: "Editor".into(), kind: "impl".into(), line: 1 },
-            index::IndexedSymbol { name: "open".into(), kind: "fn".into(), line: 3 },
-            index::IndexedSymbol { name: "inner".into(), kind: "fn".into(), line: 5 },
-            index::IndexedSymbol { name: "close".into(), kind: "fn".into(), line: 10 },
-            index::IndexedSymbol { name: "main".into(), kind: "fn".into(), line: 20 },
+            index::IndexedSymbol {
+                name: "Editor".into(),
+                kind: "impl".into(),
+                line: 1,
+            },
+            index::IndexedSymbol {
+                name: "open".into(),
+                kind: "fn".into(),
+                line: 3,
+            },
+            index::IndexedSymbol {
+                name: "inner".into(),
+                kind: "fn".into(),
+                line: 5,
+            },
+            index::IndexedSymbol {
+                name: "close".into(),
+                kind: "fn".into(),
+                line: 10,
+            },
+            index::IndexedSymbol {
+                name: "main".into(),
+                kind: "fn".into(),
+                line: 20,
+            },
         ];
         let indents = vec![(0, 0), (4, 4), (8, 8), (4, 4), (0, 0)];
         let items = infer_nesting_from_indent(&syms, &indents);
@@ -183,5 +240,54 @@ mod tests {
         assert_eq!(depths, vec![0, 1, 2, 1, 0]);
         assert_eq!(items[1].kind, "method");
         assert_eq!(items[4].kind, "fn");
+    }
+
+    #[test]
+    fn enclosing_chain_respects_depth_and_end_line() {
+        let syms = vec![
+            DocumentSymbolItem {
+                name: "Editor".into(),
+                kind: "impl".into(),
+                detail: String::new(),
+                line: 1,
+                column: 0,
+                end_line: Some(20),
+                depth: 0,
+            },
+            DocumentSymbolItem {
+                name: "open".into(),
+                kind: "method".into(),
+                detail: String::new(),
+                line: 3,
+                column: 4,
+                end_line: Some(8),
+                depth: 1,
+            },
+            DocumentSymbolItem {
+                name: "close".into(),
+                kind: "method".into(),
+                detail: String::new(),
+                line: 12,
+                column: 4,
+                end_line: Some(18),
+                depth: 1,
+            },
+        ];
+
+        let inside_open: Vec<String> = enclosing_chain(&syms, 5)
+            .into_iter()
+            .map(|s| s.name)
+            .collect();
+        assert_eq!(inside_open, vec!["Editor", "open"]);
+
+        // Between open (ends 8) and close (starts 12): only Editor encloses line 10.
+        let between: Vec<String> = enclosing_chain(&syms, 10)
+            .into_iter()
+            .map(|s| s.name)
+            .collect();
+        assert_eq!(between, vec!["Editor"]);
+
+        // After Editor ends (line 25): no enclosing symbol.
+        assert!(enclosing_chain(&syms, 25).is_empty());
     }
 }

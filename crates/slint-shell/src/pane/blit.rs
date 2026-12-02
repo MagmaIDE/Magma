@@ -9,7 +9,7 @@
 use kernel::render::gpu_atlas::{GlyphUv, GpuGlyphAtlas};
 use kernel::render::surface::Surface;
 
-use super::{cell_size, MINIMAP_W};
+use super::{MINIMAP_W, cell_size};
 use crate::theme::{Rgb, TerminalPalette};
 
 /// Coverage of one on-screen pixel from the glyph's atlas cell.  A cell
@@ -52,7 +52,7 @@ fn glyph_alpha(
             }
         }
     }
-    if count > 0 { (sum / count) as u8 } else { 0 }
+    sum.checked_div(count).unwrap_or(0) as u8
 }
 
 pub fn blit_rgba(
@@ -232,18 +232,16 @@ pub fn surface_signature(surface: &Surface) -> u64 {
             // Every style bit the blit renders must reach the hash, or an
             // attribute-only change (dim/italic/underline/strike) reuses a
             // stale frame.
-            feed(
-                u32::from_be_bytes([
-                    c.style.fg.0,
-                    c.style.fg.1,
-                    c.style.fg.2,
-                    c.style.bold as u8
-                        | (c.style.italic as u8) << 1
-                        | (c.style.underline as u8) << 2
-                        | (c.style.strikethrough as u8) << 3
-                        | (c.style.dim as u8) << 4,
-                ]) as u64,
-            );
+            feed(u32::from_be_bytes([
+                c.style.fg.0,
+                c.style.fg.1,
+                c.style.fg.2,
+                c.style.bold as u8
+                    | (c.style.italic as u8) << 1
+                    | (c.style.underline as u8) << 2
+                    | (c.style.strikethrough as u8) << 3
+                    | (c.style.dim as u8) << 4,
+            ]) as u64);
             feed(u32::from_be_bytes([c.style.bg.0, c.style.bg.1, c.style.bg.2, 0]) as u64);
         }
     }
@@ -352,8 +350,8 @@ pub fn blit_minimap(
             let mut prev_col = 0usize;
             for (i, (col, color)) in runs.iter().enumerate() {
                 let next_col = runs.get(i + 1).map(|(c, _)| *c).unwrap_or(chars);
-                let run_w = (((next_col - prev_col) as f32 / chars as f32) * bar_px as f32)
-                    .max(1.0) as u32;
+                let run_w =
+                    (((next_col - prev_col) as f32 / chars as f32) * bar_px as f32).max(1.0) as u32;
                 if run_w >= 1 {
                     let x0 = 4
                         + indent_px as u32
@@ -404,6 +402,7 @@ pub fn blit_minimap(
     slint::Image::from_rgba8(buffer)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn blit_terminal_rgba(
     lines: &[kernel::terminal::screen::StyledLine],
     atlas: &GpuGlyphAtlas,
@@ -691,7 +690,7 @@ mod tests {
         };
         let sig = |s: Style| {
             let mut surface = Surface::new(2, 1);
-            surface.set_cell(0, 0, 'x', Some(s.clone()));
+            surface.set_cell(0, 0, 'x', Some(s));
             surface.set_cell(1, 0, 'y', Some(s));
             surface_signature(&surface)
         };
@@ -851,7 +850,10 @@ mod tests {
         let size = 20.0_f32;
         let ppx = 2.0_f32;
         let (cw, ch) = crate::pane::measure_cell(&bytes, size);
-        println!("cell logical: {cw}x{ch}  device: {:?}", super::super::cell_size(cw, ch, ppx));
+        println!(
+            "cell logical: {cw}x{ch}  device: {:?}",
+            super::super::cell_size(cw, ch, ppx)
+        );
         let mut atlas = GpuGlyphAtlas::new();
         atlas.rasterize_for_grid(&bytes, size, ppx, cw, ch);
         println!("atlas cell: {}x{}", atlas.cell_w, atlas.cell_h);
@@ -923,10 +925,6 @@ mod tests {
         sum / mass
     }
 
-
-
-
-
     #[test]
     fn underline_paints_the_bottom_row_in_fg() {
         let fg = (255u8, 255, 0);
@@ -951,7 +949,11 @@ mod tests {
             "the underline row is full fg"
         );
         let mid = ((h / 2) * w) as usize * 4;
-        assert_eq!(&rgba[mid..mid + 3], &[0, 0, 0], "no strike row was asked for");
+        assert_eq!(
+            &rgba[mid..mid + 3],
+            &[0, 0, 0],
+            "no strike row was asked for"
+        );
     }
 
     #[test]
@@ -978,13 +980,23 @@ mod tests {
             "the strike row is full fg"
         );
         let bottom = ((h - 1) * w) as usize * 4;
-        assert_eq!(&rgba[bottom..bottom + 3], &[0, 0, 0], "no underline was asked for");
+        assert_eq!(
+            &rgba[bottom..bottom + 3],
+            &[0, 0, 0],
+            "no underline was asked for"
+        );
     }
 
     #[test]
     fn terminal_grid_reserves_the_jetbrains_tab_strip() {
-        assert_eq!(super::super::terminal_grid_size(800.0, 0, 7, 17, 174.0), (114, 10));
-        assert_eq!(super::super::terminal_grid_size(800.0, 1, 7, 17, 174.0), (114, 8));
+        assert_eq!(
+            super::super::terminal_grid_size(800.0, 0, 7, 17, 174.0),
+            (114, 10)
+        );
+        assert_eq!(
+            super::super::terminal_grid_size(800.0, 1, 7, 17, 174.0),
+            (114, 8)
+        );
     }
 
     #[test]
@@ -1052,7 +1064,11 @@ mod tests {
         }
 
         let mut surface = Surface::new(30, 4);
-        kernel::render::frame::render_frame_with(&ed, &mut surface, kernel::render::CursorPaint::Skip);
+        kernel::render::frame::render_frame_with(
+            &ed,
+            &mut surface,
+            kernel::render::CursorPaint::Skip,
+        );
         if !atlas.ensure_surface_glyphs(&surface, &chain) {
             return;
         }
@@ -1062,13 +1078,21 @@ mod tests {
             .cells()
             .iter()
             .map(|c| c.ch)
-            .filter(|&c| ('\u{0600}'..='\u{06FF}').contains(&c) || ('\u{FE70}'..='\u{FEFF}').contains(&c))
+            .filter(|&c| {
+                ('\u{0600}'..='\u{06FF}').contains(&c) || ('\u{FE70}'..='\u{FEFF}').contains(&c)
+            })
             .collect();
-        assert_eq!(arabic_cells.len(), 5, "all 5 typed Arabic characters must appear on the surface");
+        assert_eq!(
+            arabic_cells.len(),
+            5,
+            "all 5 typed Arabic characters must appear on the surface"
+        );
         for &c in &arabic_cells {
             let uv = atlas.uv_for(c, false).unwrap();
-            assert_ne!(uv, box_uv, "Arabic char {c:?} must not use the fallback box UV");
+            assert_ne!(
+                uv, box_uv,
+                "Arabic char {c:?} must not use the fallback box UV"
+            );
         }
     }
 }
-

@@ -5,11 +5,10 @@
 //!   (ui/tool-window-list)                             → array of tables
 
 use super::conv;
-use super::extension_api::{check_capability, execute_host, record_if_plugin};
+use super::extension_api::{execute_host, record_if_plugin};
 use super::with_editor;
 use evil_janet::*;
-use kernel::extension::Capability;
-use kernel::plugin_host::HostRequest;
+use kernel::plugin_host::{HostRequest, HostResponse};
 use kernel::state::contributions::Contribution;
 use kernel::state::tool_windows::{PanelContent, ToolWindowItem, ToolWindowSide};
 
@@ -90,18 +89,15 @@ unsafe extern "C-unwind" fn c_ui_register_tool_window(argc: i32, argv: *mut Jane
 
 /// `(ui/unregister-tool-window id)` → bool
 unsafe extern "C-unwind" fn c_ui_unregister_tool_window(argc: i32, argv: *mut Janet) -> Janet {
-    if !check_capability(&Capability::EditorAccess) {
-        conv::signal_err("ui/unregister-tool-window requires the EditorAccess capability");
-    }
     with_editor(|ed| unsafe {
         let Some(id) = conv::get_str(argc, argv, 0) else {
             return conv::boolean(false);
         };
-        let removed = ed.tool_windows.unregister(&id);
-        if removed {
-            ed.frame_dirty = true;
+        match execute_host(ed, HostRequest::UnregisterToolWindow { id }) {
+            Ok(HostResponse::Bool(removed)) => conv::boolean(removed),
+            Ok(_) => conv::boolean(false),
+            Err(e) => conv::signal_err(&format!("ui/unregister-tool-window: {e}")),
         }
-        conv::boolean(removed)
     })
 }
 
@@ -207,8 +203,8 @@ pub fn register() -> Vec<JanetReg> {
             cfun: Some(
                 c_ui_tool_window_list as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
             ),
-            documentation: c"Return metadata tables for all registered plugin tool windows"
-                .as_ptr() as *const _,
+            documentation: c"Return metadata tables for all registered plugin tool windows".as_ptr()
+                as *const _,
         },
     ]
 }

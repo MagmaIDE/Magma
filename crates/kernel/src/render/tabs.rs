@@ -113,5 +113,10 @@ pub fn close_tab(editor: &mut Editor, id: WindowId) {
     if was_last && let Some(win) = editor.view_tree.focused_window_mut() {
         win.buffer_id = None;
     }
+    editor.invalidation.mark(
+        crate::render::damage::DirtyMask::SURFACE
+            | crate::render::damage::DirtyMask::CHROME_TABS
+            | crate::render::damage::DirtyMask::MINIMAP,
+    );
     crate::session::save_if_project(editor);
 }

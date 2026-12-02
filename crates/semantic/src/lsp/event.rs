@@ -32,6 +32,8 @@ pub struct DocumentSymbolItem {
     pub line: usize,
     /// 0-based column of the symbol's selection range.
     pub column: usize,
+    /// Optional 0-based end line of the symbol's full range (when provided by LSP).
+    pub end_line: Option<usize>,
     /// Nesting depth (0 for top-level symbols).
     pub depth: usize,
 }

@@ -7,6 +7,7 @@
 
 pub mod blit;
 pub mod markers;
+pub mod wgpu_renderer;
 
 pub use blit::{blit_image, blit_minimap, blit_rgba, blit_terminal_rgba, surface_signature};
 
@@ -22,7 +23,13 @@ pub const MINIMAP_W: u32 = 90;
 /// Grid for the terminal body.  The dock spans the window width; the session
 /// tab strip is carved out of its height, and the body is rounded down to
 /// whole rows so the rendered texture is never scaled.
-pub fn terminal_grid_size(logical_w: f32, sessions: usize, cell_w: u32, cell_h: u32, available_h: f32) -> (u32, u32) {
+pub fn terminal_grid_size(
+    logical_w: f32,
+    sessions: usize,
+    cell_w: u32,
+    cell_h: u32,
+    available_h: f32,
+) -> (u32, u32) {
     let tabs = if sessions > 0 { TERMINAL_TABS_H } else { 0.0 };
     let cell_w = cell_w.max(1) as f32;
     let cell_h = cell_h.max(1) as f32;

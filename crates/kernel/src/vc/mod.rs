@@ -106,3 +106,33 @@ impl VcState {
             .map(|b| b.as_ref())
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitLogEntry {
+    pub hash: String,
+    pub author: String,
+    pub date: String,
+    pub message: String,
+}
+
+/// Fetch recent git commits for `root` via the kernel VC layer.
+pub fn git_log(root: &Path, limit: usize) -> Result<Vec<GitLogEntry>, String> {
+    let limit_arg = format!("-{}", limit.max(1));
+    let out = run_cmd(
+        root,
+        "git",
+        &["log", &limit_arg, "--pretty=format:%h|%an|%ad|%s"],
+    )?;
+    Ok(out
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(4, '|');
+            Some(GitLogEntry {
+                hash: parts.next()?.to_string(),
+                author: parts.next().unwrap_or("").to_string(),
+                date: parts.next().unwrap_or("").to_string(),
+                message: parts.next().unwrap_or("").to_string(),
+            })
+        })
+        .collect())
+}

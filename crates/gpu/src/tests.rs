@@ -160,7 +160,11 @@ fn every_baked_character_has_an_oblique_cell_below_the_roman_block() {
     let atlas = GpuGlyphAtlas::new();
     assert_eq!(atlas.glyphs.len(), atlas.glyphs_italic.len());
     let roman_bottom = atlas.glyphs.values().map(|uv| uv.y + uv.h).max().unwrap();
-    assert_eq!(roman_bottom, atlas.atlas_height / 2, "the blocks split the texture");
+    assert_eq!(
+        roman_bottom,
+        atlas.atlas_height / 2,
+        "the blocks split the texture"
+    );
     for (ch, slanted) in &atlas.glyphs_italic {
         let upright = atlas.glyphs[ch];
         assert_eq!(
@@ -223,7 +227,10 @@ fn the_oblique_shear_moves_ink_without_eating_it() {
 #[test]
 fn a_missing_glyph_falls_back_to_the_box_of_its_own_slant() {
     let atlas = GpuGlyphAtlas::new();
-    assert_eq!(atlas.uv_for('A', true), atlas.glyphs_italic.get(&'A').copied());
+    assert_eq!(
+        atlas.uv_for('A', true),
+        atlas.glyphs_italic.get(&'A').copied()
+    );
     assert_eq!(atlas.uv_for('A', false), atlas.glyphs.get(&'A').copied());
     assert_eq!(
         atlas.uv_for('漢', true),

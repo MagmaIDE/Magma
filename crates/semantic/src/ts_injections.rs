@@ -83,10 +83,7 @@ pub fn highlight_with_injections(
     out
 }
 
-fn pair_query_captures(
-    captures: &[(usize, usize, String)],
-    text: &str,
-) -> Vec<InjectionRange> {
+fn pair_query_captures(captures: &[(usize, usize, String)], text: &str) -> Vec<InjectionRange> {
     let mut out = Vec::new();
     let mut pending_lang: Option<String> = None;
     for (start, end, name) in captures {

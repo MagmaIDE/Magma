@@ -154,3 +154,25 @@ fn split_before_places_new_pane_left_or_top() {
     assert_eq!(t.pane(left).unwrap().x, 0);
     assert_eq!(t.pane(a).unwrap().x, 50);
 }
+
+#[test]
+fn split_dividers_and_set_split_ratio_resize_nested_splits() {
+    let mut t = ViewTree::new();
+    t.resize(100, 41);
+    let a = t.focused_window().unwrap();
+    let b = t.split_pane(a, SplitDirection::Horizontal, false).unwrap();
+    let _c = t.split_pane(b, SplitDirection::Vertical, false).unwrap();
+
+    let divs = t.split_dividers();
+    assert_eq!(divs.len(), 2);
+    assert_eq!(divs[0].split_id, 1);
+    assert_eq!(divs[0].direction, SplitDirection::Horizontal);
+    assert_eq!(divs[0].x, 50);
+    assert_eq!(divs[1].direction, SplitDirection::Vertical);
+    assert_eq!(divs[1].y, 20);
+
+    assert!(t.set_split_ratio(1, 0.3));
+    assert_eq!(t.pane(a).unwrap().width, 30);
+    assert!(t.set_split_ratio(divs[1].split_id, 0.25));
+    assert_eq!(t.pane(b).unwrap().height, 10);
+}

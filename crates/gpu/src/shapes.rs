@@ -61,8 +61,8 @@ pub fn play_alpha(px: u32, py: u32, cell_w: u32, cell_h: u32) -> u8 {
     let ch = cell_h.max(1) as f32;
     let cx = cw / 2.0;
     let cy = ch / 2.0;
-    let r = cw.min(ch) * 0.45;
-    let x_left = cx - r * 0.78;
+    let r = cw.min(ch) * 0.44;
+    let x_left = cx - r * 0.82;
     let x_right = cx + r * 0.96;
     let x = px as f32 + 0.5;
     let y = py as f32 + 0.5;
@@ -129,7 +129,7 @@ pub fn chevron_alpha(px: u32, py: u32, cell_w: u32, cell_h: u32, down: bool) -> 
     let cy = ch / 2.0;
     // The same shape rotated a quarter turn: the open mark is broad and
     // shallow, the closed one tall and narrow.
-    let (half_breadth, half_depth) = (base * 0.38, base * 0.22);
+    let (half_breadth, half_depth) = (base * 0.42, base * 0.25);
     // A polyline in path order: the two strokes meet at the vertex, and
     // only the union of the segments carries ink.
     let pts: [(f32, f32); 3] = if down {
@@ -271,8 +271,14 @@ mod tests {
             // Centred both ways.
             let mid_x = (left + right) as f32 / 2.0;
             let mid_y = (top + bottom) as f32 / 2.0;
-            assert!((mid_x - CW as f32 / 2.0).abs() <= 1.0, "x off centre: {mid_x}");
-            assert!((mid_y - CH as f32 / 2.0).abs() <= 1.0, "y off centre: {mid_y}");
+            assert!(
+                (mid_x - CW as f32 / 2.0).abs() <= 1.0,
+                "x off centre: {mid_x}"
+            );
+            assert!(
+                (mid_y - CH as f32 / 2.0).abs() <= 1.0,
+                "y off centre: {mid_y}"
+            );
         }
         // Orientation: the vertex sits below centre when open (▾) and right
         // of centre when folded (▸).

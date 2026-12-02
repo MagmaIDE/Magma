@@ -9,13 +9,9 @@ export struct PickerRow {
     title: string,
     detail: string,
     meta: string,
+    badge: string,
 }
 
-// A modal filter list — Go to File, Go to Symbol, the command palette, the
-// buffer switcher, the branch switcher, and plain prompts (go-to-line, new
-// file).  Owns its keyboard contract: the input takes focus on open, Escape
-// cancels, Return confirms, and the arrows move the selection, so the modal
-// never needs a mouse to enter or leave.
 export component PickerView inherits Rectangle {
     in property <string> title;
     in property <string> placeholder: "";
@@ -23,12 +19,15 @@ export component PickerView inherits Rectangle {
     in property <[PickerRow]> rows;
     in property <int> selected: 0;
     in property <string> hint: "";
+    in property <bool> show-scopes: false;
+    in property <int> active-scope: 0;
 
     callback query-changed();
     callback confirm();
     callback cancel();
     callback move-selection(int);
     callback row-clicked(int);
+    callback scope-selected(int);
 
     x: 0px;
     y: 0px;
@@ -46,9 +45,10 @@ export component PickerView inherits Rectangle {
     property <length> max-card-h: min(440px, max(180px, root.height - 120px));
     // Fixed vertical chrome inside the card: 24px padding + 24px gaps +
     // 18px title + 30px input + 16px keyboard legend = 112px (+ 4px slack).
+    property <length> scope-h: root.show-scopes ? 30px : 0px;
     property <length> content-h: root.rows.length == 0
-        ? 168px
-        : (116px + root.rows.length * 28px);
+        ? (168px + root.scope-h)
+        : (116px + root.scope-h + root.rows.length * 28px);
     property <length> card-h: min(root.max-card-h, root.content-h);
 
     Rectangle {
@@ -93,6 +93,36 @@ export component PickerView inherits Rectangle {
                 }
             }
 
+            if root.show-scopes : HorizontalLayout {
+                height: 24px;
+                spacing: 4px;
+                alignment: start;
+
+                for scope[si] in ["All", "Files", "Symbols", "Actions", "Recent", "Text"] : Rectangle {
+                    height: 22px;
+                    min-width: scope-lbl.preferred-width + 14px;
+                    border-radius: Theme.radius;
+                    background: root.active-scope == si ? Theme.accent.with-alpha(0.2)
+                        : scope-touch.has-hover ? Theme.fill-muted : transparent;
+                    border-width: root.active-scope == si ? 1px : 0px;
+                    border-color: Theme.accent.with-alpha(0.5);
+
+                    scope-lbl := Text {
+                        text: scope;
+                        color: root.active-scope == si ? Theme.accent : Theme.text-muted;
+                        font-size: Theme.font-small;
+                        font-weight: root.active-scope == si ? 600 : 400;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    scope-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.scope-selected(si); }
+                    }
+                }
+            }
+
             input-holder := Rectangle {
                 height: 30px;
                 border-radius: Theme.radius;
@@ -132,8 +162,11 @@ export component PickerView inherits Rectangle {
                             root.move-selection(1);
                             accept
                         } else if event.text == Key.Tab {
-                            // Focus trap: the modal owns the keyboard, Tab
-                            // must not wander into the dimmed UI.
+                            if root.show-scopes {
+                                root.scope-selected(event.modifiers.shift
+                                    ? mod(root.active-scope + 5, 6)
+                                    : mod(root.active-scope + 1, 6));
+                            }
                             accept
                         } else {
                             reject
@@ -193,6 +226,22 @@ export component PickerView inherits Rectangle {
                             padding-left: 14px;
                             padding-right: 12px;
                             spacing: 10px;
+
+                            if row.badge != "" : Rectangle {
+                                y: 5px;
+                                height: 18px;
+                                min-width: badge-txt.preferred-width + 10px;
+                                border-radius: 3px;
+                                background: Theme.fill-muted;
+                                badge-txt := Text {
+                                    text: row.badge;
+                                    color: Theme.accent;
+                                    font-size: 10px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
 
                             Text {
                                 text: row.title;

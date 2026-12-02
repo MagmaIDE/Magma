@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use surface::Surface;
 
 pub use super::gpu_instances::{
-    GlyphInstance, RectInstance, build_glyph_instances, build_rect_instances, glyphs_to_vertices,
-    rects_to_vertices,
+    GlyphInstance, RectInstance, build_decoration_rects, build_glyph_instances,
+    build_rect_instances, glyphs_to_vertices, rects_to_vertices,
 };
 
 // ── Atlas geometry constants ──────────────────────────────────────────────────
@@ -223,12 +223,15 @@ impl GpuGlyphAtlas {
             return false;
         }
         let mut added = false;
+        let mut parsed_chain: Option<crate::gpu_rasterizer::ParsedFontChain<'_>> = None;
         let pairs_per_row = (ATLAS_COLS / 2).max(1);
         for ch in chars {
             if ch == ' ' || ch.is_control() || self.glyphs.contains_key(&ch) {
                 continue;
             }
-            if !crate::gpu_rasterizer::has_glyph(fonts, ch) {
+            let chain = parsed_chain
+                .get_or_insert_with(|| crate::gpu_rasterizer::ParsedFontChain::new(fonts));
+            if !chain.has_glyph(ch) {
                 continue;
             }
             let slot = self.dynamic_count;
@@ -243,10 +246,9 @@ impl GpuGlyphAtlas {
             let row_y = self.atlas_height - self.cell_h;
             let roman_x = (col_pair * 2) * self.cell_w;
             let italic_x = (col_pair * 2 + 1) * self.cell_w;
-            crate::gpu_rasterizer::rasterize_dynamic_pair(
+            chain.rasterize_dynamic_pair(
                 &mut self.atlas_pixels,
                 self.atlas_width,
-                fonts,
                 self.scaled_font_size,
                 ch,
                 roman_x,
@@ -292,10 +294,7 @@ impl GpuGlyphAtlas {
         } else {
             &self.glyphs
         };
-        block
-            .get(&ch)
-            .or_else(|| block.get(&'\u{25A1}'))
-            .copied()
+        block.get(&ch).or_else(|| block.get(&'\u{25A1}')).copied()
     }
 
     /// Rasterize at device resolution (F-35) using a single font.

@@ -19,8 +19,34 @@ component Tab inherits Rectangle {
     callback context-menu(length, length);
     callback drag-moved(length, length);
     callback drag-ended(length, length);
+    callback reveal-requested(length, length);
 
+    property <bool> is-active: item.active;
     property <bool> hot: touch.has-hover || close-touch.has-hover;
+
+    init => {
+        if (root.is-active) {
+            root.reveal-requested(root.x, root.width);
+        }
+    }
+
+    changed is-active => {
+        if (root.is-active) {
+            root.reveal-requested(root.x, root.width);
+        }
+    }
+
+    changed x => {
+        if (root.is-active) {
+            root.reveal-requested(root.x, root.width);
+        }
+    }
+
+    changed width => {
+        if (root.is-active) {
+            root.reveal-requested(root.x, root.width);
+        }
+    }
     property <bool> dragging: false;
     property <bool> suppress-click: false;
     property <bool> has-icon: item.icon-path != "" || item.icon != "";
@@ -186,6 +212,25 @@ export component TabStrip inherits Rectangle {
     height: Theme.tab-height;
     background: Theme.chrome;
 
+    property <length> active-tab-x: 0px;
+    property <length> active-tab-w: 0px;
+
+    function ensure-visible(tx: length, tw: length) {
+        if (tw <= 0px || flick.width <= 0px) {
+            return;
+        }
+        if (flick.content-width <= flick.width) {
+            flick.content-x = 0px;
+            return;
+        }
+        if (tx < -flick.content-x) {
+            flick.content-x = -tx;
+        } else if (tx + tw > -flick.content-x + flick.width) {
+            flick.content-x = flick.width - (tx + tw);
+        }
+        flick.content-x = clamp(flick.content-x, flick.width - flick.content-width, 0px);
+    }
+
     // Strip baseline: the active tab sits above this hairline.
     Rectangle {
         y: root.height - 1px;
@@ -195,13 +240,23 @@ export component TabStrip inherits Rectangle {
 
     // Tabs overflow by scrolling, not clipping: the working set outgrows the
     // strip long before it outgrows the project.
-    Flickable {
+    flick := Flickable {
         x: 0;
         y: 0;
         width: parent.width - 58px;
         height: parent.height;
+        content-width: max(self.width, tabs-row.preferred-width);
+        content-height: self.height;
 
-        HorizontalLayout {
+        changed width => {
+            root.ensure-visible(root.active-tab-x, root.active-tab-w);
+        }
+
+        changed content-width => {
+            root.ensure-visible(root.active-tab-x, root.active-tab-w);
+        }
+
+        tabs-row := HorizontalLayout {
             spacing: 0px;
             alignment: start;
 
@@ -214,6 +269,11 @@ export component TabStrip inherits Rectangle {
                 context-menu(x, y) => { root.context-menu(i, x, y); }
                 drag-moved(x, y) => { root.tab-drag-moved(i, x, y); }
                 drag-ended(x, y) => { root.tab-drag-ended(i, x, y); }
+                reveal-requested(tx, tw) => {
+                    root.active-tab-x = tx;
+                    root.active-tab-w = tw;
+                    root.ensure-visible(tx, tw);
+                }
             }
         }
     }

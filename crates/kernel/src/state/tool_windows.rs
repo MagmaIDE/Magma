@@ -7,7 +7,10 @@
 
 use std::collections::HashMap;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum ToolWindowSide {
     Left,
     Right,
@@ -35,31 +38,37 @@ impl ToolWindowSide {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolWindowAction {
     pub id: String,
     pub label: String,
     pub command: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TreeNode {
     pub label: String,
     pub detail: String,
+    #[serde(default)]
     pub path: Option<String>,
+    #[serde(default)]
     pub line: Option<usize>,
+    #[serde(default)]
     pub children: Vec<TreeNode>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TableRow {
     pub cells: Vec<String>,
+    #[serde(default)]
     pub path: Option<String>,
+    #[serde(default)]
     pub line: Option<usize>,
 }
 
 /// Unified declarative content model shared by built-in and plugin tool windows.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "data", rename_all = "kebab-case")]
 pub enum PanelContent {
     List(Vec<ToolWindowItem>),
     Tree(Vec<TreeNode>),
@@ -76,12 +85,16 @@ impl Default for PanelContent {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolWindowItem {
     pub label: String,
+    #[serde(default)]
     pub detail: String,
+    #[serde(default)]
     pub path: Option<String>,
+    #[serde(default)]
     pub line: Option<usize>,
+    #[serde(default)]
     pub command: Option<String>,
 }
 
@@ -197,6 +210,24 @@ impl ToolWindowRegistry {
             true
         } else {
             false
+        }
+    }
+
+    pub fn set_visible(&mut self, id: &str, visible: bool) -> bool {
+        if let Some(panel) = self.panels.get_mut(id) {
+            panel.visible = visible;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// True if `owner` (None = Core) is allowed to mutate or replace panel `id`.
+    pub fn can_mutate(&self, id: &str, owner: Option<&str>) -> bool {
+        match (owner, self.panels.get(id)) {
+            (None, _) => true,
+            (Some(_), None) => true,
+            (Some(caller), Some(existing)) => existing.owner.as_deref() == Some(caller),
         }
     }
 

@@ -91,7 +91,11 @@ fn named_nodes(node: tree_sitter::Node<'_>, out: &mut Vec<(usize, usize, String)
         loop {
             let child = cursor.node();
             if child.is_named() {
-                out.push((child.start_byte(), child.end_byte(), child.kind().to_string()));
+                out.push((
+                    child.start_byte(),
+                    child.end_byte(),
+                    child.kind().to_string(),
+                ));
                 named_nodes(child, out);
             }
             if !cursor.goto_next_sibling() {

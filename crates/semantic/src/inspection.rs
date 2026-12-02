@@ -123,11 +123,7 @@ impl InspectionRegistry {
         self.inspections.is_empty()
     }
 
-    pub fn run(
-        &self,
-        file: &FileSnapshot,
-        profile: &InspectionProfile,
-    ) -> Vec<InspectionFinding> {
+    pub fn run(&self, file: &FileSnapshot, profile: &InspectionProfile) -> Vec<InspectionFinding> {
         let mut out = Vec::new();
         for insp in &self.inspections {
             let langs = insp.languages();

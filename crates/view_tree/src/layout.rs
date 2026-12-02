@@ -4,6 +4,21 @@ use id::WindowId;
 
 use crate::{Pane, SplitDirection};
 
+/// Geometry of one internal split boundary in cell coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SplitDivider {
+    /// Heap-indexed node ID within `SplitNode` (root = 1).
+    pub split_id: u64,
+    /// `Horizontal` splits left|right (vertical drag bar); `Vertical` splits top/bottom (horizontal drag bar).
+    pub direction: SplitDirection,
+    pub x: u16,
+    pub y: u16,
+    pub length: u16,
+    pub container_start: u16,
+    pub container_size: u16,
+    pub ratio: f32,
+}
+
 /// Binary layout tree: each internal node splits its rectangle along
 /// `direction` (`Horizontal` = left|right, `Vertical` = top/bottom) at `ratio`.
 #[derive(Debug, Clone)]
@@ -163,6 +178,85 @@ impl SplitNode {
                 }
             }
         }
+    }
+
+    /// Collect every internal split divider in cell coordinates.
+    pub(crate) fn dividers(
+        &self,
+        id: u64,
+        x: u16,
+        y: u16,
+        w: u16,
+        h: u16,
+        out: &mut Vec<SplitDivider>,
+    ) {
+        let SplitNode::Split {
+            direction,
+            ratio,
+            first,
+            second,
+        } = self
+        else {
+            return;
+        };
+        let frac = ratio.clamp(0.05, 0.95);
+        match direction {
+            SplitDirection::Horizontal => {
+                let first_w = ((frac * w as f32).round() as u16)
+                    .max(1)
+                    .min(w.saturating_sub(1).max(1));
+                let second_w = w.saturating_sub(first_w);
+                out.push(SplitDivider {
+                    split_id: id,
+                    direction: *direction,
+                    x: x + first_w,
+                    y,
+                    length: h,
+                    container_start: x,
+                    container_size: w,
+                    ratio: frac,
+                });
+                first.dividers(id * 2, x, y, first_w, h, out);
+                second.dividers(id * 2 + 1, x + first_w, y, second_w, h, out);
+            }
+            SplitDirection::Vertical => {
+                let first_h = ((frac * h as f32).round() as u16)
+                    .max(1)
+                    .min(h.saturating_sub(1).max(1));
+                let second_h = h.saturating_sub(first_h);
+                out.push(SplitDivider {
+                    split_id: id,
+                    direction: *direction,
+                    x,
+                    y: y + first_h,
+                    length: w,
+                    container_start: y,
+                    container_size: h,
+                    ratio: frac,
+                });
+                first.dividers(id * 2, x, y, w, first_h, out);
+                second.dividers(id * 2 + 1, x, y + first_h, w, second_h, out);
+            }
+        }
+    }
+
+    /// Set the ratio of the split node identified by `target_id`.
+    pub(crate) fn set_ratio(&mut self, id: u64, target_id: u64, new_ratio: f32) -> bool {
+        let SplitNode::Split {
+            ratio,
+            first,
+            second,
+            ..
+        } = self
+        else {
+            return false;
+        };
+        if id == target_id {
+            *ratio = new_ratio.clamp(0.1, 0.9);
+            return true;
+        }
+        first.set_ratio(id * 2, target_id, new_ratio)
+            || second.set_ratio(id * 2 + 1, target_id, new_ratio)
     }
 
     /// Build a split tree from a slice of panes (used on session restore).

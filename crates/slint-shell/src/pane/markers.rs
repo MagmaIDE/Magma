@@ -13,12 +13,27 @@ use kernel::render::surface::Surface;
 use super::cell_size;
 
 /// Disc diameter as a fraction of the line height.
-const DISC_SCALE: f32 = 0.66;
+const DISC_SCALE: f32 = 0.64;
 /// Play-triangle box as a fraction of the line height.
-const PLAY_SCALE: f32 = 0.74;
+const PLAY_SCALE: f32 = 0.58;
+/// Play-triangle box as a fraction of the line height while hovered.
+const PLAY_HOVER_SCALE: f32 = 0.74;
+
+/// Effective icon box size as a fraction of the line height.
+pub fn marker_scale(ch: char, hovered: bool) -> f32 {
+    if ch == '▶' {
+        if hovered {
+            PLAY_HOVER_SCALE
+        } else {
+            PLAY_SCALE
+        }
+    } else {
+        DISC_SCALE
+    }
+}
 
 /// One lifted marker: grid position, the cells it is centred across, the
-/// glyph, and its final colour.
+/// glyph, its final colour, and whether the pointer is hovering over it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GutterMarker {
     pub x: u16,
@@ -26,6 +41,29 @@ pub struct GutterMarker {
     pub span: u16,
     pub ch: char,
     pub rgb: (u8, u8, u8),
+    pub hovered: bool,
+}
+
+/// Mark any play (`▶`) marker under `hover_cell` as hovered (brightening it
+/// slightly) and return its `(x, y)` so the caller can fold it into the gutter
+/// repaint signature.
+pub fn apply_hover(
+    markers: &mut [GutterMarker],
+    hover_cell: Option<(u16, u16)>,
+) -> Option<(u16, u16)> {
+    let (hx, hy) = hover_cell?;
+    for m in markers.iter_mut() {
+        if m.ch == '▶' && hy == m.y && hx >= m.x && hx < m.x + m.span.max(1) {
+            m.hovered = true;
+            m.rgb = (
+                m.rgb.0.saturating_add(24),
+                m.rgb.1.saturating_add(24),
+                m.rgb.2.saturating_add(24),
+            );
+            return Some((m.x, m.y));
+        }
+    }
+    None
 }
 
 fn is_lifted(ch: char) -> bool {
@@ -59,7 +97,14 @@ pub fn take_markers(surface: &mut Surface) -> Vec<GutterMarker> {
                 g /= 2;
                 b /= 2;
             }
-            out.push(GutterMarker { x, y, span, ch: cell.ch, rgb: (r, g, b) });
+            out.push(GutterMarker {
+                x,
+                y,
+                span,
+                ch: cell.ch,
+                rgb: (r, g, b),
+                hovered: false,
+            });
             surface.set_cell(x, y, ' ', Some(cell.style));
         }
     }
@@ -79,7 +124,7 @@ pub fn paint_markers(
 ) {
     let (cw, ch) = cell_size(cell_w, cell_h, scale);
     for m in markers {
-        let k = if m.ch == '▶' { PLAY_SCALE } else { DISC_SCALE };
+        let k = marker_scale(m.ch, m.hovered);
         let size = ((ch as f32 * k).round() as u32).max(4);
         let cx = m.x as f32 * cw as f32 + m.span as f32 * cw as f32 / 2.0;
         let cy = m.y as f32 * ch as f32 + ch as f32 / 2.0;
@@ -120,7 +165,15 @@ mod tests {
 
     fn surface_with(text: &str) -> Surface {
         let mut s = Surface::new(text.chars().count() as u16, 1);
-        s.set_text(0, 0, text, Some(Style { fg: (200, 40, 40), ..Default::default() }));
+        s.set_text(
+            0,
+            0,
+            text,
+            Some(Style {
+                fg: (200, 40, 40),
+                ..Default::default()
+            }),
+        );
         s
     }
 
@@ -130,10 +183,18 @@ mod tests {
         let m = take_markers(&mut s);
         assert_eq!(m.len(), 2);
         assert_eq!((m[0].x, m[0].span, m[0].ch), (0, 2, '●'));
-        assert_eq!((m[1].x, m[1].span, m[1].ch), (5, 1, '▶'), "no blank after: own cell only");
+        assert_eq!(
+            (m[1].x, m[1].span, m[1].ch),
+            (5, 1, '▶'),
+            "no blank after: own cell only"
+        );
         assert_eq!(s.cell(0, 0).unwrap().ch, ' ');
         assert_eq!(s.cell(5, 0).unwrap().ch, ' ');
-        assert_eq!(s.cell(6, 0).unwrap().ch, '▾', "fold chevrons stay atlas glyphs");
+        assert_eq!(
+            s.cell(6, 0).unwrap().ch,
+            '▾',
+            "fold chevrons stay atlas glyphs"
+        );
     }
 
     #[test]
@@ -141,14 +202,62 @@ mod tests {
         let (cw, ch) = (8u32, 18u32);
         let (w, h) = (cw * 4, ch);
         let mut buf = vec![0u8; (w * h * 4) as usize];
-        let m = [GutterMarker { x: 0, y: 0, span: 2, ch: '●', rgb: (255, 0, 0) }];
+        let m = [GutterMarker {
+            x: 0,
+            y: 0,
+            span: 2,
+            ch: '●',
+            rgb: (255, 0, 0),
+            hovered: false,
+        }];
         paint_markers(&mut buf, w, h, &m, cw, ch, 1.0);
         let inked: Vec<u32> = (0..w)
             .filter(|&x| buf[((h / 2 * w + x) * 4) as usize] > 0)
             .collect();
         let (l, r) = (*inked.first().unwrap(), *inked.last().unwrap());
-        assert!(r - l + 1 >= 10, "disc must be icon-sized, got {}px", r - l + 1);
+        assert!(
+            r - l + 1 >= 10,
+            "disc must be icon-sized, got {}px",
+            r - l + 1
+        );
         let mid = (l + r) as f32 / 2.0;
-        assert!((mid - cw as f32).abs() <= 1.0, "centred on the column, got {mid}");
+        assert!(
+            (mid - cw as f32).abs() <= 1.0,
+            "centred on the column, got {mid}"
+        );
+    }
+
+    #[test]
+    fn play_marker_scales_up_when_hovered() {
+        let (cw, ch) = (10u32, 20u32);
+        let (w, h) = (cw * 4, ch);
+        let mut base = [GutterMarker {
+            x: 0,
+            y: 0,
+            span: 2,
+            ch: '▶',
+            rgb: (40, 180, 90),
+            hovered: false,
+        }];
+        let mut buf_idle = vec![0u8; (w * h * 4) as usize];
+        paint_markers(&mut buf_idle, w, h, &base, cw, ch, 1.0);
+        let idle_ink = (0..w)
+            .filter(|&x| buf_idle[((h / 2 * w + x) * 4 + 1) as usize] > 0)
+            .count();
+
+        let hit = apply_hover(&mut base, Some((1, 0)));
+        assert_eq!(hit, Some((0, 0)));
+        assert!(base[0].hovered);
+
+        let mut buf_hover = vec![0u8; (w * h * 4) as usize];
+        paint_markers(&mut buf_hover, w, h, &base, cw, ch, 1.0);
+        let hover_ink = (0..w)
+            .filter(|&x| buf_hover[((h / 2 * w + x) * 4 + 1) as usize] > 0)
+            .count();
+
+        assert!(
+            hover_ink > idle_ink,
+            "hovered play icon must be wider than idle ({hover_ink} vs {idle_ink})"
+        );
     }
 }

@@ -156,7 +156,11 @@ mod tests {
         assert_eq!(r.language_for_path("Cargo.TOML"), Some("toml"));
         assert_eq!(r.language_for_path("README"), None);
         assert_eq!(r.language_for_path("notes.md"), None);
-        assert_eq!(r.language_for_path("dir.d/file"), None, "a dotted directory is not an extension");
+        assert_eq!(
+            r.language_for_path("dir.d/file"),
+            None,
+            "a dotted directory is not an extension"
+        );
     }
 
     fn make_registry() -> LanguageRegistry {

@@ -40,6 +40,21 @@ const FALLBACK_UV: GlyphUv = GlyphUv {
     h: ATLAS_CELL_H,
 };
 
+fn style_fg(cell_fg: (u8, u8, u8), bold: bool, dim: bool) -> [f32; 4] {
+    let (mut r, mut g, mut b) = cell_fg;
+    if bold {
+        r = r.saturating_add(18);
+        g = g.saturating_add(18);
+        b = b.saturating_add(18);
+    }
+    if dim {
+        r /= 2;
+        g /= 2;
+        b /= 2;
+    }
+    [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0]
+}
+
 /// Convert `Surface` cells to a list of `GlyphInstance`s ready for the GPU.
 ///
 /// Space and null characters are skipped.  When `skip_last_row` is true
@@ -83,21 +98,17 @@ pub fn build_glyph_instances(
                 uv_y,
                 uv_w,
                 uv_h,
-                fg: [
-                    cell.style.fg.0 as f32 / 255.0,
-                    cell.style.fg.1 as f32 / 255.0,
-                    cell.style.fg.2 as f32 / 255.0,
-                    1.0,
-                ],
+                fg: style_fg(cell.style.fg, cell.style.bold, cell.style.dim),
             });
         }
     }
     out
 }
 
-/// Convert `Surface` cells to a list of `RectInstance`s for background fills.
+/// Convert `Surface` cells to run-merged `RectInstance`s for background fills.
 ///
-/// Cells whose background matches `default_bg` are skipped (no rect needed).
+/// Cells whose background matches `default_bg` are skipped, and adjacent cells
+/// on the same row with identical background colors are merged into one quad.
 pub fn build_rect_instances(
     surface: &Surface,
     char_w: f32,
@@ -117,8 +128,10 @@ pub fn build_rect_instances(
     let mut out = Vec::new();
 
     for sy in 0..render_rows {
-        for sx in 0..cols {
+        let mut sx = 0usize;
+        while sx < cols {
             let Some(cell) = surface.cell(sx as u16, sy as u16) else {
+                sx += 1;
                 continue;
             };
             let bg = [
@@ -128,15 +141,81 @@ pub fn build_rect_instances(
                 1.0,
             ];
             if bg == default_bg {
+                sx += 1;
                 continue;
             }
+            let start = sx;
+            let raw_bg = cell.style.bg;
+            sx += 1;
+            while sx < cols {
+                let Some(next) = surface.cell(sx as u16, sy as u16) else {
+                    break;
+                };
+                if next.style.bg != raw_bg {
+                    break;
+                }
+                sx += 1;
+            }
             out.push(RectInstance {
-                x: origin_x + sx as f32 * char_w,
+                x: origin_x + start as f32 * char_w,
                 y: origin_y + sy as f32 * line_h,
-                w: char_w,
+                w: (sx - start) as f32 * char_w,
                 h: line_h,
                 color: bg,
             });
+        }
+    }
+    out
+}
+
+/// Build underline and strikethrough decoration rectangles for `Surface` cells.
+pub fn build_decoration_rects(
+    surface: &Surface,
+    char_w: f32,
+    line_h: f32,
+    origin_x: f32,
+    origin_y: f32,
+    skip_last_row: bool,
+) -> Vec<RectInstance> {
+    let rows = surface.height as usize;
+    let cols = surface.width as usize;
+    let render_rows = if skip_last_row {
+        rows.saturating_sub(1)
+    } else {
+        rows
+    };
+    let thickness = (line_h * 0.06).max(1.0);
+    let mut out = Vec::new();
+
+    for sy in 0..render_rows {
+        for sx in 0..cols {
+            let Some(cell) = surface.cell(sx as u16, sy as u16) else {
+                continue;
+            };
+            if !cell.style.underline && !cell.style.strikethrough {
+                continue;
+            }
+            let color = style_fg(cell.style.fg, cell.style.bold, cell.style.dim);
+            let x = origin_x + sx as f32 * char_w;
+            let y = origin_y + sy as f32 * line_h;
+            if cell.style.underline {
+                out.push(RectInstance {
+                    x,
+                    y: y + line_h - thickness - 1.0,
+                    w: char_w,
+                    h: thickness,
+                    color,
+                });
+            }
+            if cell.style.strikethrough {
+                out.push(RectInstance {
+                    x,
+                    y: y + line_h * 0.5,
+                    w: char_w,
+                    h: thickness,
+                    color,
+                });
+            }
         }
     }
     out

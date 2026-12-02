@@ -242,3 +242,41 @@ fn resolve_text_click_after_wide_char_uses_two_cells() {
     let offset = mouse::resolve_click_to_offset(&ed, buf_id, &pane, cx + 1, 0);
     assert_eq!(offset, Some(0), "cell 1 is the wide glyph's second cell — its start");
 }
+
+#[test]
+fn scroll_marks_surface_invalidation_without_moving_cursor() {
+    let content = (0..100)
+        .map(|i| format!("line {i}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut ed = make_editor_with_buffer(&content);
+    let _ = ed.invalidation.take();
+
+    let buf_id = helpers::focused_key(&ed);
+    let initial_cursor = ed.view_of_buffer(buf_id).unwrap().cursor.offset;
+    let surface = kernel::render::surface::Surface::new(80, 24);
+    let ev = MouseEvent {
+        kind: MouseEventKind::Scroll(-5),
+        x: 10,
+        y: 5,
+        button: MouseButton::Left,
+        modifiers: String::new(),
+    };
+    mouse::dispatch_mouse(&mut ed, &surface, &ev);
+
+    let pane = ed
+        .view_tree
+        .focused_window()
+        .and_then(|id| ed.view_tree.window(id))
+        .unwrap();
+    assert_eq!(pane.scroll_offset, 5);
+    assert!(pane.scroll_pinned);
+    assert_eq!(
+        ed.view_of_buffer(buf_id).unwrap().cursor.offset,
+        initial_cursor
+    );
+    assert!(
+        ed.invalidation.needs_surface_repaint(),
+        "wheel scroll must invalidate the editor surface so the view repaints"
+    );
+}

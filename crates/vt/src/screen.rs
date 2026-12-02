@@ -9,7 +9,7 @@
 pub(super) const SCROLLBACK_LINES: usize = 10_000;
 
 /// A terminal color: terminal default, a palette index (256-color), or RGB.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Color {
     #[default]
     Default,
@@ -18,7 +18,7 @@ pub enum Color {
 }
 
 /// SGR text attributes for one cell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Style {
     pub fg: Color,
     pub bg: Color,
@@ -52,7 +52,7 @@ impl Default for Cell {
 }
 
 /// One styled run within a rendered line: columns `[start, start + len)`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Span {
     pub start: u16,
     pub len: u16,
@@ -60,7 +60,7 @@ pub struct Span {
 }
 
 /// A rendered row: flattened text plus its styled runs.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Hash)]
 pub struct StyledLine {
     pub text: String,
     pub spans: Vec<Span>,

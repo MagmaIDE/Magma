@@ -19,8 +19,7 @@ pub static TS_LANGUAGES: Mutex<Option<HashMap<String, tree_sitter::Language>>> =
 /// language it was compiled against.
 type QueryCache = HashMap<(String, String), Arc<tree_sitter::Query>>;
 
-static COMPILED_QUERIES: LazyLock<Mutex<QueryCache>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static COMPILED_QUERIES: LazyLock<Mutex<QueryCache>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn with_language_map<F, R>(f: F) -> R
 where
@@ -216,7 +215,8 @@ pub fn parse_rope_cancellable(
                 std::ops::ControlFlow::Continue(())
             }
         };
-        let options = cancel.map(|_| tree_sitter::ParseOptions::new().progress_callback(&mut progress));
+        let options =
+            cancel.map(|_| tree_sitter::ParseOptions::new().progress_callback(&mut progress));
         parser.parse_with_options(
             &mut |offset: usize, _: tree_sitter::Point| -> &[u8] {
                 rope.read_from(offset).as_bytes()
@@ -265,16 +265,21 @@ pub fn highlight_incremental(
     });
 
     let tree = parser.parse_with_options(
-        &mut |offset: usize, _: tree_sitter::Point| -> &[u8] {
-            rope.read_from(offset).as_bytes()
-        },
+        &mut |offset: usize, _: tree_sitter::Point| -> &[u8] { rope.read_from(offset).as_bytes() },
         old_tree.as_ref(),
         None,
     )?;
 
     let ranges = query_tree(&query, &tree, query_text.as_bytes());
     // Caller stamps the buffer revision and txn_seq the tree was parsed at.
-    Some((ranges, TsTreeState { tree, revision: 0, txn_seq: 0 }))
+    Some((
+        ranges,
+        TsTreeState {
+            tree,
+            revision: 0,
+            txn_seq: 0,
+        },
+    ))
 }
 
 /// Load a tree-sitter grammar from a shared library.  `lang_name` is the

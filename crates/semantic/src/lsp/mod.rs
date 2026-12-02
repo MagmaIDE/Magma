@@ -207,7 +207,11 @@ impl LspHandle {
     /// The negotiated `textDocumentSync.change` kind: 1 full, 2
     /// incremental.  `None` before the initialize result names one.
     pub fn sync_kind(&self) -> Option<u8> {
-        *self.core.sync_kind.lock().unwrap_or_else(|e| e.into_inner())
+        *self
+            .core
+            .sync_kind
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
     }
 
     fn request_internal(&self, method: &str, params: Value, ctx: Option<(usize, u64)>) -> u64 {
@@ -400,9 +404,7 @@ where
     // subcommand) must fail the awaited handshake now — waiting out
     // INIT_TIMEOUT reports a timeout for a server that said goodbye
     // instantly.
-    if was_initializing
-        && let Ok(tx) = core.init_signal.lock()
-    {
+    if was_initializing && let Ok(tx) = core.init_signal.lock() {
         let _ = tx.send(Err("server exited before initialize completed".to_string()));
     }
     // Every pending request dies with the server; say so instead of leaving

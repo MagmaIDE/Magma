@@ -39,27 +39,7 @@ pub(super) fn register(editor: &mut Editor) {
             if path.is_empty() {
                 return Err("No text on current line".to_string());
             }
-            let path = crate::project::resolve_path(
-                editor.project_manager.project.root.as_deref(),
-                &path,
-            );
-
-            let content = editor
-                .fs
-                .read(&path)
-                .map_err(|e| format!("Can't open '{}': {}", path, e))?;
-            let name = std::path::Path::new(&path)
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| path.clone());
-            let key = editor.create_buffer_from_str(&name, &content);
-            if let Some(arc) = editor.buffers.get(key) {
-                arc.lock().unwrap_or_else(|e| e.into_inner()).path = Some(path);
-            }
-            if let Some(win) = editor.view_tree.focused_window_mut() {
-                win.buffer_id = Some(key);
-            }
-            Ok(())
+            open_path(editor, &path)
         },
     );
 
@@ -77,10 +57,8 @@ pub(super) fn register(editor: &mut Editor) {
                 .ok_or_else(|| "Path required".to_string())?;
             // Anchor before writing, or the file lands next to the process
             // cwd while open-file resolves against the project root.
-            let path = crate::project::resolve_path(
-                editor.project_manager.project.root.as_deref(),
-                raw,
-            );
+            let path =
+                crate::project::resolve_path(editor.project_manager.project.root.as_deref(), raw);
             if std::path::Path::new(&path).exists() {
                 return Err(format!("Already exists: {path}"));
             }
@@ -91,10 +69,12 @@ pub(super) fn register(editor: &mut Editor) {
             std::fs::write(&path, "").map_err(|e| format!("Cannot create {path}: {e}"))?;
             let p = std::path::PathBuf::from(&path);
             let staged = editor.file_ops.next_stage_path(&p);
-            editor.file_ops.push(crate::project::file_ops::FileOp::CreateFile {
-                path: p.clone(),
-                staged,
-            });
+            editor
+                .file_ops
+                .push(crate::project::file_ops::FileOp::CreateFile {
+                    path: p.clone(),
+                    staged,
+                });
             crate::project::file_ops::sync_project_files_add(editor, &p);
             open_path(editor, &path)
         },
@@ -112,20 +92,20 @@ pub(super) fn register(editor: &mut Editor) {
                 .get("path")
                 .and_then(|a| a.as_string())
                 .ok_or_else(|| "Path required".to_string())?;
-            let path = crate::project::resolve_path(
-                editor.project_manager.project.root.as_deref(),
-                raw,
-            );
+            let path =
+                crate::project::resolve_path(editor.project_manager.project.root.as_deref(), raw);
             let p = std::path::PathBuf::from(&path);
             if p.exists() {
                 return Err(format!("Already exists: {path}"));
             }
             std::fs::create_dir_all(&p).map_err(|e| format!("Cannot create {path}: {e}"))?;
             let staged = editor.file_ops.next_stage_path(&p);
-            editor.file_ops.push(crate::project::file_ops::FileOp::CreateDir {
-                path: p.clone(),
-                staged,
-            });
+            editor
+                .file_ops
+                .push(crate::project::file_ops::FileOp::CreateDir {
+                    path: p.clone(),
+                    staged,
+                });
             crate::project::file_ops::sync_project_files_add(editor, &p);
             Ok(())
         },
@@ -159,7 +139,9 @@ pub(super) fn register(editor: &mut Editor) {
             crate::project::file_ops::move_entry(&from, &to)?;
             crate::project::file_ops::retarget_buffers(editor, &from, &to);
             crate::project::file_ops::sync_project_files_rename(editor, &from, &to);
-            editor.file_ops.push(crate::project::file_ops::FileOp::Rename { from, to });
+            editor
+                .file_ops
+                .push(crate::project::file_ops::FileOp::Rename { from, to });
             Ok(())
         },
     );
@@ -188,11 +170,13 @@ pub(super) fn register(editor: &mut Editor) {
             crate::project::file_ops::move_entry(&path, &staged)?;
             crate::project::file_ops::close_buffers_under(editor, &path);
             crate::project::file_ops::sync_project_files_remove(editor, &path);
-            editor.file_ops.push(crate::project::file_ops::FileOp::Delete {
-                original: path,
-                staged,
-                is_dir,
-            });
+            editor
+                .file_ops
+                .push(crate::project::file_ops::FileOp::Delete {
+                    original: path,
+                    staged,
+                    is_dir,
+                });
             Ok(())
         },
     );

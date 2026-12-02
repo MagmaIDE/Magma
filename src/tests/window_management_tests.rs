@@ -197,3 +197,44 @@ fn window_weight_defaults_to_one() {
     let wid = ed.view_tree.focused_window().unwrap();
     assert!((ed.view_tree.window(wid).unwrap().weight - 1.0).abs() < 1e-6);
 }
+
+#[test]
+fn reopening_closed_tab_opens_new_tab_instead_of_replacing_active_tab() {
+    use kernel::command::args::ArgValue;
+    use kernel::command::execute_command;
+    use kernel::render::tabs;
+    use std::collections::HashMap;
+
+    let dir = std::env::temp_dir().join(format!("magma_tab_reopen_{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let a = dir.join("a.rs");
+    let b = dir.join("b.rs");
+    std::fs::write(&a, "fn a() {}\n").unwrap();
+    std::fs::write(&b, "fn b() {}\n").unwrap();
+
+    let mut ed = helpers::make_editor();
+    let open = |ed: &mut kernel::state::Editor, p: &std::path::Path| {
+        let mut args = HashMap::new();
+        args.insert(
+            "path".to_string(),
+            ArgValue::Path(p.to_string_lossy().to_string()),
+        );
+        execute_command(ed, "open-file", &args).unwrap();
+    };
+
+    open(&mut ed, &a);
+    open(&mut ed, &b);
+    let initial_tabs = tabs::collect_tabs(&ed);
+    assert_eq!(initial_tabs.len(), 2);
+
+    let tab_a_id = initial_tabs.iter().find(|t| t.label == "a.rs").unwrap().window_id;
+    tabs::close_tab(&mut ed, tab_a_id);
+    assert_eq!(tabs::collect_tabs(&ed).len(), 1);
+
+    open(&mut ed, &a);
+    let reopened = tabs::collect_tabs(&ed);
+    let labels: Vec<&str> = reopened.iter().map(|t| t.label.as_str()).collect();
+    assert_eq!(labels, vec!["b.rs", "a.rs"]);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

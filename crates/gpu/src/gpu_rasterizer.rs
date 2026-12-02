@@ -62,16 +62,84 @@ pub fn rasterize_oblique_atlas_with_fallbacks(
     cell_h: u32,
     cols: u32,
 ) -> Vec<u8> {
-    rasterize_grid(fonts, font_size, chars, cell_w, cell_h, cols, Some(super::oblique::SLOPE))
+    rasterize_grid(
+        fonts,
+        font_size,
+        chars,
+        cell_w,
+        cell_h,
+        cols,
+        Some(super::oblique::SLOPE),
+    )
+}
+
+/// Pre-parsed fallback font chain for batch dynamic glyph checks/rasterization.
+pub struct ParsedFontChain<'a> {
+    parsed: Vec<FontRef<'a>>,
+}
+
+impl<'a> ParsedFontChain<'a> {
+    pub fn new(fonts: &'a [&'a [u8]]) -> Self {
+        let parsed = fonts
+            .iter()
+            .filter_map(|b| FontRef::try_from_slice(b).ok())
+            .collect();
+        Self { parsed }
+    }
+
+    pub fn has_glyph(&self, ch: char) -> bool {
+        resolve_glyph(&self.parsed, ch).is_some()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn rasterize_dynamic_pair(
+        &self,
+        pixels: &mut [u8],
+        atlas_w: u32,
+        font_size: f32,
+        ch: char,
+        roman_x: u32,
+        italic_x: u32,
+        cell_y: u32,
+        cell_w: u32,
+        cell_h: u32,
+    ) -> bool {
+        if super::shapes::paint_marker(pixels, ch, roman_x, cell_y, cell_w, cell_h, atlas_w) {
+            let _ =
+                super::shapes::paint_marker(pixels, ch, italic_x, cell_y, cell_w, cell_h, atlas_w);
+            return true;
+        }
+        let Some(primary) = self.parsed.first() else {
+            return false;
+        };
+        let primary_ascent = primary.as_scaled(PxScale::from(font_size)).ascent();
+        let Some((font_idx, glyph_id)) = resolve_glyph(&self.parsed, ch) else {
+            return false;
+        };
+        let font = &self.parsed[font_idx];
+        for (cell_x, oblique) in [(roman_x, None), (italic_x, Some(super::oblique::SLOPE))] {
+            paint_glyph_cell(
+                pixels,
+                atlas_w,
+                font,
+                glyph_id,
+                font_size,
+                primary_ascent,
+                cell_x,
+                cell_y,
+                cell_w,
+                cell_h,
+                oblique,
+                true,
+            );
+        }
+        true
+    }
 }
 
 /// Return `true` if any font in `fonts` provides a non-`.notdef` glyph for `ch`.
 pub fn has_glyph(fonts: &[&[u8]], ch: char) -> bool {
-    let parsed: Vec<FontRef<'_>> = fonts
-        .iter()
-        .filter_map(|b| FontRef::try_from_slice(b).ok())
-        .collect();
-    resolve_glyph(&parsed, ch).is_some()
+    ParsedFontChain::new(fonts).has_glyph(ch)
 }
 
 /// Rasterize a single dynamic character `ch` into its upright cell
@@ -90,39 +158,9 @@ pub fn rasterize_dynamic_pair(
     cell_w: u32,
     cell_h: u32,
 ) -> bool {
-    if super::shapes::paint_marker(pixels, ch, roman_x, cell_y, cell_w, cell_h, atlas_w) {
-        let _ = super::shapes::paint_marker(pixels, ch, italic_x, cell_y, cell_w, cell_h, atlas_w);
-        return true;
-    }
-    let parsed: Vec<FontRef<'_>> = fonts
-        .iter()
-        .filter_map(|b| FontRef::try_from_slice(b).ok())
-        .collect();
-    let Some(primary) = parsed.first() else {
-        return false;
-    };
-    let primary_ascent = primary.as_scaled(PxScale::from(font_size)).ascent();
-    let Some((font_idx, glyph_id)) = resolve_glyph(&parsed, ch) else {
-        return false;
-    };
-    let font = &parsed[font_idx];
-    for (cell_x, oblique) in [(roman_x, None), (italic_x, Some(super::oblique::SLOPE))] {
-        paint_glyph_cell(
-            pixels,
-            atlas_w,
-            font,
-            glyph_id,
-            font_size,
-            primary_ascent,
-            cell_x,
-            cell_y,
-            cell_w,
-            cell_h,
-            oblique,
-            true,
-        );
-    }
-    true
+    ParsedFontChain::new(fonts).rasterize_dynamic_pair(
+        pixels, atlas_w, font_size, ch, roman_x, italic_x, cell_y, cell_w, cell_h,
+    )
 }
 
 fn rasterize_grid(
@@ -160,8 +198,7 @@ fn rasterize_grid(
             continue;
         }
 
-        let (font_idx, glyph_id) =
-            resolve_glyph(&parsed, ch).unwrap_or((0, primary.glyph_id(ch)));
+        let (font_idx, glyph_id) = resolve_glyph(&parsed, ch).unwrap_or((0, primary.glyph_id(ch)));
         let fit_to_cell = font_idx > 0;
         paint_glyph_cell(
             &mut pixels,

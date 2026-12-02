@@ -33,15 +33,15 @@ pub use inspection::{
     Inspection, InspectionFinding, InspectionProfile, InspectionRegistry, InspectionSeverity,
 };
 pub use language_registry::{LanguageInfo, LanguageRegistry};
-pub use snapshot::{
-    AnalysisHost, AnalysisSnapshot, FactSource, FileSnapshot, RevisionedFact, WorkspaceSnapshot,
-};
 pub use lsp::{Event, EventSink, LspHandle, LspRegistry};
 pub use lsp_provider::LspLanguageProvider;
 pub use project_graph::{FileNode, ProjectGraph};
 pub use provider::{
     CompletionItem, CompletionKind, Diagnostic, DiagnosticSeverity, LanguageProvider, ParseResult,
     Symbol, SymbolKind,
+};
+pub use snapshot::{
+    AnalysisHost, AnalysisSnapshot, FactSource, FileSnapshot, RevisionedFact, WorkspaceSnapshot,
 };
 pub use symbol_index::{SymbolIndex, SymbolRef};
 pub use treesitter_provider::TreesitterLanguageProvider;

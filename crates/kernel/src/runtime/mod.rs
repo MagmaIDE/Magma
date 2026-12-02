@@ -293,6 +293,8 @@ pub enum BackgroundEvent {
     Vc(crate::vc::Event),
     /// The project-template subsystem's own event vocabulary.
     Templates(crate::templates::TemplateEvent),
+    /// Out-of-process plugin IPC worker events.
+    PluginIpc(crate::plugin_ipc::PluginIpcEvent),
     /// An external-change reload read finished off the foreground thread.
     BufferReloaded {
         buf_key: usize,
@@ -337,9 +339,7 @@ impl BackgroundEvent {
             BackgroundEvent::SaveFailed { .. } | BackgroundEvent::InstallFinished { .. } => {
                 DirtyMask::CHROME_STATUS | DirtyMask::TOOL_WINDOWS
             }
-            BackgroundEvent::FileChanged { .. } => {
-                DirtyMask::CHROME_TABS | DirtyMask::TOOL_WINDOWS
-            }
+            BackgroundEvent::FileChanged { .. } => DirtyMask::CHROME_TABS | DirtyMask::TOOL_WINDOWS,
             BackgroundEvent::AutoSaveTick | BackgroundEvent::BufferWords { .. } => DirtyMask::NONE,
             BackgroundEvent::SessionBufferLoaded { .. }
             | BackgroundEvent::SessionRestoreDone { .. } => DirtyMask::ALL,
@@ -383,6 +383,7 @@ impl BackgroundEvent {
             | BackgroundEvent::TcpClientConnected { .. }
             | BackgroundEvent::TcpClientData { .. }
             | BackgroundEvent::TcpClientDisconnected { .. } => DirtyMask::CHROME_STATUS,
+            BackgroundEvent::PluginIpc(_) => DirtyMask::TOOL_WINDOWS | DirtyMask::CHROME_STATUS,
             BackgroundEvent::Custom(..) => DirtyMask::ALL,
         }
     }

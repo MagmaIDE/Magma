@@ -10,12 +10,8 @@ use tree_sitter::StreamingIterator;
 fn main() {
     let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
     let dylib = plugins.join("rust/grammars/tree-sitter-rust.dylib");
-    let language = ts_registry::load_grammar_from_lib(
-        dylib.to_str().unwrap(),
-        "paintdump",
-        None,
-    )
-    .expect("grammar loads");
+    let language = ts_registry::load_grammar_from_lib(dylib.to_str().unwrap(), "paintdump", None)
+        .expect("grammar loads");
     ts_registry::register_language("paintdump", language.clone());
 
     let query_src = std::fs::read_to_string(plugins.join("rust/syntax.scm")).unwrap();
@@ -113,7 +109,11 @@ fn main() {
             let gs = line_start + s;
             let ge = line_start + e;
             let scope = winner[gs..ge].iter().find(|w| w.is_some()).and_then(|w| *w);
-            out.push_str(&format!("{}{} ", &line[s..e], scope.map(|sc| format!("[{sc}]")).unwrap_or_default()));
+            out.push_str(&format!(
+                "{}{} ",
+                &line[s..e],
+                scope.map(|sc| format!("[{sc}]")).unwrap_or_default()
+            ));
         }
         println!("{}", out.trim_end());
         byte += line.len() + 1;

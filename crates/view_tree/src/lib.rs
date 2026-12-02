@@ -8,6 +8,7 @@
 //! editor.
 
 mod layout;
+pub use layout::SplitDivider;
 #[cfg(test)]
 mod tests;
 
@@ -240,6 +241,28 @@ impl ViewTree {
             root.update_ratio_for(id, &self.panes);
         }
         self.redistribute();
+    }
+
+    /// Return every internal split divider's geometry in cell coordinates.
+    pub fn split_dividers(&self) -> Vec<SplitDivider> {
+        let mut out = Vec::new();
+        let usable_h = self.term_height.saturating_sub(1).max(1);
+        if let Some(root) = &self.split_root {
+            root.dividers(1, 0, 0, self.term_width, usable_h, &mut out);
+        }
+        out
+    }
+
+    /// Directly set the split ratio of an internal split node (from mouse drag).
+    pub fn set_split_ratio(&mut self, split_id: u64, ratio: f32) -> bool {
+        let changed = self
+            .split_root
+            .as_mut()
+            .is_some_and(|root| root.set_ratio(1, split_id, ratio));
+        if changed {
+            self.redistribute();
+        }
+        changed
     }
 
     pub fn focused_index(&self) -> usize {

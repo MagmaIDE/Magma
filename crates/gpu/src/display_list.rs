@@ -159,11 +159,7 @@ impl DisplayList {
         let aw = atlas.atlas_width.max(1) as f32;
         let ah = atlas.atlas_height.max(1) as f32;
 
-        let push_char = |out: &mut Vec<GlyphInstance>,
-                         ch: char,
-                         sx: f32,
-                         sy: f32,
-                         fg: [f32; 4]| {
+        let push_char = |out: &mut Vec<GlyphInstance>, ch: char, sx: f32, sy: f32, fg: [f32; 4]| {
             if ch == ' ' || ch == '\0' {
                 return;
             }
