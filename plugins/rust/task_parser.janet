@@ -37,22 +37,16 @@
       (when (and (nil? found) (string/has-prefix? pref trimmed))
         (when-let [colon (string/find ": " trimmed)]
           (def head (string/slice trimmed 0 colon))
-          (def code (if (string/has-suffix? "]" head)
-                      (string/slice head (length pref) (- (length head) 1))
-                      ""))
+          (def code (if (string/has-suffix? "]" head) (string/slice head (length pref) (- (length head) 1)) ""))
           (set found {:kind kind :code code :msg (string/trim (string/slice trimmed (+ colon 2)))})))))
   found)
 
 (defn- parse-compiler-diags [lines]
-  (def items @[])
-  (var cur nil)
-  (var buf @[])
+  (def items @[]) (var cur nil) (var buf @[])
   (defn flush-cur []
     (when cur
       (put cur :details (string/trim (string/join buf "\n")))
-      (array/push items cur)
-      (set cur nil)
-      (set buf @[])))
+      (array/push items cur) (set cur nil) (set buf @[])))
   (each raw lines
     (def clean (strip-pkg-prefix (string/trim raw)))
     (def hdr (diag-header clean))
@@ -62,9 +56,7 @@
               (array/push buf raw))
       (and cur (empty? clean)) (flush-cur)
       cur (do (when (nil? (cur :path))
-                (when-let [loc (parse-loc clean)]
-                  (put cur :path (loc :path))
-                  (put cur :line (loc :line))))
+                (when-let [loc (parse-loc clean)] (put cur :path (loc :path)) (put cur :line (loc :line))))
               (array/push buf raw))))
   (flush-cur)
   items)
@@ -88,8 +80,7 @@
     (or (scan-number (get parts (- (length parts) 1) "")) 0)))
 
 (defn- parse-cargo-test [lines exit-code dur]
-  (def tests @[])
-  (def fail-blocks @{})
+  (def tests @[]) (def fail-blocks @{})
   (var cur-fail nil) (var cur-block @[]) (var pending-test nil)
   (var passed 0) (var failed 0) (var ignored 0)
   (var sum-passed 0) (var sum-failed 0) (var sum-ignored 0)
@@ -97,27 +88,19 @@
     (when cur-fail
       (put fail-blocks cur-fail (string/trim (string/join cur-block "\n")))
       (set cur-fail nil) (set cur-block @[])))
+  (defn add-summary [t]
+    (+= sum-passed (or (parse-result-count t " passed") 0))
+    (+= sum-failed (or (parse-result-count t " failed") 0))
+    (+= sum-ignored (or (parse-result-count t " ignored") 0)))
   (each raw lines
     (def t (string/trim raw))
     (cond
       (and (string/has-prefix? "---- " t) (string/has-suffix? " stdout ----" t))
       (do (flush-fail) (set pending-test nil) (set cur-fail (string/slice t 5 (- (length t) 12))))
-
       (and cur-fail (or (= t "failures:") (string/has-prefix? "test result:" t)))
-      (do (flush-fail)
-          (when (string/has-prefix? "test result:" t)
-            (+= sum-passed (or (parse-result-count t " passed") 0))
-            (+= sum-failed (or (parse-result-count t " failed") 0))
-            (+= sum-ignored (or (parse-result-count t " ignored") 0))))
-
+      (do (flush-fail) (when (string/has-prefix? "test result:" t) (add-summary t)))
       cur-fail (array/push cur-block raw)
-
-      (string/has-prefix? "test result:" t)
-      (do (set pending-test nil)
-          (+= sum-passed (or (parse-result-count t " passed") 0))
-          (+= sum-failed (or (parse-result-count t " failed") 0))
-          (+= sum-ignored (or (parse-result-count t " ignored") 0)))
-
+      (string/has-prefix? "test result:" t) (do (set pending-test nil) (add-summary t))
       (and (string/has-prefix? "test " t) (string/find " ... " t))
       (let [dots (string/find " ... " t)
             name (string/trim (string/slice t 5 dots))
@@ -129,44 +112,35 @@
           (do (++ failed) (set pending-test nil) (array/push tests @{:kind :test-fail :title name}))
           (or (= tail "ignored") (string/has-prefix? "ignored" tail))
           (do (++ ignored) (set pending-test nil) (array/push tests @{:kind :test-skip :title name}))
-          # --nocapture interleaves stdout between "test name ... " and "ok"/"FAILED"
           (set pending-test name)))
-
       (and pending-test (or (= t "ok") (string/has-prefix? "ok " t)))
       (do (++ passed) (array/push tests @{:kind :test-pass :title pending-test}) (set pending-test nil))
-
       (and pending-test (or (= t "FAILED") (string/has-prefix? "FAILED " t)))
       (do (++ failed) (array/push tests @{:kind :test-fail :title pending-test}) (set pending-test nil))))
   (flush-fail)
-
   (def total-passed (max passed sum-passed))
   (def total-failed (max failed sum-failed))
   (def total-ignored (max ignored sum-ignored))
-
   (def items @[])
   (each item tests
     (when (= (item :kind) :test-fail)
       (when-let [blk (get fail-blocks (item :title))]
         (def info (extract-failure-info blk))
-        (put item :subtitle (info :summary))
-        (put item :details blk)
+        (put item :subtitle (info :summary)) (put item :details blk)
         (when-let [loc (info :loc)] (put item :path (loc :path)) (put item :line (loc :line))))
       (array/push items item)))
   (def diags (parse-compiler-diags lines))
   (each d diags (array/push items d))
   (each item tests (when (not= (item :kind) :test-fail) (array/push items item)))
-
   (def ok (and (= exit-code 0) (= total-failed 0)))
   (def errs (length (filter |(= ($ :kind) :error) diags)))
   (def title (cond ok (if (= total-passed 0) "No tests ran" "All tests passed")
                    (> total-failed 0) (string total-failed (if (= total-failed 1) " test failed" " tests failed"))
-                   (> errs 0) "Test build failed"
-                   "Tests failed"))
+                   (> errs 0) "Test build failed" "Tests failed"))
   (def summary (cond (> (+ total-passed total-failed total-ignored) 0)
                      (string total-passed " passed"
                              (if (> total-failed 0) (string ", " total-failed " failed") "")
-                             (if (> total-ignored 0) (string ", " total-ignored " ignored") "")
-                             " · " dur)
+                             (if (> total-ignored 0) (string ", " total-ignored " ignored") "") " · " dur)
                      (> errs 0) (string errs (if (= errs 1) " error" " errors") " · " dur)
                      (string "Exited with code " exit-code " · " dur)))
   @{:status (if ok :success :failed) :kind :test :title title :summary summary :items items})
@@ -176,14 +150,26 @@
   (if (> (length args) 0) (get args 0 "")
     (get (string/split " " (string/trim (get ctx :command ""))) 1 "")))
 
+(defn- parse-json-diags [raw]
+  (def parsed (build/parse-cargo-json raw))
+  (map (fn [d]
+         @{:kind (if (= (get d :severity) "error") :error :warning)
+           :title (get d :message "")
+           :subtitle (get d :code "")
+           :path (get d :file)
+           :line (get d :line)})
+       parsed))
+
 (defn- parse-cargo [ctx]
   (def sub (subcommand-of ctx))
   (def exit-code (get ctx :exit-code 0))
   (def dur (fmt-dur (get ctx :duration-ms 0)))
-  (def lines (string/split "\n" (string (get ctx :stdout "") "\n" (get ctx :stderr ""))))
+  (def raw (string (get ctx :stdout "") "\n" (get ctx :stderr "")))
+  (def lines (string/split "\n" raw))
   (if (= sub "test")
     (parse-cargo-test lines exit-code dur)
-    (let [diags (parse-compiler-diags lines)
+    (let [json-diags (parse-json-diags raw)
+          diags (if (> (length json-diags) 0) json-diags (parse-compiler-diags lines))
           errs (length (filter |(= ($ :kind) :error) diags))
           warns (length (filter |(= ($ :kind) :warning) diags))
           ok (= exit-code 0)

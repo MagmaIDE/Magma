@@ -16,11 +16,12 @@ use std::path::PathBuf;
 use crate::run_config::RunConfigManager;
 
 pub use project::{
-    ContentRoot, DefaultProjectImporter, DepScope, DepTarget, Event, Facet, FileId, FileMeta,
-    LibraryEntity, LibraryId, ModuleDep, ModuleEntity, ModuleId, ProjectImporter, RootKind,
-    SearchScope, ToolchainEntity, ToolchainId, Vfs, VfsChange, WorkspaceDiff, WorkspaceModel,
-    WorkspaceSnapshot, detect, framework, gitignore, importer, scope, targets, toolchain, vfs,
-    workspace_model,
+    BuildDiagnostic, CargoBuildModel, CargoPackage, CargoTarget, CargoTargetKind, ContentRoot,
+    DefaultProjectImporter, DepScope, DepTarget, Event, Facet, FileId, FileMeta, LibraryEntity,
+    LibraryId, ModuleDep, ModuleEntity, ModuleId, ProjectImporter, RootKind, SearchScope,
+    ToolchainEntity, ToolchainId, Vfs, VfsChange, WorkspaceDiff, WorkspaceModel, WorkspaceSnapshot,
+    build_model, detect, framework, gitignore, importer, parse_cargo_json_diagnostic, scope,
+    targets, toolchain, vfs, workspace_model,
 };
 pub mod file_ops;
 pub mod search;

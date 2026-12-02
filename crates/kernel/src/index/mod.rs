@@ -17,8 +17,9 @@ mod query;
 
 pub use index::{
     Event, FileIndexer, ImportEdge, ImportEdgeIndexer, IndexRecord, IndexStats, InvertedIndex,
-    StubEntry, StubSymbolIndexer, TodoEntry, TodoIndexer, TrigramIndexer, WorkspaceIndex,
-    builtin_indexers, extract, file_index, record_from_text, store, workspace_index,
+    ResolutionConfidence, ResolvedDefinition, ResolvedReference, StubEntry, StubSymbolIndexer,
+    TodoEntry, TodoIndexer, TrigramIndexer, WorkspaceIndex, builtin_indexers, extract, file_index,
+    find_references, record_from_text, resolve_definition, resolver, store, workspace_index,
 };
 
 use std::collections::HashMap;

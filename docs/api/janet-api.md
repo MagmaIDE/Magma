@@ -2691,3 +2691,29 @@ Run registered local inspections on buffer `buf-id`, publish results to the anal
 ### `(vm/eval-budgeted code ms)` → string
 
 Evaluates a Janet code string under a wall-clock execution budget in milliseconds, interrupting runaway loops cleanly.
+
+## In-House Index Resolution & Build Models
+
+### `(index/index-file path text)` → nil
+
+Index `path` and `text` into the active workspace index so symbols, imports, and trigrams are immediately queryable.
+
+### `(index/resolve-definition from-path ident)` → `[{:path :line :name :kind :confidence} …]`
+
+Resolve `ident` from `from-path` without an LSP server, prioritizing same-file definitions, imported modules, and scoped workspace stubs.
+
+### `(index/find-references ident)` → `[{:path :line :column} …]`
+
+Find word-boundary occurrences of `ident` across indexed workspace files using trigram candidate pre-filtering.
+
+### `(build/cargo-model root)` → `{:workspace-root :members :packages}` or `nil`
+
+Inspect a Cargo workspace or package root and return its structured members, packages, dependencies, and targets.
+
+### `(build/cargo-target-for-file root file-path)` → `{:package :target :kind :src-path}` or `nil`
+
+Resolve the owning Cargo package and target for `file-path` under `root`.
+
+### `(build/parse-cargo-json text)` → `[{:file :line :column :severity :code :message} …]`
+
+Parse `cargo --message-format=json` output into structured compiler diagnostic tables.

@@ -502,6 +502,7 @@ pub mod watchdog;
 #[cfg(feature = "janet")]
 pub use watchdog::eval_budgeted;
 #[cfg(feature = "janet")]
+mod index_resolver_api;
 mod workspace_model_api;
 
 #[cfg(feature = "janet")]

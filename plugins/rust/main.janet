@@ -43,12 +43,19 @@
         (break)))
     (when found name)))
 
-(defn- rust-run-single-test [name]
-  (task/run (string "cargo test " name) "cargo"
-            @["test" name "--" "--nocapture"]))
+(defn- rust-run-single-test [buf name]
+  (def args @["test"])
+  (when-let [path (and buf (try (buffer/path buf) ([_] nil)))
+             root (project/root)]
+    (when-let [target (build/cargo-target-for-file root path)
+               pkg (get target :package)]
+      (when (> (length pkg) 0)
+        (array/push args "-p" pkg))))
+  (array/push args name "--" "--nocapture")
+  (task/run (string "cargo test " name) "cargo" args))
 
 (run-gutter/register-handler "rust" rust-test-on-line
-  (fn [_buf _line name] (rust-run-single-test name)))
+  (fn [buf _line name] (rust-run-single-test buf name)))
 
 # ── rust-analyzer & IDE commands ─────────────────────────────────────────────
 
