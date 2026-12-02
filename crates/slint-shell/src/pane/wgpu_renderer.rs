@@ -273,7 +273,8 @@ impl WgpuSurfaceRenderer {
                 dimension: wgpu::TextureDimension::D2,
                 format: TARGET_FORMAT,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    | wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -469,10 +470,90 @@ fn verts_as_bytes(data: &[[f32; 8]]) -> &[u8] {
     unsafe { std::slice::from_raw_parts(data.as_ptr() as *const u8, std::mem::size_of_val(data)) }
 }
 
+/// Compute `(y0, dirty_h, byte_start, byte_end)` for an inclusive cell-row
+/// range on a `pw × ph` RGBA8 surface so GPU sub-uploads touch only the
+/// damaged horizontal band.
+pub(crate) fn dirty_band_rect(
+    pw: u32,
+    ph: u32,
+    start_row: u16,
+    end_row: u16,
+    row_h: u32,
+) -> Option<(u32, u32, usize, usize)> {
+    if pw == 0 || ph == 0 || row_h == 0 || start_row > end_row {
+        return None;
+    }
+    let y0 = (start_row as u32).saturating_mul(row_h).min(ph);
+    let y1 = ((end_row as u32).saturating_add(1))
+        .saturating_mul(row_h)
+        .min(ph);
+    if y1 <= y0 {
+        return None;
+    }
+    let dirty_h = y1 - y0;
+    let stride = (pw as usize) * 4;
+    let byte_start = (y0 as usize) * stride;
+    let byte_end = (y1 as usize) * stride;
+    Some((y0, dirty_h, byte_start, byte_end))
+}
+
+impl WgpuSurfaceRenderer {
+    /// Sub-upload only the damaged row band from a CPU RGBA8 buffer into the
+    /// offscreen `wgpu::Texture` and return the zero-copy `slint::Image`.
+    #[allow(dead_code)]
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn upload_dirty_rows(
+        &mut self,
+        slot: TargetSlot,
+        full_rgba: &[u8],
+        pw: u32,
+        ph: u32,
+        start_row: u16,
+        end_row: u16,
+        row_h: u32,
+    ) -> Option<slint::Image> {
+        let (y0, dirty_h, byte_start, byte_end) = dirty_band_rect(pw, ph, start_row, end_row, row_h)?;
+        if byte_end > full_rgba.len() {
+            return None;
+        }
+        let texture = self.ensure_target(slot, pw, ph).texture.clone();
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d { x: 0, y: y0, z: 0 },
+                aspect: wgpu::TextureAspect::All,
+            },
+            &full_rgba[byte_start..byte_end],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(pw * 4),
+                rows_per_image: Some(dirty_h),
+            },
+            wgpu::Extent3d {
+                width: pw,
+                height: dirty_h,
+                depth_or_array_layers: 1,
+            },
+        );
+        slint::Image::try_from(texture).ok()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use kernel::render::gpu_atlas::GlyphUv;
+
+    #[test]
+    fn dirty_band_rect_maps_rows_to_exact_rgba_slice() {
+        let (y0, h, b0, b1) = dirty_band_rect(100, 400, 2, 3, 20).expect("band");
+        assert_eq!(y0, 40);
+        assert_eq!(h, 40);
+        assert_eq!(b0, 40 * 100 * 4);
+        assert_eq!(b1, 80 * 100 * 4);
+        assert!(dirty_band_rect(100, 400, 5, 2, 20).is_none());
+    }
 
     #[test]
     fn marker_uv_square_crops_tall_cell_to_square() {

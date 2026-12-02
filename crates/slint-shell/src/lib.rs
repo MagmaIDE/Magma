@@ -511,10 +511,12 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
                 // batches must not turn one tick into a long callback — the
                 // rest continue next tick.
                 let drain_deadline = std::time::Instant::now() + Duration::from_millis(4);
+                let mut bg_events_processed = 0usize;
                 #[cfg(feature = "janet")]
                 let _editor_scope = scripting::EditorScope::new(&mut s.editor);
                 while let Ok(event) = s.bg_receiver.try_recv() {
                     process_background_event(&mut s.editor, event);
+                    bg_events_processed += 1;
                     if std::time::Instant::now() >= drain_deadline {
                         break;
                     }
@@ -548,7 +550,8 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
                 if resized
                     || s.editor.frame_dirty
                     || blink_changed
-                    || s.rendered_revision != sync::revision_of(&s.editor)
+                    || (bg_events_processed > 0
+                        && s.rendered_revision != sync::revision_of(&s.editor))
                 {
                     s.editor.frame_dirty = false;
                     s.refresh_scheduled = false;
