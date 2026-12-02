@@ -1,82 +1,63 @@
-# Magma
+# Magma Documentation
 
-**A programmable text editor — Rust kernel, Janet userland, live at runtime.**
+**A programmable native IDE — Rust kernel, Janet userland, live at runtime.**
 
-Magma is not an application with plugins. It is a live runtime environment where the editor itself is modifiable while running. Janet is the "user OS layer", Rust is the "kernel".
+Magma splits state and performance-critical primitives in a **Rust kernel** (`crates/kernel`, `crates/text`, `crates/semantic`) from user-facing behavior, keybindings, language integrations, and workflows in a **Janet userland** (`builtins/`, `plugins/`), rendered through a native **Slint** shell (`crates/slint-shell`).
 
-## Design
+---
 
-```
-┌──────────────────────────────────────────┐
-│            RENDERER (GUI)                 │
-├──────────────────────────────────────────┤
-│            RUST CORE (Kernel)             │
-│  Buffer  Window  Events  Commands  Keys  │
-├──────────────────────────────────────────┤
-│          JANET RUNTIME (User)             │
-│  Scripting  Plugins  Config  Modes  Keys │
-└──────────────────────────────────────────┘
-```
+## Guides
 
-**Rust** = state + primitives + safety. **Janet** = behavior + configuration + composition. Never hardcode editor behavior in Rust. Never push UI logic into Rust core.
+Start here to build, run, configure, or extend Magma:
 
-## Quick Start
+| Document | Purpose |
+|----------|---------|
+| [Getting Started](guide/getting-started.md) | First launch, editing basics, keybindings, CLI flags, and daily dev loop |
+| [Building Magma](guide/building.md) | Prerequisites by OS (macOS, Linux, Windows), grammars, and environment variables |
+| [Configuration](guide/configuration.md) | Writing `~/.config/magma/init.janet`, keymaps, hooks, faces, and themes |
+| [Options Reference](guide/options.md) | Every registered user option, its type, default value, and description |
+| [Plugin Development](guide/plugin-development.md) | Creating language, theme, and workflow plugins with manifests, LSP, and formatters |
+| [Tree-sitter Grammars](guide/grammars.md) | Building, verifying, and shipping grammar shared libraries via `cargo xtask grammars` |
 
-See [Building](building.md) for per-OS prerequisites, then:
+## API & Contracts
 
-```bash
-cargo xtask grammars --all   # syntax-highlighting libraries (not committed)
-cargo build --release
-./target/release/magma
-```
+Authoritative references for Janet scripting and extension authors:
 
-A welcome window opens; pick a folder and the main editor window follows.
+| Document | Purpose |
+|----------|---------|
+| [Janet API Reference](api/janet-api.md) | Complete reference for every Janet C function and runtime module |
+| [Event Contract Reference](api/events.md) | Named events emitted by the Rust core, payload keys, and emitters |
+| [Plugin Manifest & Templates](api/plugins-templates.md) | Full `plugin/define` schema, capabilities, toolchains, and New Project templates |
+| [API Versioning](api/versioning.md) | `magma-api-version`, compatibility checks, and migration policy |
 
-Open a folder from the welcome screen (or `:open <dir>`); `ctrl-shift-n` jumps
-to a file, `ctrl-alt-s` opens Settings, and `:` still runs commands.  See
-[Getting Started](guide/getting-started.md).
+## Architecture
 
-## Documentation
+How Magma's kernel, shell, and runtime fit together:
 
-```
-docs/
-├── README.md                          # This file
-├── architecture/
-│   ├── overview.md                    # High-level architecture
-│   ├── gui-architecture.md            # GUI chrome and shell
-│   ├── rust-core.md                   # Rust kernel layer
-│   ├── concurrency.md                 # Background runtime
-│   └── core-redesign.md               # Transaction/revision engine
-├── api/
-│   └── janet-api.md                   # Full Janet API reference
-├── guide/
-    ├── getting-started.md             # First steps
-    ├── configuration.md               # Configuration guide
-    ├── options.md                     # Every option, typed
-    └── plugin-development.md          # Plugin development guide
-```
+| Document | Purpose |
+|----------|---------|
+| [Architecture Overview](architecture/overview.md) | High-level kernel / userland / shell layers and design philosophy |
+| [Workspace Crates](architecture/workspace-crates.md) | Multi-crate workspace boundaries, re-exports, and dependency graph |
+| [Rust Core (Kernel)](architecture/rust-core.md) | `Editor` state, subsystems, and kernel crate layout |
+| [GUI Architecture (Slint Shell)](architecture/gui-architecture.md) | Slint chrome, projection/sync/actions loop, and editor pane `Surface` |
+| [Janet Runtime](architecture/janet-runtime.md) | Embedded Janet VM, FFI bridge, and builtin loading |
+| [Buffers](architecture/buffers.md) | Rope documents, transactions, undo, and anchor tracking |
+| [Event System](architecture/events.md) | Event bus design, queue-then-drain dispatch, and hook chains |
+| [Command System](architecture/commands.md) | Command registry, argument specs, and dispatch |
+| [Keymaps](architecture/keymaps.md) | Layered keymap resolution (`global` → `mode` → `buffer-local`) |
+| [Concurrency](architecture/concurrency.md) | Single-threaded UI ownership and background worker pools |
+| [Memory Budgets](architecture/memory.md) | Memory limits and bounded caches |
+| [Plugin Host](architecture/plugins.md) | Discovery, capability enforcement, and lifecycle |
+| [REPL](architecture/repl.md) | `*repl*` buffer design and live evaluation |
+| [Icon System](architecture/icons.md) | Icon design language, technology marks, and theme-aware tinting |
+| [ODBC Packaging](architecture/odbc-packaging.md) | Database ODBC driver resolution and packaging notes |
 
-## Key Features
+## Examples
 
-- **Native GUI IDE shell** — project tree, tabs, dialogs, tool windows, quickfix
-- **Non-modal editing** — text always inserts; modal editing (vim and friends) is community-extension territory, with the mode/keymap substrate built in
-- **Navigate fast** — Go to File / Go to Symbol (`ctrl-shift-n` / `ctrl-shift-o`) and a project tree
-- **Safe by default** — guarded quit, opt-in auto-save, trash-conscious deletes
-- **Live programmability** — commands, keybindings, and behavior change at runtime
-- **Event-driven** — central event bus with hook chains
-- **Rope-based buffers** — efficient text operations (O(log n))
-- **Layered keymaps** — global → mode → buffer-local precedence
+- [`examples/init.janet`](examples/init.janet) — starter user configuration
+- [`examples/vim.janet`](examples/vim.janet) — example modal editing layer built on Magma's mode/keymap API
 
-## Philosophy
+## Contributing & History
 
-| Rust (Kernel) | Janet (Userland) |
-|---|---|
-| State management | Behavior definition |
-| Text primitives | Configuration |
-| Memory safety | Extension logic |
-| Event dispatch | Mode implementation |
-| Rendering abstraction | UI customization |
-
-## License
-
-GPL-3.0
+- [Agent & Contributor Working Instructions](../AGENTS.md) — architecture rules and sprint completion gates
+- [Archive](archive/README.md) — historical engineering audits, architecture/UX reviews, and past redesign plans

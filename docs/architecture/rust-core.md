@@ -1,192 +1,55 @@
 # Rust Core (Kernel Layer)
 
-## Module Breakdown
+Magma's Rust kernel is organized as a multi-crate workspace coordinated by `crates/kernel`. Lower-level, self-contained primitives live in focused workspace crates (`crates/text`, `crates/event`, `crates/keymap`, `crates/surface`, `crates/vcs`, `crates/semantic`, etc.), while `crates/kernel` owns `Editor`, ties subsystems together, and exposes the stable API consumed by both `crates/slint-shell` and `crates/scripting`.
 
-```
-magma-core/
-├── lib.rs                    # Module exports + global initialization
-├── state/
-│   ├── mod.rs                # Editor struct (single source of truth)
-│   └── id.rs                 # Typed IDs: BufferId, WindowId, CommandId, MarkId
-├── buffer/
-│   ├── mod.rs                # Buffer struct + public mutation API
-│   ├── rope.rs               # Rope (B-tree of string chunks)
-│   ├── undo.rs               # UndoTree (grouped operations, tree structure)
-│   └── marks.rs              # Mark (sticky/persistent cursor positions)
-├── window/
-│   ├── mod.rs                # Window, Viewport, Cursor
-│   └── layout.rs             # LayoutTree (splits, ratios, frame management)
-├── event/
-│   ├── mod.rs                # EventBus, Subscription, EventId
-│   ├── queue.rs              # Lock-free MPSC queue + serialization
-│   └── hook.rs               # Hook chain (before/transform/after)
-├── command/
-│   ├── mod.rs                # CommandRegistry, Command trait
-│   ├── builtin.rs            # Core built-in commands
-│   └── args.rs               # ArgSpec, ArgValue (typed argument system)
-├── keymap/
-│   ├── mod.rs                # KeymapManager, KeySequence, KeyBinding
-│   └── layer.rs              # Layered lookup (global → mode → buffer-local)
-├── fs/
-│   ├── mod.rs                # FileSystem trait (read/write/watch)
-│   └── disk.rs               # Native filesystem implementation
-├── render/
-│   ├── mod.rs                # RenderTrait (draw, dimension, polling)
-│   └── surface.rs            # Surface (2D character grid abstraction)
-├── lsp/
-│   └── mod.rs                # LspBridge trait (optional, pluggable)
-├── janet_bridge/
-│   ├── mod.rs                # init_janet(), register_janet_types()
-│   ├── buffer_api.rs         # Janet functions → buffer system
-│   ├── event_api.rs          # Janet functions → event bus
-│   ├── command_api.rs        # Janet functions → command registry
-│   ├── keymap_api.rs         # Janet functions → keymap manager
-│   ├── window_api.rs         # Janet functions → window system
-│   └── types.rs              # Janet<->Rust type marshalling
-└── util/
-    ├── id_pool.rs            # Reusable ID allocator
-    └── path.rs               # Normalized path helper
+See [Workspace Crates](workspace-crates.md) for the full dependency graph and extraction boundaries across all workspace members.
+
+## Kernel Subsystem Map (`crates/kernel/src/`)
+
+```text
+crates/kernel/src/
+├── lib.rs            # Public subsystem exports & crate re-exports
+├── boot.rs           # Shared bootstrap for GUI and headless server
+├── state/            # Editor struct, options, themes, chrome, buffers, views,
+│                     # search, completion, hover, overlays, notifications,
+│                     # persistence, secrets, offers, previews
+├── command/          # CommandRegistry, typed argument specs, built-in commands
+├── input/            # Unified keyboard & mouse input handling
+├── render/           # Frame pipeline, Surface population, gutter, damage,
+│                     # row layout, highlights, popups
+├── semantic/         # Tree-sitter scheduling, fallback scanner, analysis service
+├── index/            # Unified symbol index & query engine
+├── project/          # Project tree, file watcher, ripgrep search, file ops
+├── storage/          # Disk I/O, external reload, crash recovery snapshots
+├── runtime/          # BackgroundHandle, tokio pool, BackgroundEvent handlers
+├── server/           # Headless TCP server (`magma --server`)
+├── plugin_host.rs    # Plugin discovery, capability enforcement, IPC
+├── script_runtime.rs # ScriptRuntime trait implemented by crates/scripting
+├── debug/            # DAP client, launch configs, inline values
+├── terminal/         # PTY session management (backed by crates/pty + crates/vt)
+├── task/             # Build/test/run tasks & diagnostic output parsing
+├── vc/               # VCS integration (Git, Hg, SVN, JJ via crates/vcs)
+├── db/               # Database explorer state, catalog loading, query tabs
+├── containers/       # Docker, Compose, and Kubernetes integration
+├── agent/            # Built-in coding agent loop, tools, MCP host, checkpoints
+├── templates/        # Project template generation & variable substitution
+├── toolchains.rs     # Language toolchain registry
+└── workspace/        # Workspace runtime & persistence
 ```
 
-## Editor State
+## Shared Bootstrap (`boot.rs`)
 
-The `Editor` struct is the single source of truth for all editor state:
+Both the native Slint frontend (`crates/slint-shell`) and the headless server (`magma --server`) initialize the editor through `kernel::boot::bootstrap`:
 
-```rust
-pub struct Editor {
-    pub buffers: Slab<Buffer>,
-    pub windows: WindowTree,
-    pub events: EventBus,
-    pub commands: CommandRegistry,
-    pub keymaps: KeymapManager,
-    pub plugins: PluginRegistry,
-    pub fs: Box<dyn FileSystem>,
-    pub renderer: Option<Box<dyn RenderTrait>>,
-    pub running: bool,
-}
-```
+1. Create `Editor` backed by `DiskFileSystem` and register built-in commands.
+2. Restore persisted command history, marks, recent projects, and `settings.json`.
+3. Start the `tokio` background runtime, wire `BackgroundHandle`, and arm crash recovery (`storage/crash_recovery.rs`).
+4. Initialize the `ScriptRuntime` (`crates/scripting`), loading bundled `builtins/*.janet`, enabled plugins, and `~/.config/magma/init.janet`.
+5. Apply user keybind overrides and emit `editor-ready`.
 
-All access is guarded by `Arc<RwLock<Editor>>`. The lock hierarchy is:
+## Core Invariants
 
-1. **Janet eval fiber** — no lock held (sequential)
-2. **Buffer operations** — read lock on editor, write lock on specific buffer
-3. **Save/sync operations** — brief write lock on editor
-4. **Event dispatch** — read lock on editor
-
-## Subsystem Responsibilities
-
-### Buffer System
-- Manages text content via rope data structure
-- Owns undo/redo history
-- Manages marks (persistent cursor positions)
-- Exposes safe mutation API: `insert`, `delete`, `replace`
-- Never exposes raw strings as primary model — always slices
-
-### Window System
-- Manages layout tree (horizontal/vertical splits)
-- Maps windows to buffers via `BufferId`
-- Handles viewport calculations (scroll offset, visible range)
-- Supports arbitrary nesting of split frames
-
-### Event Bus
-- Central pub/sub event dispatch
-- Lock-free MPSC ingress queue
-- Serialized processing on single fiber
-- Before/transform/after hook chains
-
-### Command Registry
-- Maps command names to implementations
-- Supports both Rust and Janet commands
-- Typed argument system with optional args and defaults
-- Interactive prompting for missing required args
-
-### Keymap Manager
-- Layered keymap system: global → mode → buffer-local
-- Supports key sequence chaining (e.g., `ctrl-x ctrl-s`)
-- Fully mutable at runtime from Janet
-
-### File System
-- Trait-based abstraction for I/O
-- Default disk implementation
-- Optional file watching for hot reload triggers
-
-### Renderer
-- GUI renderer (egui/eframe) with a wgpu glyph pipeline + CPU fallback
-- Surface abstraction: 2D character grid with styling
-- No UI logic in core — only draw commands
-
-## Janet Bridge
-
-The bridge connects Rust and Janet via Janet's C-API:
-
-```rust
-// Initialization
-pub fn init_janet(editor: Arc<RwLock<Editor>>) -> JanetVM {
-    janet_init();
-    register_types();
-    register_functions();
-    register_globals();
-    load_init_janet();
-}
-
-// Type marshalling
-// Rust types are wrapped as Janet abstract types
-// IDs are passed as Janet integers
-// Callbacks are registered as Janet functions
-```
-
-### Bridge Safety Rules
-
-1. **No pointers across boundary** — all editor references are typed IDs
-2. **Janet holds GC roots** for any objects that must survive across calls
-3. **All cross-boundary calls** hold at minimum a read lock on the editor
-4. **No Janet callback executes** while the write lock is held
-5. **Deleted objects** return nil with an error message
-6. **Panic safety** — Janet `protect` wrappers catch Rust panics
-
-## Built-in Commands
-
-The Rust core provides only essential built-in commands:
-
-- `save-buffer` — Save buffer to disk
-- `open-file` — Open file into buffer
-- `quit` — Exit the editor
-- `eval` — Evaluate Janet expression
-- `buffer-next` — Switch to next buffer
-- `buffer-prev` — Switch to previous buffer
-- `split-window-h` — Split window horizontally
-- `split-window-v` — Split window vertically
-- `close-window` — Close current window
-- `scroll-up` — Scroll window up
-- `scroll-down` — Scroll window down
-
-All other behavior comes from Janet.
-
-## Rendering Abstraction
-
-```rust
-pub trait RenderTrait {
-    fn draw(&mut self, surface: &Surface);
-    fn poll_event(&mut self) -> Option<InputEvent>;
-    fn dimensions(&self) -> (u16, u16);  // width, height
-    fn set_title(&mut self, title: &str);
-    fn close(&mut self);
-}
-
-pub struct Surface {
-    pub width: u16,
-    pub height: u16,
-    cells: Vec<Cell>,
-}
-
-pub struct Cell {
-    pub char: char,
-    pub fg: Color,
-    pub bg: Color,
-    pub bold: bool,
-    pub italic: bool,
-    pub underline: bool,
-}
-```
-
-The renderer receives a `Surface` and draws it. No UI logic exists in the core — the rendering layer is purely a display mechanism.
+- **Single source of truth:** `Editor` holds all mutable editor state on the UI thread.
+- **Typed IDs:** Buffers, windows, marks, subscriptions, and tasks use strongly typed IDs (`crates/id`) rather than raw indices.
+- **No userland policy in Rust:** Language rules, default keybindings, themes, and workflow verbs live in Janet (`builtins/`, `plugins/`), calling into the kernel through `crates/scripting`.
+- **Background isolation:** Background tasks never touch `Editor` directly; they communicate exclusively by sending `BackgroundEvent`s over an unbounded channel drained on the UI thread.

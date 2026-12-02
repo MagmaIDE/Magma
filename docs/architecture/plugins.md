@@ -52,5 +52,5 @@ loads through the same path as source.
 
 ## Reference
 
-The manifest schema and trust model: [plugins-templates.md](../plugins-templates.md).
-The Janet API: [api/janet-api.md](api/janet-api.md).
+The manifest schema and trust model: [plugins-templates.md](../api/plugins-templates.md).
+The Janet API: [janet-api.md](../api/janet-api.md).

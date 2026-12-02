@@ -4,20 +4,30 @@
 
 ### Prerequisites
 
-- **Rust** 1.85+ (install via [rustup](https://rustup.rs)); Janet is embedded — no separate install needed.
-- `rg` (ripgrep) on your PATH for project-wide search.
+- **Rust** 1.95 (pinned in `rust-toolchain.toml`; `rustup` picks it up automatically), a C toolchain, and **libclang**. Janet is embedded — no separate install needed. See [Building Magma](building.md) for per-OS setup.
+- `rg` (ripgrep) on your `PATH` for project-wide search.
 
 ### Build from Source
 
 ```bash
 git clone <your-fork>
 cd magma
-cargo build --release            # default features: janet + gui
+cargo xtask grammars --all       # optional: builds tree-sitter grammar libraries
+cargo build --release
 ./target/release/magma
 ```
 
-Headless modes exist for scripting and remote use: `magma --server 127.0.0.1:7890`
-and `magma --connect 127.0.0.1:7890`.
+### Command-Line Usage
+
+```bash
+magma                            # open the welcome window
+magma ./my-project               # open a directory as a project
+magma ./src/main.rs:42           # open a file at line 42 inside its parent directory
+magma --reopen                   # reopen the most recent project directly
+magma --server [127.0.0.1:7890]  # run headless, serving remote clients
+magma --connect [127.0.0.1:7890] # connect to a running server (requires MAGMA_SERVER_TOKEN)
+magma --janet script.janet       # run a standalone Janet script with the bundled runtime
+```
 
 ## First Launch
 

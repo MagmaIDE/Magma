@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate Magma's original icon set (assets/icons/ui, assets/icons/file).
 
-Design language (see docs/design/icons.md):
+Design language (see docs/architecture/icons.md):
   - 24x24 canvas, 3px safe margin, 18x18 content box (3..21)
   - stroke icons (ui/): 2px stroke, round caps/joins, no fill
   - solid marks (file/): filled silhouettes; interior detail is CUT OUT via

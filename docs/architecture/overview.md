@@ -1,106 +1,45 @@
 # Magma Architecture Overview
 
-Magma is a programmable text editor designed as a live runtime environment. It follows a kernel/userland separation model: **Rust is the kernel**, **Janet is the userland**.
+Magma is a programmable native IDE designed as a live runtime environment. It follows a strict kernel / userland separation: **Rust is the kernel**, **Janet is the userland**, and **Slint is the native GUI shell**.
 
 ## Core Philosophy
 
-```
-Magma is not an application with plugins.
-It is a live runtime where the editor itself is modifiable while running.
-```
+- **Rust Kernel (`crates/kernel`, `crates/text`, `crates/semantic`, …):** Owns canonical state (`Editor`), rope-backed documents, transactions, event dispatch, command registry, keymap resolution, background pools, and rendering surfaces. Never hardcodes language-specific or user-facing workflows.
+- **Janet Userland (`builtins/`, `plugins/`, `~/.config/magma/init.janet`):** Owns user-facing behavior — keybindings, major modes, language definitions, themes, formatters, toolchains, project templates, and configuration. Modifiable live at runtime.
+- **Slint Shell (`crates/slint-shell`):** Declarative native chrome (welcome screen, project tree, tabs, docks, menus, dialogs, Settings, Agent panel) paired with a high-speed `Surface` editor pane rendered via `wgpu` (with CPU fallback).
 
-- **Rust Core (Kernel)**: Owns state, memory, and lifecycle. Provides deterministic primitives. Never contains user logic.
-- **Janet Runtime (Userland)**: All behavior, configuration, extensions. Fully programmable at runtime via REPL and script files.
+## System Layers
 
-## System Diagram
-
-```
-┌──────────────────────────────────────────────────────────────────┐
-│                      RENDERER (GUI)                               │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌────────────────┐   │
-│  │  Native  │  │  Web     │  │  ...     │  │                │   │
-│  │  Window  │  │  Canvas  │  │          │  │                │   │
-│  └────┬──────┘  └────┬─────┘  └────┬─────┘  └───────┬────────┘   │
-└───────┼──────────────┼─────────────┼─────────────────┼───────────┘
-        │              │             │                  │
-┌───────┴──────────────┴─────────────┴──────────────────┴───────────┐
-│                        RUST CORE (Kernel)                          │
-│                                                                     │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────────────┐   │
-│  │  Buffer  │  │  Window  │  │  Event   │  │   Command         │   │
-│  │  System  │  │  System  │  │  Bus     │  │   Registry        │   │
-│  ├──────────┤  ├──────────┤  ├──────────┤  ├──────────────────┤   │
-│  │  Rope    │  │  Layout  │  │ Pub/Sub  │  │  Dispatch Table   │   │
-│  │  Engine  │  │  Tree    │  │ Queue    │  │  Arg Resolution   │   │
-│  ├──────────┤  ├──────────┤  ├──────────┤  ├──────────────────┤   │
-│  │  Undo    │  │  Split   │  │ Filter   │  │  Built-in Cmds   │   │
-│  │  Tree    │  │  Frame   │  │ Chain    │  │                  │   │
-│  ├──────────┤  ├──────────┤  ├──────────┤  ├──────────────────┤   │
-│  │  Mark    │  │  View    │  │  Tick    │  │  MIDI System     │   │
-│  │  System  │  │  Port    │  │  Loop    │  │                  │   │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────────────┘   │
-│                                                                     │
-│  ┌─────────────────────────────────────────────────────────────┐   │
-│  │                  JANET BRIDGE (C-API FFI)                    │   │
-│  │  janet_wrap_* / janet_unwrap_* / janet_scan_* / janet_cfun  │   │
-│  └──────────────────────────┬──────────────────────────────────┘   │
-└─────────────────────────────┼──────────────────────────────────────┘
-                              │
-┌─────────────────────────────┴──────────────────────────────────────┐
-│                      JANET RUNTIME (User Layer)                     │
-│                                                                     │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────────────┐   │
-│  │  REPL    │  │  Plugin  │  │  Config  │  │  Modes Engine    │   │
-│  │  Loop    │  │  Loader  │  │  System  │  │  (major/minor)   │   │
-│  ├──────────┤  ├──────────┤  ├──────────┤  ├──────────────────┤   │
-│  │  Eval    │  │  Hot     │  │  init    │  │  Vim Mode (def)  │   │
-│  │  Print   │  │  Reload  │  │  .janet  │  │  Emacs Mode      │   │
-│  ├──────────┤  ├──────────┤  ├──────────┤  ├──────────────────┤   │
-│  │  History │  │  Dep     │  │  Env     │  │  Scope Stack     │   │
-│  │          │  │  Graph   │  │  Vars    │  │                  │   │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────────────┘   │
-└─────────────────────────────────────────────────────────────────────┘
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│                   NATIVE SHELL (crates/slint-shell)                  │
+│  Slint UI Chrome (Tree, Tabs, Docks, Dialogs, Menus, Agent, DB)      │
+│  Editor Pane: wgpu / CPU Surface renderer                            │
+├──────────────────────────────────────────────────────────────────────┤
+│                     RUST KERNEL (crates/kernel)                      │
+│  Editor State │ Text/Rope │ EventBus │ Commands │ Keymaps │ Surface  │
+│  LSP/Semantic │ DAP Debug │ VCS │ PTY │ DB │ Containers │ Agent      │
+│  Background Pool & Scheduler (tokio; UI thread owns Editor by value) │
+├──────────────────────────────────────────────────────────────────────┤
+│                   JANET FFI BRIDGE (crates/scripting)                │
+│  Embedded Janet VM (evil-janet) · Capability-gated C-API bindings    │
+├──────────────────────────────────────────────────────────────────────┤
+│                  JANET USERLAND (builtins/, plugins/)                │
+│  Built-in modes, keymaps, pickers, themes, 50+ language plugins,     │
+│  user ~/.config/magma/init.janet                                     │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
-## Key Principles
+## Ownership & Threading Invariant
 
-### Separation of Concerns
+- `Editor` is owned **by value on the UI thread** (no `Arc<Mutex<Editor>>`).
+- All background work (file I/O, LSP, DAP, tree-sitter parsing, ripgrep search, PTY, DB queries, agent HTTP/tool calls) runs on the background runtime (`tokio` / `crates/bgpool`) and sends typed `BackgroundEvent` messages back to the UI loop.
+- Every document edit flows through a canonical transaction path so anchors, folds, diagnostics, undo history, and semantic state stay consistent.
 
-| Layer | Responsibility | Does NOT do |
-|-------|---------------|-------------|
-| **Rust** | State management, text primitives, event dispatch, rendering abstraction, file I/O | Hardcode behavior, define keybindings, implement editing modes |
-| **Janet** | Keybindings, commands, hooks, modes, UI customization, plugin logic | Manage memory, perform text operations directly, control rendering |
+## Further Reading
 
-### Runtime Properties
-
-- **Live evaluation**: Any Janet expression evaluated in the REPL immediately affects editor state
-- **No restart required**: Commands, keybindings, plugins, and UI behavior change without recompilation
-- **Full introspection**: All editor objects, commands, hooks, and keymaps are inspectable at runtime
-- **Hot reload**: Plugins can be reloaded without restarting; function redefinitions take effect immediately
-
-### Directory Layout
-
-```
-~/.magma/
-  init.janet          # Entry point configuration
-  plugins/
-    git.janet         # Git integration plugin
-    lsp.janet         # Language server protocol plugin  
-    vim.janet         # Vim emulation mode (loaded by default)
-    emacs.janet       # Emacs emulation mode (alternative)
-    rust.janet        # Rust-specific tooling
-  themes/
-    dark.janet        # Theme definitions
-    light.janet
-  user.janet          # User-specific overrides (not in VCS)
-```
-
-### Architecture Invariants
-
-1. The Janet VM runs on a single fiber — all event handlers are serialized
-2. Editor state is behind `Arc<RwLock<Editor>>` — Janet holds IDs, never pointers
-3. No Rust→Janet call ever holds the write lock (prevents deadlock)
-4. All cross-boundary values are marshalled through typed IDs
-5. The REPL is a regular buffer with special keybindings
-6. Plugins are sandboxed in fresh environments
-7. A plugin crash never crashes the editor
+- [Workspace Crates](workspace-crates.md) — crate boundaries and dependency graph
+- [Rust Core (Kernel)](rust-core.md) — `Editor` state and kernel subsystem layout
+- [GUI Architecture](gui-architecture.md) — Slint shell, projection/sync/actions, and editor pane
+- [Janet Runtime](janet-runtime.md) — embedded VM, FFI bridge, and builtin loading
+- [Concurrency](concurrency.md) — background pool and UI-thread event loop

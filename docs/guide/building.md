@@ -7,7 +7,7 @@ generates its bindings at build time.
 ## Common step: grammar libraries
 
 Syntax highlighting loads per-platform shared libraries that are **not**
-committed:
+committed (see [Tree-sitter Grammars](grammars.md) for details):
 
 ```sh
 cargo xtask grammars --all
@@ -47,10 +47,11 @@ Use the **MSVC toolchain** (the default for `x86_64-pc-windows-msvc`):
 | Variable               | Meaning                                              |
 |------------------------|------------------------------------------------------|
 | `MAGMA_DIR`            | State directory override (default: platform data dir)|
-| `MAGMA_CONFIG_DIR`     | Config directory override                            |
+| `MAGMA_CONFIG_DIR`     | Config directory override (default: `~/.config/magma`)|
+| `MAGMA_LOG`            | Log level (`error`, `warn`, `info`, `debug`, `trace`); `--debug` / `--log-level` override it |
 | `MAGMA_SECRETS`        | `off` keeps secrets session-only                     |
 | `MAGMA_API_KEY_<PROVIDER>` | API key for a provider, e.g. `MAGMA_API_KEY_OPENAI`; overrides the secrets file |
-| `MAGMA_SERVER_TOKEN`   | Token for `magma connect` against `magma server`     |
+| `MAGMA_SERVER_TOKEN`   | Token for `magma --connect` against `magma --server` |
 
 Secrets (agent API keys, OAuth tokens, saved data-source passwords) live in
 `secrets.json` inside the config directory, written with owner-only

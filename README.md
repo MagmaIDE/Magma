@@ -14,7 +14,7 @@ Magma separates state and performance-critical primitives in a **Rust kernel** (
 
 ## Quick Start
 
-See [docs/building.md](docs/building.md) for OS prerequisites, then:
+See [Building Magma](docs/guide/building.md) for OS prerequisites, then:
 
 ```bash
 cargo xtask grammars --all
@@ -30,12 +30,12 @@ cargo test --workspace --features janet
 
 ## Documentation
 
-- [Documentation Index](docs/README.md)
-- [Getting Started](docs/guide/getting-started.md)
-- [Configuration](docs/guide/configuration.md)
-- [Janet API Reference](docs/api/janet-api.md)
-- [Plugin Development](docs/guide/plugin-development.md)
-- [Contributing & Agent Gates](AGENTS.md)
+Browse the full [Documentation Index](docs/README.md), or jump straight to:
+
+- **Guides:** [Getting Started](docs/guide/getting-started.md) · [Building](docs/guide/building.md) · [Configuration](docs/guide/configuration.md) · [Options](docs/guide/options.md) · [Plugin Development](docs/guide/plugin-development.md) · [Tree-sitter Grammars](docs/guide/grammars.md)
+- **API & Contracts:** [Janet API Reference](docs/api/janet-api.md) · [Events](docs/api/events.md) · [Plugin Manifest & Templates](docs/api/plugins-templates.md) · [API Versioning](docs/api/versioning.md)
+- **Architecture:** [Overview](docs/architecture/overview.md) · [Workspace Crates](docs/architecture/workspace-crates.md) · [GUI Architecture](docs/architecture/gui-architecture.md) · [Rust Core](docs/architecture/rust-core.md)
+- **Contributing:** [Agent & Contributor Gates](AGENTS.md)
 
 ## License
 
