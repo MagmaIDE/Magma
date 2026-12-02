@@ -10,6 +10,7 @@ use std::process::Command;
 
 use serde::Deserialize;
 
+mod check_plugins;
 mod compile;
 
 use compile::{lib_extension, build_shared_library};
@@ -71,8 +72,9 @@ fn render_lock_manifest(
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    // The alias is subcommand-shaped (`cargo xtask grammars …`) so future
-    // tasks can join; only the grammars task exists today.
+    if args.first().map(String::as_str) == Some("check-plugins") {
+        std::process::exit(check_plugins::run(Path::new(ROOT)));
+    }
     if args.first().map(String::as_str) == Some("grammars") {
         args.remove(0);
     }
