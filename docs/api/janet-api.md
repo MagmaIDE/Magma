@@ -337,9 +337,17 @@ Signal that the current key event is consumed. Must be called from within an `ed
 
 Read file content as a string. Signals an error on failure.
 
+### `(editor/fs-read-async path)` → number
+
+Schedule a non-blocking file read on the background pool and return a request ID; completion emits `file-loaded` or `file-error`.
+
 ### `(editor/fs-write path content)` → nil
 
 Write a string to a file. Signals an error on failure.
+
+### `(editor/fs-write-async path content)` → number
+
+Schedule a non-blocking file write on the background pool and return a request ID; completion emits `file-saved` or `file-error`.
 
 ### `(editor/fs-exists? path)` → bool
 

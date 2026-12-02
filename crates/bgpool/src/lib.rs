@@ -154,20 +154,6 @@ impl<E> Pool<E> {
     pub fn send_event(&self, event: E) {
         logging::LogErr::log_warn(self.sender.send(event));
     }
-
-    /// Synchronously execute a blocking closure on the runtime's blocking
-    /// thread pool, blocking the calling thread until complete.
-    pub fn block_on<F, T>(&self, f: F) -> T
-    where
-        F: FnOnce() -> T + Send + 'static,
-        T: Send + 'static,
-    {
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        self.runtime.spawn_blocking(move || {
-            let _ = tx.send(f());
-        });
-        rx.blocking_recv().expect("Pool::block_on: task panicked")
-    }
 }
 
 #[cfg(test)]
@@ -196,12 +182,6 @@ mod tests {
         pool.send_event(2);
         assert_eq!(rx.blocking_recv(), Some(1));
         assert_eq!(rx.blocking_recv(), Some(2));
-    }
-
-    #[test]
-    fn block_on_runs_the_closure_and_returns_its_value() {
-        let (pool, _rx) = pool();
-        assert_eq!(pool.block_on(|| 41 + 1), 42);
     }
 
     #[test]

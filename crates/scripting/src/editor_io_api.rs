@@ -1,9 +1,13 @@
 //! Janet API — editor I/O: filesystem, shell, load-file, run-command.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use super::conv;
 use super::with_editor;
 use evil_janet::*;
 use kernel::extension::Capability;
+
+static NEXT_FS_REQ_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Stringify a command-line argument: strings and keywords pass through,
 /// numbers render in decimal form — Janet callers pass buffer ids as
@@ -33,26 +37,10 @@ unsafe extern "C-unwind" fn c_editor_fs_write(argc: i32, argv: *mut Janet) -> Ja
         let Some(content) = conv::get_str(argc, argv, 1) else {
             conv::signal_err("editor/fs-write requires content")
         };
-        if let Some(bg) = &ed.background {
-            let path = path.clone();
-            let content = content.clone();
-            let result: Result<(), String> = bg.block_on(move || {
-                (|| -> Result<(), String> {
-                    if let Some(parent) = std::path::Path::new(&path).parent() {
-                        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-                    }
-                    std::fs::write(&path, &content).map_err(|e| e.to_string())?;
-                    Ok(())
-                })()
-            });
-            result.unwrap_or_else(|e| conv::signal_err(&e));
-            conv::nil()
-        } else {
-            ed.fs
-                .write(&path, &content)
-                .unwrap_or_else(|e| conv::signal_err(&e.to_string()));
-            conv::nil()
-        }
+        ed.fs
+            .write(&path, &content)
+            .unwrap_or_else(|e| conv::signal_err(&e.to_string()));
+        conv::nil()
     })
 }
 
@@ -64,19 +52,65 @@ unsafe extern "C-unwind" fn c_editor_fs_read(argc: i32, argv: *mut Janet) -> Jan
         let Some(path) = conv::get_str(argc, argv, 0) else {
             conv::signal_err("editor/fs-read requires a path")
         };
-        if let Some(bg) = &ed.background {
-            let path = path.clone();
-            let content = bg.block_on(move || std::fs::read_to_string(&path));
-            match content {
-                Ok(text) => conv::string(&text),
-                Err(e) => conv::signal_err(&e.to_string()),
-            }
-        } else {
-            match ed.fs.read(&path) {
-                Ok(content) => conv::string(&content),
-                Err(e) => conv::signal_err(&e.to_string()),
-            }
+        match ed.fs.read(&path) {
+            Ok(content) => conv::string(&content),
+            Err(e) => conv::signal_err(&e.to_string()),
         }
+    })
+}
+
+unsafe extern "C-unwind" fn c_editor_fs_read_async(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::Filesystem) {
+        conv::signal_err("editor/fs-read-async requires the Filesystem capability");
+    }
+    with_editor(|ed| unsafe {
+        let Some(path) = conv::get_str(argc, argv, 0) else {
+            conv::signal_err("editor/fs-read-async requires a path")
+        };
+        let req_id = NEXT_FS_REQ_ID.fetch_add(1, Ordering::Relaxed);
+        if let Some(bg) = &ed.background {
+            bg.read_file(path, req_id);
+        } else {
+            let content = ed.fs.read(&path).map_err(|e| e.to_string());
+            kernel::runtime::process_background_event(
+                ed,
+                kernel::runtime::BackgroundEvent::FileReadResult {
+                    path,
+                    content,
+                    request_id: req_id,
+                },
+            );
+        }
+        janet_wrap_number(req_id as f64)
+    })
+}
+
+unsafe extern "C-unwind" fn c_editor_fs_write_async(argc: i32, argv: *mut Janet) -> Janet {
+    if !super::extension_api::check_capability(&Capability::Filesystem) {
+        conv::signal_err("editor/fs-write-async requires the Filesystem capability");
+    }
+    with_editor(|ed| unsafe {
+        let Some(path) = conv::get_str(argc, argv, 0) else {
+            conv::signal_err("editor/fs-write-async requires a path")
+        };
+        let Some(content) = conv::get_str(argc, argv, 1) else {
+            conv::signal_err("editor/fs-write-async requires content")
+        };
+        let req_id = NEXT_FS_REQ_ID.fetch_add(1, Ordering::Relaxed);
+        if let Some(bg) = &ed.background {
+            bg.write_file(path, content, req_id);
+        } else {
+            let result = ed.fs.write(&path, &content).map_err(|e| e.to_string());
+            kernel::runtime::process_background_event(
+                ed,
+                kernel::runtime::BackgroundEvent::FileWriteResult {
+                    path,
+                    result,
+                    request_id: req_id,
+                },
+            );
+        }
+        janet_wrap_number(req_id as f64)
     })
 }
 
@@ -189,6 +223,22 @@ pub fn register() -> Vec<JanetReg> {
             name: c"editor/fs-read".as_ptr() as *const _,
             cfun: Some(c_editor_fs_read as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
             documentation: c"Read file content as string from a path".as_ptr() as *const _,
+        },
+        JanetReg {
+            name: c"editor/fs-read-async".as_ptr() as *const _,
+            cfun: Some(
+                c_editor_fs_read_async as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
+            ),
+            documentation: c"Schedule an async file read and return a request id".as_ptr()
+                as *const _,
+        },
+        JanetReg {
+            name: c"editor/fs-write-async".as_ptr() as *const _,
+            cfun: Some(
+                c_editor_fs_write_async as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet,
+            ),
+            documentation: c"Schedule an async file write and return a request id".as_ptr()
+                as *const _,
         },
         JanetReg {
             name: c"editor/shell".as_ptr() as *const _,

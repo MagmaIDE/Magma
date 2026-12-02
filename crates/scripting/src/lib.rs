@@ -568,25 +568,9 @@ pub fn call_janet_command_scoped(
 }
 
 /// Load a Janet file from disk.
-///
-/// Requires an active `scoped_editor` window; the background handle is read
-/// through `with_editor`.
 #[cfg(feature = "janet")]
 pub fn load_file(path: &str) -> Result<(), String> {
-    let mut content: Option<Result<String, String>> = None;
-    with_editor(|ed| {
-        let via_bg = ed.background.as_ref().map(|bg| {
-            let p = path.to_string();
-            bg.block_on(move || std::fs::read_to_string(p))
-                .map_err(|e| format!("{e}"))
-        });
-        content = Some(
-            via_bg.unwrap_or_else(|| std::fs::read_to_string(path).map_err(|e| format!("{e}"))),
-        );
-        conv::nil()
-    });
-    let content =
-        content.unwrap_or_else(|| std::fs::read_to_string(path).map_err(|e| format!("{e}")))?;
+    let content = std::fs::read_to_string(path).map_err(|e| format!("{e}"))?;
     loader::eval_string(path, &content)
 }
 

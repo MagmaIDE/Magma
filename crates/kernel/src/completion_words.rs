@@ -88,7 +88,7 @@ pub(crate) fn candidate_words(editor: &mut Editor, buf_id: usize) -> Option<Arc<
         return Some(cache.words.clone());
     }
 
-    if len <= INLINE_WORD_SCAN_LIMIT {
+    if editor.background.is_none() && len <= INLINE_WORD_SCAN_LIMIT {
         let mut words = BTreeSet::new();
         {
             let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
@@ -242,5 +242,29 @@ mod tests {
             labels.contains(&"alpha"),
             "prefix-matched words surface: {labels:?}"
         );
+    }
+
+    #[test]
+    fn small_buffers_route_to_background_pool_when_attached() {
+        let rt = std::sync::Arc::new(tokio::runtime::Runtime::new().unwrap());
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut ed = Editor::new(Box::new(DiskFileSystem::new()));
+        ed.background = Some(crate::runtime::BackgroundHandle::new(rt, tx));
+        builtin::register_builtin_commands(&mut ed);
+        let key = ed.create_buffer_from_str("small", "alpha beta gamma\n");
+        if let Some(win) = ed.view_tree.focused_window_mut() {
+            win.buffer_id = Some(key);
+        }
+        if let Some(view) = ed.view_of_buffer_mut(key) {
+            view.set_cursor(2);
+        }
+        crate::completion::trigger(&mut ed);
+        assert!(
+            !ed.completion.word_cache.contains_key(&key),
+            "with a background pool attached, even small buffers must not scan inline"
+        );
+        let ev = rx.blocking_recv().expect("expected BufferWords event");
+        crate::runtime::process_background_event(&mut ed, ev);
+        assert!(ed.completion.word_cache.contains_key(&key));
     }
 }
