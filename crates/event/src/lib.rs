@@ -190,6 +190,28 @@ impl EventBus {
         }
     }
 
+    /// Dispatch queued events until the queue is empty or `budget` elapses
+    /// (always dispatching at least one event).  Returns the number of events
+    /// left pending so the caller can schedule a follow-up tick.
+    pub fn drain_and_dispatch_budgeted(&mut self, budget: std::time::Duration) -> usize {
+        let start = std::time::Instant::now();
+        let mut dispatched = 0usize;
+        while let Some(event) = self.pending.pop_front() {
+            self.dispatch_all(&event);
+            dispatched += 1;
+            if dispatched > 0 && start.elapsed() >= budget && !self.pending.is_empty() {
+                debug!(
+                    "DD: budget {:?} reached after {} events ({} deferred)",
+                    budget,
+                    dispatched,
+                    self.pending.len()
+                );
+                break;
+            }
+        }
+        self.pending.len()
+    }
+
     pub fn add_hook<F>(&mut self, event_name: &str, phase: HookPhase, handler: F) -> u64
     where
         F: Fn(&EventData) -> Option<EventData> + Send + Sync + 'static,

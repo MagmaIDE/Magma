@@ -369,6 +369,10 @@ it as its one string argument.
 
 Evaluate a Janet file from disk. Signals an error if the file cannot be read or evaluated.
 
+### `(builtin/ensure name)` → bool
+
+Load a deferred non-core builtin module on demand by name (e.g. `"database"`, `"agent"`, `"devtools"`); returns `true` if the module exists and is loaded.
+
 ### `(editor/set-completions items &opt idx)` → nil
 
 Show the completion popup with the given string array `items` and optional selected index.

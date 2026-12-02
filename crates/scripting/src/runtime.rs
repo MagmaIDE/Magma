@@ -72,11 +72,14 @@ impl ScriptRuntime for JanetRuntime {
 
     fn dispatch_events(&mut self, ed: &mut kernel::state::Editor) {
         let mut bus = std::mem::take(&mut ed.events);
-        super::scoped_editor(ed, || {
-            bus.drain_and_dispatch();
+        let remaining = super::scoped_editor(ed, || {
+            bus.drain_and_dispatch_budgeted(std::time::Duration::from_millis(8))
         });
         bus.absorb(std::mem::take(&mut ed.events));
         ed.events = bus;
+        if remaining > 0 {
+            ed.frame_dirty = true;
+        }
     }
 
     fn send_dap_command(

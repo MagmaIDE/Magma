@@ -413,6 +413,8 @@ mod keymap_api;
 #[cfg(feature = "janet")]
 mod language_api;
 #[cfg(feature = "janet")]
+pub mod lazy_builtins;
+#[cfg(feature = "janet")]
 mod layout_api;
 #[cfg(feature = "janet")]
 mod lsp_api;
@@ -504,10 +506,7 @@ mod loader;
 mod runtime;
 
 #[cfg(feature = "janet")]
-pub use loader::init;
-
-#[cfg(feature = "janet")]
-pub use loader::take_builtin_load_errors;
+pub use loader::{init, init_core, load_deferred_builtins, take_builtin_load_errors};
 
 #[cfg(feature = "janet")]
 pub use runtime::JanetRuntime;

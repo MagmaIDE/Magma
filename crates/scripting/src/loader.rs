@@ -61,14 +61,11 @@ pub fn take_builtin_load_errors() -> Vec<String> {
     LOAD_ERRORS.with(|e| std::mem::take(&mut *e.borrow_mut()))
 }
 
-/// Initialise the Janet VM with EDITOR_PTR set.
-///
-/// Clears any stale Janet event handlers from previous sessions before
-/// re-registering C APIs and reloading builtins.  New code should call
-/// `init_vm()` after setting EDITOR_PTR directly.
-pub fn init(editor: &mut Editor) {
-    // Discard Janet values stored by previous test sessions — they belong to
-    // GC heaps on other threads and would be dangling pointers now.
+/// Initialise the Janet VM with core editing builtins only, deferring
+/// non-core integration modules until `load_deferred_builtins` or
+/// `(builtin/ensure name)`.
+pub fn init_core(editor: &mut Editor) {
+    super::lazy_builtins::reset_loaded();
     super::event_api::reset_handlers();
     super::process_api::reset_task_functions();
     super::task_api::reset_task_complete_callbacks();
@@ -79,6 +76,23 @@ pub fn init(editor: &mut Editor) {
     {
         editor.runtime = Some(Box::new(super::runtime::JanetRuntime));
     }
+    report_load_errors(editor);
+}
+
+/// Load all deferred non-core builtins that have not yet been loaded on demand.
+pub fn load_deferred_builtins(editor: &mut Editor) {
+    super::scoped_editor(editor, super::lazy_builtins::load_all_deferred);
+    report_load_errors(editor);
+}
+
+/// Initialise the Janet VM with EDITOR_PTR set, loading both core and
+/// deferred builtins.
+pub fn init(editor: &mut Editor) {
+    init_core(editor);
+    load_deferred_builtins(editor);
+}
+
+fn report_load_errors(editor: &mut Editor) {
     // A builtin that failed to compile is a broken editor: its keybindings,
     // commands, and event handlers are silently missing.  This is never a
     // debug-level detail — surface it immediately.
@@ -189,6 +203,7 @@ pub fn init_vm() {
         regs.extend(super::language_api::register());
         regs.extend(super::template_api::register());
         regs.extend(super::theme_api::register());
+        regs.extend(super::lazy_builtins::register());
         regs.push(evil_janet::JanetReg {
             name: std::ptr::null(),
             cfun: None,
@@ -219,10 +234,6 @@ pub fn init_vm() {
         include_str!("../../../builtins/init.janet"),
     );
     load_builtin(
-        "builtins/database.janet",
-        include_str!("../../../builtins/database.janet"),
-    );
-    load_builtin(
         "builtins/magma_utils.janet",
         include_str!("../../../builtins/magma_utils.janet"),
     );
@@ -245,10 +256,6 @@ pub fn init_vm() {
     load_builtin(
         "builtins/special_buffers.janet",
         include_str!("../../../builtins/special_buffers.janet"),
-    );
-    load_builtin(
-        "builtins/help.janet",
-        include_str!("../../../builtins/help.janet"),
     );
     // Before lsp_attach.janet and task.janet: both reference their
     // helpers, and Janet compiles referenced symbols at file-load time.
@@ -293,18 +300,6 @@ pub fn init_vm() {
         include_str!("../../../builtins/frameworks.janet"),
     );
     load_builtin(
-        "builtins/preview.janet",
-        include_str!("../../../builtins/preview.janet"),
-    );
-    load_builtin(
-        "builtins/design.janet",
-        include_str!("../../../builtins/design.janet"),
-    );
-    load_builtin(
-        "builtins/devtools.janet",
-        include_str!("../../../builtins/devtools.janet"),
-    );
-    load_builtin(
         "builtins/treesitter.janet",
         include_str!("../../../builtins/treesitter.janet"),
     );
@@ -327,14 +322,6 @@ pub fn init_vm() {
     load_builtin(
         "builtins/window.janet",
         include_str!("../../../builtins/window.janet"),
-    );
-    load_builtin(
-        "builtins/ecosystem.janet",
-        include_str!("../../../builtins/ecosystem.janet"),
-    );
-    load_builtin(
-        "builtins/which_key.janet",
-        include_str!("../../../builtins/which_key.janet"),
     );
     load_builtin(
         "builtins/grep.janet",
@@ -385,18 +372,6 @@ pub fn init_vm() {
         include_str!("../../../builtins/plugins/run_gutter.janet"),
     );
     load_builtin(
-        "builtins/janet_eval.janet",
-        include_str!("../../../builtins/janet_eval.janet"),
-    );
-    load_builtin(
-        "builtins/net.janet",
-        include_str!("../../../builtins/net.janet"),
-    );
-    load_builtin(
-        "builtins/ssh_fs.janet",
-        include_str!("../../../builtins/ssh_fs.janet"),
-    );
-    load_builtin(
         "builtins/task.janet",
         include_str!("../../../builtins/task.janet"),
     );
@@ -409,16 +384,8 @@ pub fn init_vm() {
         include_str!("../../../builtins/workspace.janet"),
     );
     load_builtin(
-        "builtins/scheduler.janet",
-        include_str!("../../../builtins/scheduler.janet"),
-    );
-    load_builtin(
         "builtins/extension.janet",
         include_str!("../../../builtins/extension.janet"),
-    );
-    load_builtin(
-        "builtins/agent.janet",
-        include_str!("../../../builtins/agent.janet"),
     );
     load_builtin(
         "builtins/language.janet",
