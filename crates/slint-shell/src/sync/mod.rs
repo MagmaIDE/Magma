@@ -14,6 +14,7 @@ mod geometry;
 mod hover;
 mod hover_spans;
 mod overlays;
+mod panel_registry;
 pub(crate) mod preview;
 mod render;
 mod run_config;
@@ -397,10 +398,6 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     app.set_find_bar_has_error(state.find_has_error);
     app.set_context_menu_visible(state.context_menu.is_some());
 
-    agent::sync(&app, state);
-    build_tools::sync(&app, state);
-    containers::sync(&app, state);
-    run_config::sync(&app, state);
     state.editor.chrome.file_conflicts.retain(|c| {
         state
             .editor
@@ -416,10 +413,7 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
         app.set_file_conflict_visible(false);
     }
     tool_windows::sync_commit(&app, &mut state.editor, &state.message);
-    tool_windows::sync_debug(&app, state);
-    db::sync(&app, state);
-    preview::sync(&app, state);
-    new_project::sync(&app, state);
+    panel_registry::default_panel_registry().sync_all(&app, state);
 
     app.set_menu_visible(state.menu_visible);
     app.set_menu_x(state.menu_x);
