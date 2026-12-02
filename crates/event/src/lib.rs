@@ -11,6 +11,9 @@ use std::collections::{HashMap, VecDeque};
 
 pub mod keys;
 pub mod payload;
+pub mod typed;
+
+pub use typed::CoreEvent;
 
 pub type EventData = HashMap<String, String>;
 
