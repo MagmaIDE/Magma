@@ -50,6 +50,23 @@ impl ProjectGraph {
         }
     }
 
+    /// Replace all outgoing dependencies for `from`, keeping reverse edges consistent.
+    pub fn set_dependencies(&mut self, from: &str, targets: &[String]) {
+        if let Some(old_deps) = self.dependencies.remove(from) {
+            for dep in &old_deps {
+                if let Some(revs) = self.dependents.get_mut(dep) {
+                    revs.retain(|r| r != from);
+                    if revs.is_empty() {
+                        self.dependents.remove(dep);
+                    }
+                }
+            }
+        }
+        for to in targets {
+            self.add_dependency(from, to);
+        }
+    }
+
     /// Files that `path` directly imports.
     pub fn dependencies_of(&self, path: &str) -> Vec<String> {
         self.dependencies.get(path).cloned().unwrap_or_default()

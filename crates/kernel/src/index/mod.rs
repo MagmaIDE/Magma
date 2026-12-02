@@ -15,7 +15,11 @@
 
 mod query;
 
-pub use index::{Event, IndexRecord, IndexStats, extract, record_from_text, store};
+pub use index::{
+    Event, FileIndexer, ImportEdge, ImportEdgeIndexer, IndexRecord, IndexStats, InvertedIndex,
+    StubEntry, StubSymbolIndexer, TodoEntry, TodoIndexer, TrigramIndexer, WorkspaceIndex,
+    builtin_indexers, extract, file_index, record_from_text, store, workspace_index,
+};
 
 use std::collections::HashMap;
 

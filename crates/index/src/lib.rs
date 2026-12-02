@@ -15,12 +15,21 @@
 #[cfg(test)]
 mod tests;
 
+pub mod builtin_indexers;
 pub mod event;
 pub mod extract;
+pub mod file_index;
 pub mod store;
+pub mod workspace_index;
 
+pub use builtin_indexers::{
+    ImportEdge, ImportEdgeIndexer, StubEntry, StubSymbolIndexer, TodoEntry, TodoIndexer,
+    TrigramIndexer,
+};
 pub use event::Event;
 pub use extract::IndexedSymbol;
+pub use file_index::{FileIndexer, InvertedIndex};
+pub use workspace_index::WorkspaceIndex;
 
 /// A completed per-file index result (also the runtime event payload shape).
 #[derive(Debug, Clone)]

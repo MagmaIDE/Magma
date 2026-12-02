@@ -12,13 +12,18 @@ pub struct SymbolRef {
     pub column: usize,
 }
 
-/// Global symbol index.  Indexed by symbol name for fast lookup.
+/// Global symbol index.  Indexed by symbol name for fast lookup, with a
+/// per-file forward map so updates and removals are O(file_symbols).
 #[derive(Debug, Default)]
 pub struct SymbolIndex {
     /// All known symbol definitions, keyed by name.
     pub symbols: HashMap<String, Vec<Symbol>>,
     /// All known symbol references, keyed by name.
     pub references: HashMap<String, Vec<SymbolRef>>,
+    /// Forward map: file path → symbol names defined in that file.
+    file_symbols: HashMap<String, Vec<String>>,
+    /// Forward map: file path → symbol names referenced in that file.
+    file_references: HashMap<String, Vec<String>>,
 }
 
 impl SymbolIndex {
@@ -27,20 +32,32 @@ impl SymbolIndex {
     }
 
     /// Index all symbols extracted from a file.  Replaces any previously
-    /// indexed symbols for that file.
+    /// indexed symbols for that file in O(symbols_in_file).
     pub fn add_symbols(&mut self, file: &str, mut symbols: Vec<Symbol>) {
-        // Remove stale entries for this file.
-        for entries in self.symbols.values_mut() {
-            entries.retain(|s| s.file != file);
+        if let Some(old_names) = self.file_symbols.remove(file) {
+            for name in old_names {
+                if let Some(entries) = self.symbols.get_mut(&name) {
+                    entries.retain(|s| s.file != file);
+                    if entries.is_empty() {
+                        self.symbols.remove(&name);
+                    }
+                }
+            }
         }
-        self.symbols.retain(|_, v| !v.is_empty());
 
-        // Stamp every symbol with the file path and insert.
+        let mut names = Vec::with_capacity(symbols.len());
+        let mut seen = std::collections::HashSet::with_capacity(symbols.len());
         for sym in &mut symbols {
             sym.file = file.to_string();
         }
         for sym in symbols {
+            if seen.insert(sym.name.clone()) {
+                names.push(sym.name.clone());
+            }
             self.symbols.entry(sym.name.clone()).or_default().push(sym);
+        }
+        if !names.is_empty() {
+            self.file_symbols.insert(file.to_string(), names);
         }
     }
 
@@ -68,6 +85,10 @@ impl SymbolIndex {
 
     /// Record a reference to a symbol.
     pub fn add_reference(&mut self, name: &str, file: &str, line: usize, column: usize) {
+        let f_refs = self.file_references.entry(file.to_string()).or_default();
+        if !f_refs.iter().any(|n| n == name) {
+            f_refs.push(name.to_string());
+        }
         self.references
             .entry(name.to_string())
             .or_default()
@@ -92,16 +113,28 @@ impl SymbolIndex {
             .find_map(|s| s.documentation.clone())
     }
 
-    /// Remove all symbols and references for a file.
+    /// Remove all symbols and references for a file in O(file_entries).
     pub fn remove_file(&mut self, file: &str) {
-        for entries in self.symbols.values_mut() {
-            entries.retain(|s| s.file != file);
+        if let Some(old_names) = self.file_symbols.remove(file) {
+            for name in old_names {
+                if let Some(entries) = self.symbols.get_mut(&name) {
+                    entries.retain(|s| s.file != file);
+                    if entries.is_empty() {
+                        self.symbols.remove(&name);
+                    }
+                }
+            }
         }
-        self.symbols.retain(|_, v| !v.is_empty());
-        for refs in self.references.values_mut() {
-            refs.retain(|r| r.file != file);
+        if let Some(old_refs) = self.file_references.remove(file) {
+            for name in old_refs {
+                if let Some(refs) = self.references.get_mut(&name) {
+                    refs.retain(|r| r.file != file);
+                    if refs.is_empty() {
+                        self.references.remove(&name);
+                    }
+                }
+            }
         }
-        self.references.retain(|_, v| !v.is_empty());
     }
 
     /// Total number of indexed symbol definitions.
