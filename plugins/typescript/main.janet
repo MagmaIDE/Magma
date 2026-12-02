@@ -9,13 +9,19 @@
   (dofile (string dir "/task_parser.janet")))
 
 # Attach Tailwind CSS language server alongside tsserver in Tailwind projects.
+# Uses O(1) WorkspaceModel facets when available to avoid per-open disk scans.
 (event/on "buffer-created"
   (fn [data]
     (when-let [buf (get data :buffer)]
       (def path (or (buffer/path buf) ""))
-      (when (or (string/has-suffix? ".tsx" path) (string/has-suffix? ".ts" path))
-        (def fws (project/detect-frameworks))
-        (when (some |(= (get $ :id) "tailwindcss") fws)
+      (when (and (not= (project/root-kind path) :excluded)
+                 (or (string/has-suffix? ".tsx" path) (string/has-suffix? ".ts" path)))
+        (def mod (project/module-for-path path))
+        (def has-tw
+          (if mod
+            (has-value? (get mod :facets @[]) "tailwindcss")
+            (some |(= (get $ :id) "tailwindcss") (project/detect-frameworks))))
+        (when has-tw
           (lsp/attach-buffer buf "tailwindcss"))))))
 
 # ── Major mode ───────────────────────────────────────────────────────────────

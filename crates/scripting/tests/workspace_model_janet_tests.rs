@@ -14,6 +14,7 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(dir.join("src")).unwrap();
             std::fs::create_dir_all(dir.join("tests")).unwrap();
+            std::fs::create_dir_all(dir.join("target")).unwrap();
             std::fs::create_dir_all(dir.join("web/src")).unwrap();
             std::fs::write(
                 dir.join("Cargo.toml"),
@@ -55,6 +56,37 @@ mod tests {
 
             scripting::eval("(semantic/set-dumb-mode false)");
             assert!(!AnalysisService::is_dumb_mode(&mut ed));
+
+            // Verify lsp_attach caches the module-scoped route on buffer-created
+            // and skips :excluded paths.
+            scripting::eval(
+                r#"(language/define {:id "typescript" :extensions ["tsx" "ts"]})"#,
+            );
+            let web_file = format!("{root}/web/src/App.tsx");
+            let buf = ed.create_buffer_from_str(&web_file, "export const App = () => null;\n");
+            ed.buffers.get(buf).unwrap().lock().unwrap().path = Some(web_file.clone());
+            scripting::eval(&format!(
+                r#"(event/emit "buffer-created" {{"buffer-id" "{buf}" "path" "{web_file}"}})"#
+            ));
+            ed.dispatch_events_scoped();
+            let cached_key = scripting::eval_result(&format!(
+                r#"(get (lsp-attach/route-for-buffer {buf}) :server-key)"#
+            ))
+            .unwrap();
+            assert_eq!(cached_key, format!("\"{root}/web::typescript\""));
+
+            let excluded_file = format!("{root}/target/generated.tsx");
+            let excl_buf = ed.create_buffer_from_str(&excluded_file, "export const x = 1;\n");
+            ed.buffers.get(excl_buf).unwrap().lock().unwrap().path = Some(excluded_file.clone());
+            scripting::eval(&format!(
+                r#"(event/emit "buffer-created" {{"buffer-id" "{excl_buf}" "path" "{excluded_file}"}})"#
+            ));
+            ed.dispatch_events_scoped();
+            let excl_route = scripting::eval_result(&format!(
+                r#"(lsp-attach/route-for-buffer {excl_buf})"#
+            ))
+            .unwrap();
+            assert_eq!(excl_route, "nil");
 
             let _ = std::fs::remove_dir_all(&dir);
         });

@@ -16,6 +16,7 @@
 # (servers-offer-install).
 
 (var *lang-lsp-specs* @{})
+(var *buffer-lsp-routes* @{})
 
 (defn lsp/register-language-spec
   "Record `lang`'s launch policy.  Spec keys: :markers (project-root file
@@ -75,21 +76,33 @@
       (put *lsp-servers* lang :starting)
       (lsp/start lang cmd ;(resolve-args lang)))))
 
+(defn lsp-attach/route-for-buffer
+  "Return the cached module-scoped LSP route table for `buf-id`, or nil."
+  [buf-id]
+  (get *buffer-lsp-routes* buf-id))
+
 (defn- attach-buffer
   "Track the buffer's language and start its server when the buffer's
    location calls for one."
   [buf-id]
   (def path (or (buffer/path buf-id) ""))
-  (def lang (language-for-path path))
-  (when lang
-    (put *buffer-languages* buf-id lang)
-    (def spec (spec-for lang))
-    (when spec
-      (def markers (get spec :markers @[]))
-      (cond
-        (or (empty? markers) (get spec :single-file false)) (ensure-server lang)
-        (marker-upstream? path markers) (ensure-server lang))))
-  (send-did-open buf-id))
+  (unless (= (project/root-kind path) :excluded)
+    (def lang (language-for-path path))
+    (when lang
+      (put *buffer-languages* buf-id lang)
+      (when (> (length path) 0)
+        (when-let [route (semantic/route-lsp path lang)]
+          (put *buffer-lsp-routes* buf-id route)))
+      (def spec (spec-for lang))
+      (when spec
+        (def markers (get spec :markers @[]))
+        (def mod (when (> (length path) 0) (project/module-for-path path)))
+        (def mod-root (when mod (get mod :root "")))
+        (cond
+          (or (empty? markers) (get spec :single-file false)) (ensure-server lang)
+          (and mod-root (> (length mod-root) 0) (marker-in-root? mod-root markers)) (ensure-server lang)
+          (marker-upstream? path markers) (ensure-server lang))))
+    (send-did-open buf-id)))
 
 (event/on "buffer-created" (fn [ev] (when-let [id (scan-number (get ev :buffer-id))] (attach-buffer id))))
 (event/on "buffer-focused" (fn [ev] (when-let [id (scan-number (get ev :buffer-id))] (attach-buffer id))))
@@ -97,10 +110,16 @@
 (event/on "project-opened"
   (fn [data]
     (def root (get data :root ""))
-    (when (> (length root) 0)
+    (def roots @[])
+    (when (> (length root) 0) (array/push roots root))
+    (each m (project/modules)
+      (def mr (get m :root ""))
+      (when (and (> (length mr) 0) (not (has-value? roots mr)))
+        (array/push roots mr)))
+    (each r roots
       (each lang (keys *lang-lsp-specs*)
         (def markers (get (spec-for lang) :markers @[]))
-        (when (and (not (empty? markers)) (marker-in-root? root markers))
+        (when (and (not (empty? markers)) (marker-in-root? r markers))
           (ensure-server lang))))))
 
 # One process, several languages: when a server-key group's first server

@@ -75,25 +75,34 @@
               "\"position\":{\"line\":" (get pos 0 0)
               ",\"character\":" (get pos 1 0) "}}"))))
 
+(defn- rust-lsp-ready? []
+  (if (semantic/dumb-mode?)
+    (do (editor/echo "Rust analysis is still indexing (dumb mode)" "info") false)
+    true))
+
 (command/define "rust-expand-macro"
   (fn [&]
-    (when-let [params (rust-lsp-doc-pos)]
-      (lsp/request "rust" "rust-analyzer/expandMacro" params))))
+    (when (rust-lsp-ready?)
+      (when-let [params (rust-lsp-doc-pos)]
+        (lsp/request "rust" "rust-analyzer/expandMacro" params)))))
 
 (command/define "rust-open-docs"
   (fn [&]
-    (when-let [params (rust-lsp-doc-pos)]
-      (lsp/request "rust" "rust-analyzer/openDocs" params))))
+    (when (rust-lsp-ready?)
+      (when-let [params (rust-lsp-doc-pos)]
+        (lsp/request "rust" "rust-analyzer/openDocs" params)))))
 
 (command/define "rust-parent-module"
   (fn [&]
-    (when-let [params (rust-lsp-doc-pos)]
-      (lsp/request "rust" "rust-analyzer/parentModule" params))))
+    (when (rust-lsp-ready?)
+      (when-let [params (rust-lsp-doc-pos)]
+        (lsp/request "rust" "rust-analyzer/parentModule" params)))))
 
 (command/define "rust-reload-workspace"
   (fn [&]
-    (lsp/request "rust" "rust-analyzer/reloadWorkspace" "null")
-    (editor/echo "Reloading Cargo workspace…")))
+    (when (rust-lsp-ready?)
+      (lsp/request "rust" "rust-analyzer/reloadWorkspace" "null")
+      (editor/echo "Reloading Cargo workspace…"))))
 
 (command/define "rust-run-test-at-cursor"
   (fn [&]
