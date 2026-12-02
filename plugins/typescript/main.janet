@@ -1,12 +1,26 @@
 # TypeScript plugin entry — evaluated once at enable time with the plugin's
-# capability context active, so every handler registered here carries
-# those capabilities when it later fires.
+# capability context active.
 
-(semantic/register-provider "typescript" "treesitter")
-(semantic/register-provider "typescript" "lsp")
+(defn- ts-counterpart-path [path]
+  (var target nil)
+  (each [src dst] [[".test.tsx" ".tsx"] [".spec.tsx" ".tsx"]
+                   [".test.ts" ".ts"] [".spec.ts" ".ts"]
+                   [".tsx" ".test.tsx"] [".ts" ".test.ts"]]
+    (when (string/has-suffix? src path)
+      (set target (string (string/slice path 0 (- (length path) (length src))) dst))
+      (break)))
+  target)
 
-(when-let [dir (dyn :magma/plugin-dir)]
-  (dofile (string dir "/task_parser.janet")))
+(language/setup-plugin
+  {:id "typescript"
+   :formatter {:command "npx" :args @["prettier" "--stdin-filepath" "dummy.ts"]}
+   :task-parser {:id "js-ts-toolchain"
+                 :matcher @["npm" "npx" "pnpm" "tsc" "vitest" "jest" "eslint"]}
+   :doctor {:label "TypeScript"
+            :tools ["node" "npm" "pnpm" "tsc" "typescript-language-server" "prettier" "eslint"]}
+   :counterpart {:fn ts-counterpart-path
+                 :err "Current buffer is not a .ts/.tsx file"}
+   :test-at-cursor {:err "No test()/it() call found at or above cursor"}})
 
 # Attach Tailwind CSS language server alongside tsserver in Tailwind projects.
 # Uses O(1) WorkspaceModel facets when available to avoid per-open disk scans.
@@ -23,21 +37,6 @@
             (some |(= (get $ :id) "tailwindcss") (project/detect-frameworks))))
         (when has-tw
           (lsp/attach-buffer buf "tailwindcss"))))))
-
-# ── Major mode ───────────────────────────────────────────────────────────────
-
-(major-mode/define "typescript-mode"
-  {:parent "prog"
-   :layers [:typescript-mode]
-   :setup (fn []
-            (def width (option/get "typescript-indent-width"))
-            (option/set-local "tab-width" width)
-            (option/set-local "indent-width" width))})
-
-# ── Formatting ───────────────────────────────────────────────────────────────
-
-(formatter/register "typescript"
-  {:command "npx" :args @["prettier" "--stdin-filepath" "dummy.ts"]})
 
 # ── Test detection (Vitest / Jest / Node test) & run-gutter ──────────────────
 
@@ -66,58 +65,8 @@
   (fn [trimmed _lines _idx] (ts-extract-test trimmed))
   (fn [_buf _line name] (ts-run-single-test name)))
 
-# ── TypeScript IDE commands ──────────────────────────────────────────────────
-
-(defn- ts-counterpart-path [path]
-  (var target nil)
-  (each [src dst] [[".test.tsx" ".tsx"] [".spec.tsx" ".tsx"]
-                   [".test.ts" ".ts"] [".spec.ts" ".ts"]
-                   [".tsx" ".test.tsx"] [".ts" ".test.ts"]]
-    (when (string/has-suffix? src path)
-      (set target (string (string/slice path 0 (- (length path) (length src))) dst))
-      (break)))
-  target)
-
-(command/define "typescript-toggle-test-file"
-  (fn [&]
-    (when-let [buf (buffer/current)]
-      (when-let [path (buffer/path buf)]
-        (if-let [target (ts-counterpart-path path)]
-          (command/run "open-file" :path target)
-          (editor/echo "Current buffer is not a .ts/.tsx file" "error"))))))
-
-(command/define "typescript-run-test-at-cursor"
-  (fn [&]
-    (when-let [buf (buffer/current)]
-      (def lines (string/split "\n" (buffer/slice buf 0 (buffer/len buf))))
-      (var i (min (buffer/line-of buf (or (buffer/cursor buf) 0))
-                  (max 0 (- (length lines) 1))))
-      (var target nil)
-      (while (>= i 0)
-        (when-let [name (ts-extract-test (string/trim (get lines i "")))]
-          (set target name)
-          (break))
-        (-- i))
-      (if target
-        (ts-run-single-test target)
-        (editor/echo "No test()/it() call found at or above cursor" "error")))))
-
 (command/define "typescript-typecheck"
   (fn [&]
     (task/run "tsc --noEmit" "npx" @["tsc" "--noEmit"])))
 
-(command/define "typescript-doctor"
-  (fn [&]
-    (def tools ["node" "npm" "pnpm" "tsc" "typescript-language-server" "prettier" "eslint"])
-    (def parts @[])
-    (each t tools
-      (array/push parts (string t ":" (if (toolchain/find-extended t) "ok" "missing"))))
-    (editor/echo (string "TypeScript doctor — " (string/join parts "  ")))))
-
-# ── Mode keybindings ─────────────────────────────────────────────────────────
-
-(keymap/set "g t" "lsp-type-definition" :typescript-mode)
-(keymap/set "g i" "lsp-implementation" :typescript-mode)
-(keymap/set "space c a" "typescript-toggle-test-file" :typescript-mode)
-(keymap/set "space c t" "typescript-run-test-at-cursor" :typescript-mode)
 (keymap/set "space c c" "typescript-typecheck" :typescript-mode)

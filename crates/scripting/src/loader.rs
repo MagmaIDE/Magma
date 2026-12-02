@@ -385,6 +385,10 @@ pub fn init_vm() {
         "builtins/language.janet",
         include_str!("../../../builtins/language.janet"),
     );
+    load_builtin(
+        "builtins/lang_plugin.janet",
+        include_str!("../../../builtins/lang_plugin.janet"),
+    );
     // The manifest pipeline (plugin/define) references these at compile
     // time, so they must exist before plugin_system.janet loads.
     load_builtin(

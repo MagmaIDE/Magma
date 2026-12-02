@@ -1,29 +1,15 @@
 # Rust plugin entry — evaluated once at enable time with the plugin's
-# capability context active, so every handler registered here carries
-# those capabilities when it later fires.
-
-(semantic/register-provider "rust" "treesitter")
-(semantic/register-provider "rust" "lsp")
-
-(when-let [dir (dyn :magma/plugin-dir)]
-  (dofile (string dir "/task_parser.janet")))
-
-# ── Major mode ───────────────────────────────────────────────────────────────
-
-(major-mode/define "rust-mode"
-  {:parent "prog"
-   :layers [:rust-mode]
-   :setup (fn []
-            (def width (option/get "rust-indent-width"))
-            (option/set-local "tab-width" width)
-            (option/set-local "indent-width" width))})
-
-# ── Formatting ───────────────────────────────────────────────────────────────
+# capability context active.
 
 (let [ed (option/get "rust-formatter-edition")]
-  (formatter/register "rust"
-    {:command "rustfmt"
-     :args (if (and ed (> (length ed) 0)) @["--edition" ed] @[])}))
+  (language/setup-plugin
+    {:id "rust"
+     :formatter {:command "rustfmt"
+                 :args (if (and ed (> (length ed) 0)) @["--edition" ed] @[])}
+     :task-parser {:id "rust-cargo" :matcher "cargo"}
+     :doctor {:label "Rust"
+              :tools ["cargo" "rustc" "rust-analyzer" "rustfmt" "cargo-clippy" "codelldb"]}
+     :test-at-cursor {:err "No #[test] function found at or above cursor"}}))
 
 # ── Test detection & run-gutter ──────────────────────────────────────────────
 
@@ -104,36 +90,5 @@
       (lsp/request "rust" "rust-analyzer/reloadWorkspace" "null")
       (editor/echo "Reloading Cargo workspace…"))))
 
-(command/define "rust-run-test-at-cursor"
-  (fn [&]
-    (when-let [buf (buffer/current)]
-      (def text (buffer/slice buf 0 (buffer/len buf)))
-      (def lines (string/split "\n" text))
-      (def cur-line (buffer/line-of buf (or (buffer/cursor buf) 0)))
-      (var target nil)
-      (var i (min cur-line (max 0 (- (length lines) 1))))
-      (while (>= i 0)
-        (when-let [name (rust-test-on-line (string/trim (get lines i "")) lines i)]
-          (set target name)
-          (break))
-        (-- i))
-      (if target
-        (rust-run-single-test target)
-        (editor/echo "No #[test] function found at or above cursor" "error")))))
-
-(command/define "rust-doctor"
-  (fn [&]
-    (def tools ["cargo" "rustc" "rust-analyzer" "rustfmt" "cargo-clippy" "codelldb"])
-    (def parts @[])
-    (each t tools
-      (def found (toolchain/find-extended t))
-      (array/push parts (string t ":" (if found "ok" "missing"))))
-    (editor/echo (string "Rust doctor — " (string/join parts "  ")))))
-
-# ── Mode keybindings ─────────────────────────────────────────────────────────
-
-(keymap/set "g t" "lsp-type-definition" :rust-mode)
-(keymap/set "g i" "lsp-implementation" :rust-mode)
 (keymap/set "space c e" "rust-expand-macro" :rust-mode)
-(keymap/set "space c t" "rust-run-test-at-cursor" :rust-mode)
 (keymap/set "space c r" "rust-reload-workspace" :rust-mode)

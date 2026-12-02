@@ -1,13 +1,13 @@
 # Go language configuration.  Users override these in their init.janet.
 
-(option/set "go-indent-width" "4")
-(option/set "go-indent-style" "tab")
-(option/set "go-comment-prefix" "// ")
-(option/set "go-lsp-command" "gopls")
+(option/set-default "go-indent-width" "4")
+(option/set-default "go-indent-style" "tab")
+(option/set-default "go-comment-prefix" "// ")
+(option/set-default "go-lsp-command" "gopls")
 
 # gopls startup options (JSON): enable semantic tokens, inlay hints,
 # staticcheck, placeholders, and common static analyses.
-(option/set "go-lsp-init-options"
+(option/set-default "go-lsp-init-options"
   (string "{\"semanticTokens\":true,"
           "\"staticcheck\":true,"
           "\"usePlaceholders\":true,"
@@ -21,4 +21,4 @@
           "\"rangeVariableTypes\":true}}"))
 
 # Format with goimports/gofmt before every save of a Go buffer
-(option/set "go-format-on-save" "false")
+(option/set-default "go-format-on-save" "false")
