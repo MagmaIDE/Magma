@@ -9,9 +9,11 @@ hardcoded glyph reference in the shell.
 
 ## 1. Design language
 
-**Canvas.** Every icon is drawn on a 24×24 grid with a 3px safe margin — an
-18×18 content box (coordinates 3..21). The 24px masters scale down to the
-render sizes (14/16/18/20px) without redesign.
+**Canvas.** Interface and file marks are drawn on a 24×24 grid with a 3px
+safe margin — an 18×18 content box (coordinates 3..21). Third-party
+technology marks keep their native square viewBox (128×128 from
+techicons.dev). All masters scale down to the render sizes (14/16/18/20px)
+without redesign.
 
 **Two families, one system.**
 
@@ -20,11 +22,11 @@ render sizes (14/16/18/20px) without redesign.
 | Interface (`assets/icons/ui/`) | 2px stroke, round caps/joins, no fill | toolbars, rails, docks, panels, dialogs |
 | File marks (`assets/icons/file/`) | filled silhouettes with cutout detail | file explorer, tabs, breadcrumbs |
 
-Technology logos (`assets/icons/tech/`) are single-color marks from
-simple-icons, plus a few from other open icon sets for technologies
-simple-icons lacks (see `assets/icons/ATTRIBUTION.md`); they slot into the
-file-mark family unchanged. Every technology uses its `tech/` mark — the
-`file/` family is only for generic kinds and formats.
+Technology logos (`assets/icons/tech/`) are the original full-color marks from
+techicons.dev, plus a few from other open icon sets (see
+`assets/icons/ATTRIBUTION.md`); they slot into the file-mark family unchanged.
+Every technology uses its `tech/` mark — the `file/` family is only for
+generic kinds and formats.
 
 **Stroke grammar.** 2px strokes land on integer coordinates (a stroke at x=5
 covers 4..6). Diagonals are 45°. Corners use the rx=4 family; circles are
@@ -45,15 +47,11 @@ flap, page fold corner).
 **Color rule.** Interface icons and original file marks never contain
 final colors — they are tinted with a semantic token at render time
 (`icon-*` keys; themes may override any of them). Technology marks
-(`tech/…`) are the one deliberate exception: each carries its official
-brand hex baked into the asset (simple-icons publishes it) and renders
-untinted via the `"brand"` color key, identical on dark and light themes —
-with two documented caveats: marks whose official color is pure black
-(Rust, Markdown, OpenJDK, GitHub, Angular, Bun, Next.js, Spring) keep the
-theme's `icon-primary` tint so they stay visible, and the non-simple-icons
-marks (Janet, Cargo, C#, F#, Objective-C, Mojo, Groovy, PowerShell, JSON,
-YAML, TOML) are normalized to black and tinted with identity-hue keys
-(`icon-<technology>`) that themes can override.
+(`tech/…`) are the one deliberate exception: they carry their original brand
+colors and can render untinted via the `"brand"` color key, identical on dark
+and light themes. Pure-black marks (Rust, Markdown, GitHub, Next.js) rely on
+the default pack's theme tint to stay visible on dark surfaces; any mark may
+be tinted by an `icon-<technology>` key, which themes can override.
 
 **Naming.** kebab-case, one concept per name (`source-control`, not `git-2`).
 Compound concepts get their own mark instead of stacking decorations.
@@ -92,7 +90,8 @@ change, no restart.
 ## 3. Architecture
 
 ```
-assets/icons/{ui,file,tech}/*.svg     — 24×24 masters (no colors baked in)
+assets/icons/{ui,file}/*.svg          — 24×24 original masters (no baked colors)
+assets/icons/tech/*.svg               — full-color technology marks
 assets/icons/tools/gen_icons.py       — regenerates ui+file and the Rust index
 crates/icons (IconKind, IconPack)     — resolution: name/extension/dir → kind
 crates/slint-shell/src/icons_assets.rs — generated include_str! registry

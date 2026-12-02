@@ -4,200 +4,1000 @@
 // lives in the shell; this is the single source of asset names.
 pub static ASSETS: &[(&str, &str)] = &[
     // ── ui ──
-    ("ui/agent", include_str!("../../../assets/icons/ui/agent.svg")),
+    (
+        "ui/agent",
+        include_str!("../../../assets/icons/ui/agent.svg"),
+    ),
     ("ui/back", include_str!("../../../assets/icons/ui/back.svg")),
     ("ui/bell", include_str!("../../../assets/icons/ui/bell.svg")),
-    ("ui/branch", include_str!("../../../assets/icons/ui/branch.svg")),
-    ("ui/breakpoint", include_str!("../../../assets/icons/ui/breakpoint.svg")),
-    ("ui/build", include_str!("../../../assets/icons/ui/build.svg")),
-    ("ui/call-stack", include_str!("../../../assets/icons/ui/call-stack.svg")),
+    (
+        "ui/branch",
+        include_str!("../../../assets/icons/ui/branch.svg"),
+    ),
+    (
+        "ui/breakpoint",
+        include_str!("../../../assets/icons/ui/breakpoint.svg"),
+    ),
+    (
+        "ui/build",
+        include_str!("../../../assets/icons/ui/build.svg"),
+    ),
+    (
+        "ui/call-stack",
+        include_str!("../../../assets/icons/ui/call-stack.svg"),
+    ),
     ("ui/chat", include_str!("../../../assets/icons/ui/chat.svg")),
-    ("ui/check", include_str!("../../../assets/icons/ui/check.svg")),
-    ("ui/chevron-down", include_str!("../../../assets/icons/ui/chevron-down.svg")),
-    ("ui/chevron-right", include_str!("../../../assets/icons/ui/chevron-right.svg")),
-    ("ui/chevron-up", include_str!("../../../assets/icons/ui/chevron-up.svg")),
-    ("ui/clock", include_str!("../../../assets/icons/ui/clock.svg")),
-    ("ui/close", include_str!("../../../assets/icons/ui/close.svg")),
-    ("ui/collapse", include_str!("../../../assets/icons/ui/collapse.svg")),
-    ("ui/commit", include_str!("../../../assets/icons/ui/commit.svg")),
-    ("ui/connection", include_str!("../../../assets/icons/ui/connection.svg")),
+    (
+        "ui/check",
+        include_str!("../../../assets/icons/ui/check.svg"),
+    ),
+    (
+        "ui/chevron-down",
+        include_str!("../../../assets/icons/ui/chevron-down.svg"),
+    ),
+    (
+        "ui/chevron-right",
+        include_str!("../../../assets/icons/ui/chevron-right.svg"),
+    ),
+    (
+        "ui/chevron-up",
+        include_str!("../../../assets/icons/ui/chevron-up.svg"),
+    ),
+    (
+        "ui/clock",
+        include_str!("../../../assets/icons/ui/clock.svg"),
+    ),
+    (
+        "ui/close",
+        include_str!("../../../assets/icons/ui/close.svg"),
+    ),
+    (
+        "ui/collapse",
+        include_str!("../../../assets/icons/ui/collapse.svg"),
+    ),
+    (
+        "ui/commit",
+        include_str!("../../../assets/icons/ui/commit.svg"),
+    ),
+    (
+        "ui/connection",
+        include_str!("../../../assets/icons/ui/connection.svg"),
+    ),
     ("ui/copy", include_str!("../../../assets/icons/ui/copy.svg")),
-    ("ui/database", include_str!("../../../assets/icons/ui/database.svg")),
-    ("ui/debug", include_str!("../../../assets/icons/ui/debug.svg")),
+    (
+        "ui/database",
+        include_str!("../../../assets/icons/ui/database.svg"),
+    ),
+    (
+        "ui/debug",
+        include_str!("../../../assets/icons/ui/debug.svg"),
+    ),
     ("ui/dot", include_str!("../../../assets/icons/ui/dot.svg")),
-    ("ui/error", include_str!("../../../assets/icons/ui/error.svg")),
-    ("ui/expand", include_str!("../../../assets/icons/ui/expand.svg")),
-    ("ui/external", include_str!("../../../assets/icons/ui/external.svg")),
+    (
+        "ui/error",
+        include_str!("../../../assets/icons/ui/error.svg"),
+    ),
+    (
+        "ui/expand",
+        include_str!("../../../assets/icons/ui/expand.svg"),
+    ),
+    (
+        "ui/external",
+        include_str!("../../../assets/icons/ui/external.svg"),
+    ),
     ("ui/eye", include_str!("../../../assets/icons/ui/eye.svg")),
     ("ui/file", include_str!("../../../assets/icons/ui/file.svg")),
-    ("ui/files", include_str!("../../../assets/icons/ui/files.svg")),
-    ("ui/filter", include_str!("../../../assets/icons/ui/filter.svg")),
-    ("ui/folder", include_str!("../../../assets/icons/ui/folder.svg")),
-    ("ui/folder-open", include_str!("../../../assets/icons/ui/folder-open.svg")),
-    ("ui/forward", include_str!("../../../assets/icons/ui/forward.svg")),
+    (
+        "ui/files",
+        include_str!("../../../assets/icons/ui/files.svg"),
+    ),
+    (
+        "ui/filter",
+        include_str!("../../../assets/icons/ui/filter.svg"),
+    ),
+    (
+        "ui/folder",
+        include_str!("../../../assets/icons/ui/folder.svg"),
+    ),
+    (
+        "ui/folder-open",
+        include_str!("../../../assets/icons/ui/folder-open.svg"),
+    ),
+    (
+        "ui/forward",
+        include_str!("../../../assets/icons/ui/forward.svg"),
+    ),
     ("ui/info", include_str!("../../../assets/icons/ui/info.svg")),
     ("ui/key", include_str!("../../../assets/icons/ui/key.svg")),
-    ("ui/layout", include_str!("../../../assets/icons/ui/layout.svg")),
-    ("ui/minus", include_str!("../../../assets/icons/ui/minus.svg")),
+    (
+        "ui/layout",
+        include_str!("../../../assets/icons/ui/layout.svg"),
+    ),
+    (
+        "ui/minus",
+        include_str!("../../../assets/icons/ui/minus.svg"),
+    ),
     ("ui/more", include_str!("../../../assets/icons/ui/more.svg")),
-    ("ui/new-file", include_str!("../../../assets/icons/ui/new-file.svg")),
-    ("ui/new-folder", include_str!("../../../assets/icons/ui/new-folder.svg")),
-    ("ui/output", include_str!("../../../assets/icons/ui/output.svg")),
-    ("ui/pause", include_str!("../../../assets/icons/ui/pause.svg")),
+    (
+        "ui/new-file",
+        include_str!("../../../assets/icons/ui/new-file.svg"),
+    ),
+    (
+        "ui/new-folder",
+        include_str!("../../../assets/icons/ui/new-folder.svg"),
+    ),
+    (
+        "ui/output",
+        include_str!("../../../assets/icons/ui/output.svg"),
+    ),
+    (
+        "ui/pause",
+        include_str!("../../../assets/icons/ui/pause.svg"),
+    ),
     ("ui/pin", include_str!("../../../assets/icons/ui/pin.svg")),
-    ("ui/plugins", include_str!("../../../assets/icons/ui/plugins.svg")),
+    (
+        "ui/plugins",
+        include_str!("../../../assets/icons/ui/plugins.svg"),
+    ),
     ("ui/plus", include_str!("../../../assets/icons/ui/plus.svg")),
-    ("ui/problems", include_str!("../../../assets/icons/ui/problems.svg")),
+    (
+        "ui/problems",
+        include_str!("../../../assets/icons/ui/problems.svg"),
+    ),
     ("ui/pull", include_str!("../../../assets/icons/ui/pull.svg")),
     ("ui/push", include_str!("../../../assets/icons/ui/push.svg")),
-    ("ui/refresh", include_str!("../../../assets/icons/ui/refresh.svg")),
-    ("ui/replace", include_str!("../../../assets/icons/ui/replace.svg")),
-    ("ui/restart", include_str!("../../../assets/icons/ui/restart.svg")),
+    (
+        "ui/refresh",
+        include_str!("../../../assets/icons/ui/refresh.svg"),
+    ),
+    (
+        "ui/replace",
+        include_str!("../../../assets/icons/ui/replace.svg"),
+    ),
+    (
+        "ui/restart",
+        include_str!("../../../assets/icons/ui/restart.svg"),
+    ),
     ("ui/run", include_str!("../../../assets/icons/ui/run.svg")),
     ("ui/save", include_str!("../../../assets/icons/ui/save.svg")),
-    ("ui/search", include_str!("../../../assets/icons/ui/search.svg")),
+    (
+        "ui/search",
+        include_str!("../../../assets/icons/ui/search.svg"),
+    ),
     ("ui/send", include_str!("../../../assets/icons/ui/send.svg")),
-    ("ui/services", include_str!("../../../assets/icons/ui/services.svg")),
-    ("ui/settings", include_str!("../../../assets/icons/ui/settings.svg")),
-    ("ui/source-control", include_str!("../../../assets/icons/ui/source-control.svg")),
-    ("ui/split", include_str!("../../../assets/icons/ui/split.svg")),
-    ("ui/split-down", include_str!("../../../assets/icons/ui/split-down.svg")),
-    ("ui/split-right", include_str!("../../../assets/icons/ui/split-right.svg")),
-    ("ui/step-into", include_str!("../../../assets/icons/ui/step-into.svg")),
-    ("ui/step-out", include_str!("../../../assets/icons/ui/step-out.svg")),
-    ("ui/step-over", include_str!("../../../assets/icons/ui/step-over.svg")),
+    (
+        "ui/services",
+        include_str!("../../../assets/icons/ui/services.svg"),
+    ),
+    (
+        "ui/settings",
+        include_str!("../../../assets/icons/ui/settings.svg"),
+    ),
+    (
+        "ui/source-control",
+        include_str!("../../../assets/icons/ui/source-control.svg"),
+    ),
+    (
+        "ui/split",
+        include_str!("../../../assets/icons/ui/split.svg"),
+    ),
+    (
+        "ui/split-down",
+        include_str!("../../../assets/icons/ui/split-down.svg"),
+    ),
+    (
+        "ui/split-right",
+        include_str!("../../../assets/icons/ui/split-right.svg"),
+    ),
+    (
+        "ui/step-into",
+        include_str!("../../../assets/icons/ui/step-into.svg"),
+    ),
+    (
+        "ui/step-out",
+        include_str!("../../../assets/icons/ui/step-out.svg"),
+    ),
+    (
+        "ui/step-over",
+        include_str!("../../../assets/icons/ui/step-over.svg"),
+    ),
     ("ui/stop", include_str!("../../../assets/icons/ui/stop.svg")),
     ("ui/sync", include_str!("../../../assets/icons/ui/sync.svg")),
-    ("ui/terminal", include_str!("../../../assets/icons/ui/terminal.svg")),
-    ("ui/trash", include_str!("../../../assets/icons/ui/trash.svg")),
-    ("ui/variables", include_str!("../../../assets/icons/ui/variables.svg")),
-    ("ui/warning", include_str!("../../../assets/icons/ui/warning.svg")),
-    ("ui/watch", include_str!("../../../assets/icons/ui/watch.svg")),
-    ("ui/window-maximize", include_str!("../../../assets/icons/ui/window-maximize.svg")),
-    ("ui/window-minimize", include_str!("../../../assets/icons/ui/window-minimize.svg")),
-    ("ui/window-restore", include_str!("../../../assets/icons/ui/window-restore.svg")),
+    (
+        "ui/terminal",
+        include_str!("../../../assets/icons/ui/terminal.svg"),
+    ),
+    (
+        "ui/trash",
+        include_str!("../../../assets/icons/ui/trash.svg"),
+    ),
+    (
+        "ui/variables",
+        include_str!("../../../assets/icons/ui/variables.svg"),
+    ),
+    (
+        "ui/warning",
+        include_str!("../../../assets/icons/ui/warning.svg"),
+    ),
+    (
+        "ui/watch",
+        include_str!("../../../assets/icons/ui/watch.svg"),
+    ),
+    (
+        "ui/window-maximize",
+        include_str!("../../../assets/icons/ui/window-maximize.svg"),
+    ),
+    (
+        "ui/window-minimize",
+        include_str!("../../../assets/icons/ui/window-minimize.svg"),
+    ),
+    (
+        "ui/window-restore",
+        include_str!("../../../assets/icons/ui/window-restore.svg"),
+    ),
     // ── file ──
-    ("file/archive", include_str!("../../../assets/icons/file/archive.svg")),
-    ("file/binary", include_str!("../../../assets/icons/file/binary.svg")),
-    ("file/changelog", include_str!("../../../assets/icons/file/changelog.svg")),
-    ("file/config", include_str!("../../../assets/icons/file/config.svg")),
-    ("file/csv", include_str!("../../../assets/icons/file/csv.svg")),
-    ("file/diff", include_str!("../../../assets/icons/file/diff.svg")),
-    ("file/doc", include_str!("../../../assets/icons/file/doc.svg")),
-    ("file/env", include_str!("../../../assets/icons/file/env.svg")),
-    ("file/flask", include_str!("../../../assets/icons/file/flask.svg")),
-    ("file/folder-open-solid", include_str!("../../../assets/icons/file/folder-open-solid.svg")),
-    ("file/folder-solid", include_str!("../../../assets/icons/file/folder-solid.svg")),
-    ("file/globe", include_str!("../../../assets/icons/file/globe.svg")),
-    ("file/image", include_str!("../../../assets/icons/file/image.svg")),
-    ("file/license", include_str!("../../../assets/icons/file/license.svg")),
-    ("file/lock", include_str!("../../../assets/icons/file/lock.svg")),
-    ("file/log", include_str!("../../../assets/icons/file/log.svg")),
-    ("file/make", include_str!("../../../assets/icons/file/make.svg")),
-    ("file/markup", include_str!("../../../assets/icons/file/markup.svg")),
-    ("file/pdf", include_str!("../../../assets/icons/file/pdf.svg")),
-    ("file/protobuf", include_str!("../../../assets/icons/file/protobuf.svg")),
-    ("file/readme", include_str!("../../../assets/icons/file/readme.svg")),
-    ("file/sql", include_str!("../../../assets/icons/file/sql.svg")),
-    ("file/text", include_str!("../../../assets/icons/file/text.svg")),
+    (
+        "file/archive",
+        include_str!("../../../assets/icons/file/archive.svg"),
+    ),
+    (
+        "file/binary",
+        include_str!("../../../assets/icons/file/binary.svg"),
+    ),
+    (
+        "file/changelog",
+        include_str!("../../../assets/icons/file/changelog.svg"),
+    ),
+    (
+        "file/config",
+        include_str!("../../../assets/icons/file/config.svg"),
+    ),
+    (
+        "file/csv",
+        include_str!("../../../assets/icons/file/csv.svg"),
+    ),
+    (
+        "file/diff",
+        include_str!("../../../assets/icons/file/diff.svg"),
+    ),
+    (
+        "file/doc",
+        include_str!("../../../assets/icons/file/doc.svg"),
+    ),
+    (
+        "file/env",
+        include_str!("../../../assets/icons/file/env.svg"),
+    ),
+    (
+        "file/flask",
+        include_str!("../../../assets/icons/file/flask.svg"),
+    ),
+    (
+        "file/folder-open-solid",
+        include_str!("../../../assets/icons/file/folder-open-solid.svg"),
+    ),
+    (
+        "file/folder-solid",
+        include_str!("../../../assets/icons/file/folder-solid.svg"),
+    ),
+    (
+        "file/globe",
+        include_str!("../../../assets/icons/file/globe.svg"),
+    ),
+    (
+        "file/image",
+        include_str!("../../../assets/icons/file/image.svg"),
+    ),
+    (
+        "file/license",
+        include_str!("../../../assets/icons/file/license.svg"),
+    ),
+    (
+        "file/lock",
+        include_str!("../../../assets/icons/file/lock.svg"),
+    ),
+    (
+        "file/log",
+        include_str!("../../../assets/icons/file/log.svg"),
+    ),
+    (
+        "file/make",
+        include_str!("../../../assets/icons/file/make.svg"),
+    ),
+    (
+        "file/markup",
+        include_str!("../../../assets/icons/file/markup.svg"),
+    ),
+    (
+        "file/pdf",
+        include_str!("../../../assets/icons/file/pdf.svg"),
+    ),
+    (
+        "file/protobuf",
+        include_str!("../../../assets/icons/file/protobuf.svg"),
+    ),
+    (
+        "file/readme",
+        include_str!("../../../assets/icons/file/readme.svg"),
+    ),
+    (
+        "file/sql",
+        include_str!("../../../assets/icons/file/sql.svg"),
+    ),
+    (
+        "file/text",
+        include_str!("../../../assets/icons/file/text.svg"),
+    ),
     // ── tech ──
-    ("tech/angular", include_str!("../../../assets/icons/tech/angular.svg")),
-    ("tech/ansible", include_str!("../../../assets/icons/tech/ansible.svg")),
-    ("tech/apacheflink", include_str!("../../../assets/icons/tech/apacheflink.svg")),
-    ("tech/apachegroovy", include_str!("../../../assets/icons/tech/apachegroovy.svg")),
-    ("tech/apachemaven", include_str!("../../../assets/icons/tech/apachemaven.svg")),
-    ("tech/bazel", include_str!("../../../assets/icons/tech/bazel.svg")),
-    ("tech/bun", include_str!("../../../assets/icons/tech/bun.svg")),
+    (
+        "tech/adonisjs",
+        include_str!("../../../assets/icons/tech/adonisjs.svg"),
+    ),
+    (
+        "tech/alpinejs",
+        include_str!("../../../assets/icons/tech/alpinejs.svg"),
+    ),
+    (
+        "tech/angular",
+        include_str!("../../../assets/icons/tech/angular.svg"),
+    ),
+    (
+        "tech/angularjs",
+        include_str!("../../../assets/icons/tech/angularjs.svg"),
+    ),
+    (
+        "tech/ansible",
+        include_str!("../../../assets/icons/tech/ansible.svg"),
+    ),
+    (
+        "tech/antdesign",
+        include_str!("../../../assets/icons/tech/antdesign.svg"),
+    ),
+    (
+        "tech/apacheflink",
+        include_str!("../../../assets/icons/tech/apacheflink.svg"),
+    ),
+    (
+        "tech/apachegroovy",
+        include_str!("../../../assets/icons/tech/apachegroovy.svg"),
+    ),
+    (
+        "tech/apachemaven",
+        include_str!("../../../assets/icons/tech/apachemaven.svg"),
+    ),
+    (
+        "tech/astro",
+        include_str!("../../../assets/icons/tech/astro.svg"),
+    ),
+    (
+        "tech/azuresqldatabase",
+        include_str!("../../../assets/icons/tech/azuresqldatabase.svg"),
+    ),
+    (
+        "tech/backbonejs",
+        include_str!("../../../assets/icons/tech/backbonejs.svg"),
+    ),
+    (
+        "tech/bazel",
+        include_str!("../../../assets/icons/tech/bazel.svg"),
+    ),
+    (
+        "tech/bootstrap",
+        include_str!("../../../assets/icons/tech/bootstrap.svg"),
+    ),
+    (
+        "tech/bulma",
+        include_str!("../../../assets/icons/tech/bulma.svg"),
+    ),
+    (
+        "tech/bun",
+        include_str!("../../../assets/icons/tech/bun.svg"),
+    ),
     ("tech/c", include_str!("../../../assets/icons/tech/c.svg")),
-    ("tech/cargo", include_str!("../../../assets/icons/tech/cargo.svg")),
-    ("tech/cargo-lock", include_str!("../../../assets/icons/tech/cargo-lock.svg")),
-    ("tech/clojure", include_str!("../../../assets/icons/tech/clojure.svg")),
-    ("tech/cmake", include_str!("../../../assets/icons/tech/cmake.svg")),
-    ("tech/cplusplus", include_str!("../../../assets/icons/tech/cplusplus.svg")),
-    ("tech/csharp", include_str!("../../../assets/icons/tech/csharp.svg")),
-    ("tech/css", include_str!("../../../assets/icons/tech/css.svg")),
-    ("tech/dart", include_str!("../../../assets/icons/tech/dart.svg")),
-    ("tech/deno", include_str!("../../../assets/icons/tech/deno.svg")),
-    ("tech/docker", include_str!("../../../assets/icons/tech/docker.svg")),
-    ("tech/dotnet", include_str!("../../../assets/icons/tech/dotnet.svg")),
-    ("tech/duckdb", include_str!("../../../assets/icons/tech/duckdb.svg")),
-    ("tech/elixir", include_str!("../../../assets/icons/tech/elixir.svg")),
-    ("tech/erlang", include_str!("../../../assets/icons/tech/erlang.svg")),
-    ("tech/fishshell", include_str!("../../../assets/icons/tech/fishshell.svg")),
-    ("tech/flutter", include_str!("../../../assets/icons/tech/flutter.svg")),
-    ("tech/fsharp", include_str!("../../../assets/icons/tech/fsharp.svg")),
-    ("tech/git", include_str!("../../../assets/icons/tech/git.svg")),
-    ("tech/github", include_str!("../../../assets/icons/tech/github.svg")),
-    ("tech/githubactions", include_str!("../../../assets/icons/tech/githubactions.svg")),
-    ("tech/gitlab", include_str!("../../../assets/icons/tech/gitlab.svg")),
-    ("tech/gnu", include_str!("../../../assets/icons/tech/gnu.svg")),
-    ("tech/gnubash", include_str!("../../../assets/icons/tech/gnubash.svg")),
+    (
+        "tech/cakephp",
+        include_str!("../../../assets/icons/tech/cakephp.svg"),
+    ),
+    (
+        "tech/cargo",
+        include_str!("../../../assets/icons/tech/cargo.svg"),
+    ),
+    (
+        "tech/cargo-lock",
+        include_str!("../../../assets/icons/tech/cargo-lock.svg"),
+    ),
+    (
+        "tech/cassandra",
+        include_str!("../../../assets/icons/tech/cassandra.svg"),
+    ),
+    (
+        "tech/clojure",
+        include_str!("../../../assets/icons/tech/clojure.svg"),
+    ),
+    (
+        "tech/cmake",
+        include_str!("../../../assets/icons/tech/cmake.svg"),
+    ),
+    (
+        "tech/codeigniter",
+        include_str!("../../../assets/icons/tech/codeigniter.svg"),
+    ),
+    (
+        "tech/cosmosdb",
+        include_str!("../../../assets/icons/tech/cosmosdb.svg"),
+    ),
+    (
+        "tech/couchdb",
+        include_str!("../../../assets/icons/tech/couchdb.svg"),
+    ),
+    (
+        "tech/cplusplus",
+        include_str!("../../../assets/icons/tech/cplusplus.svg"),
+    ),
+    (
+        "tech/csharp",
+        include_str!("../../../assets/icons/tech/csharp.svg"),
+    ),
+    (
+        "tech/css",
+        include_str!("../../../assets/icons/tech/css.svg"),
+    ),
+    (
+        "tech/cucumber",
+        include_str!("../../../assets/icons/tech/cucumber.svg"),
+    ),
+    (
+        "tech/cypressio",
+        include_str!("../../../assets/icons/tech/cypressio.svg"),
+    ),
+    (
+        "tech/dart",
+        include_str!("../../../assets/icons/tech/dart.svg"),
+    ),
+    (
+        "tech/deno",
+        include_str!("../../../assets/icons/tech/deno.svg"),
+    ),
+    (
+        "tech/django",
+        include_str!("../../../assets/icons/tech/django.svg"),
+    ),
+    (
+        "tech/djangorest",
+        include_str!("../../../assets/icons/tech/djangorest.svg"),
+    ),
+    (
+        "tech/docker",
+        include_str!("../../../assets/icons/tech/docker.svg"),
+    ),
+    (
+        "tech/doctrine",
+        include_str!("../../../assets/icons/tech/doctrine.svg"),
+    ),
+    (
+        "tech/dotnet",
+        include_str!("../../../assets/icons/tech/dotnet.svg"),
+    ),
+    (
+        "tech/dropwizard",
+        include_str!("../../../assets/icons/tech/dropwizard.svg"),
+    ),
+    (
+        "tech/duckdb",
+        include_str!("../../../assets/icons/tech/duckdb.svg"),
+    ),
+    (
+        "tech/electron",
+        include_str!("../../../assets/icons/tech/electron.svg"),
+    ),
+    (
+        "tech/elixir",
+        include_str!("../../../assets/icons/tech/elixir.svg"),
+    ),
+    (
+        "tech/ember",
+        include_str!("../../../assets/icons/tech/ember.svg"),
+    ),
+    (
+        "tech/erlang",
+        include_str!("../../../assets/icons/tech/erlang.svg"),
+    ),
+    (
+        "tech/express",
+        include_str!("../../../assets/icons/tech/express.svg"),
+    ),
+    (
+        "tech/fastapi",
+        include_str!("../../../assets/icons/tech/fastapi.svg"),
+    ),
+    (
+        "tech/fastify",
+        include_str!("../../../assets/icons/tech/fastify.svg"),
+    ),
+    (
+        "tech/faunadb",
+        include_str!("../../../assets/icons/tech/faunadb.svg"),
+    ),
+    (
+        "tech/feathersjs",
+        include_str!("../../../assets/icons/tech/feathersjs.svg"),
+    ),
+    (
+        "tech/fishshell",
+        include_str!("../../../assets/icons/tech/fishshell.svg"),
+    ),
+    (
+        "tech/flask",
+        include_str!("../../../assets/icons/tech/flask.svg"),
+    ),
+    (
+        "tech/flutter",
+        include_str!("../../../assets/icons/tech/flutter.svg"),
+    ),
+    (
+        "tech/foundation",
+        include_str!("../../../assets/icons/tech/foundation.svg"),
+    ),
+    (
+        "tech/fsharp",
+        include_str!("../../../assets/icons/tech/fsharp.svg"),
+    ),
+    (
+        "tech/gatsby",
+        include_str!("../../../assets/icons/tech/gatsby.svg"),
+    ),
+    (
+        "tech/git",
+        include_str!("../../../assets/icons/tech/git.svg"),
+    ),
+    (
+        "tech/github",
+        include_str!("../../../assets/icons/tech/github.svg"),
+    ),
+    (
+        "tech/githubactions",
+        include_str!("../../../assets/icons/tech/githubactions.svg"),
+    ),
+    (
+        "tech/gitlab",
+        include_str!("../../../assets/icons/tech/gitlab.svg"),
+    ),
+    (
+        "tech/gnu",
+        include_str!("../../../assets/icons/tech/gnu.svg"),
+    ),
+    (
+        "tech/gnubash",
+        include_str!("../../../assets/icons/tech/gnubash.svg"),
+    ),
     ("tech/go", include_str!("../../../assets/icons/tech/go.svg")),
-    ("tech/gradle", include_str!("../../../assets/icons/tech/gradle.svg")),
-    ("tech/graphql", include_str!("../../../assets/icons/tech/graphql.svg")),
-    ("tech/haskell", include_str!("../../../assets/icons/tech/haskell.svg")),
-    ("tech/html5", include_str!("../../../assets/icons/tech/html5.svg")),
-    ("tech/janet", include_str!("../../../assets/icons/tech/janet.svg")),
-    ("tech/javascript", include_str!("../../../assets/icons/tech/javascript.svg")),
-    ("tech/json", include_str!("../../../assets/icons/tech/json.svg")),
-    ("tech/julia", include_str!("../../../assets/icons/tech/julia.svg")),
-    ("tech/kotlin", include_str!("../../../assets/icons/tech/kotlin.svg")),
-    ("tech/kubernetes", include_str!("../../../assets/icons/tech/kubernetes.svg")),
-    ("tech/less", include_str!("../../../assets/icons/tech/less.svg")),
-    ("tech/lua", include_str!("../../../assets/icons/tech/lua.svg")),
-    ("tech/mariadb", include_str!("../../../assets/icons/tech/mariadb.svg")),
-    ("tech/markdown", include_str!("../../../assets/icons/tech/markdown.svg")),
-    ("tech/mojo", include_str!("../../../assets/icons/tech/mojo.svg")),
-    ("tech/mongodb", include_str!("../../../assets/icons/tech/mongodb.svg")),
-    ("tech/mysql", include_str!("../../../assets/icons/tech/mysql.svg")),
-    ("tech/nextdotjs", include_str!("../../../assets/icons/tech/nextdotjs.svg")),
-    ("tech/nginx", include_str!("../../../assets/icons/tech/nginx.svg")),
-    ("tech/nim", include_str!("../../../assets/icons/tech/nim.svg")),
-    ("tech/nodedotjs", include_str!("../../../assets/icons/tech/nodedotjs.svg")),
-    ("tech/npm", include_str!("../../../assets/icons/tech/npm.svg")),
-    ("tech/nuxt", include_str!("../../../assets/icons/tech/nuxt.svg")),
-    ("tech/objectivec", include_str!("../../../assets/icons/tech/objectivec.svg")),
-    ("tech/ocaml", include_str!("../../../assets/icons/tech/ocaml.svg")),
-    ("tech/openjdk", include_str!("../../../assets/icons/tech/openjdk.svg")),
-    ("tech/perl", include_str!("../../../assets/icons/tech/perl.svg")),
-    ("tech/php", include_str!("../../../assets/icons/tech/php.svg")),
-    ("tech/pnpm", include_str!("../../../assets/icons/tech/pnpm.svg")),
-    ("tech/postgresql", include_str!("../../../assets/icons/tech/postgresql.svg")),
-    ("tech/powershell", include_str!("../../../assets/icons/tech/powershell.svg")),
-    ("tech/python", include_str!("../../../assets/icons/tech/python.svg")),
-    ("tech/quarkus", include_str!("../../../assets/icons/tech/quarkus.svg")),
-    ("tech/react", include_str!("../../../assets/icons/tech/react.svg")),
-    ("tech/redis", include_str!("../../../assets/icons/tech/redis.svg")),
-    ("tech/ruby", include_str!("../../../assets/icons/tech/ruby.svg")),
-    ("tech/rust", include_str!("../../../assets/icons/tech/rust.svg")),
-    ("tech/sass", include_str!("../../../assets/icons/tech/sass.svg")),
-    ("tech/scala", include_str!("../../../assets/icons/tech/scala.svg")),
-    ("tech/spring", include_str!("../../../assets/icons/tech/spring.svg")),
-    ("tech/springboot", include_str!("../../../assets/icons/tech/springboot.svg")),
-    ("tech/sqlite", include_str!("../../../assets/icons/tech/sqlite.svg")),
-    ("tech/svelte", include_str!("../../../assets/icons/tech/svelte.svg")),
-    ("tech/swift", include_str!("../../../assets/icons/tech/swift.svg")),
-    ("tech/tailwindcss", include_str!("../../../assets/icons/tech/tailwindcss.svg")),
-    ("tech/terraform", include_str!("../../../assets/icons/tech/terraform.svg")),
-    ("tech/toml", include_str!("../../../assets/icons/tech/toml.svg")),
-    ("tech/typescript", include_str!("../../../assets/icons/tech/typescript.svg")),
-    ("tech/vuedotjs", include_str!("../../../assets/icons/tech/vuedotjs.svg")),
-    ("tech/webassembly", include_str!("../../../assets/icons/tech/webassembly.svg")),
-    ("tech/yaml", include_str!("../../../assets/icons/tech/yaml.svg")),
-    ("tech/yarn", include_str!("../../../assets/icons/tech/yarn.svg")),
-    ("tech/zig", include_str!("../../../assets/icons/tech/zig.svg")),
+    (
+        "tech/gradle",
+        include_str!("../../../assets/icons/tech/gradle.svg"),
+    ),
+    (
+        "tech/grails",
+        include_str!("../../../assets/icons/tech/grails.svg"),
+    ),
+    (
+        "tech/graphql",
+        include_str!("../../../assets/icons/tech/graphql.svg"),
+    ),
+    (
+        "tech/haskell",
+        include_str!("../../../assets/icons/tech/haskell.svg"),
+    ),
+    (
+        "tech/hibernate",
+        include_str!("../../../assets/icons/tech/hibernate.svg"),
+    ),
+    (
+        "tech/html5",
+        include_str!("../../../assets/icons/tech/html5.svg"),
+    ),
+    (
+        "tech/influxdb",
+        include_str!("../../../assets/icons/tech/influxdb.svg"),
+    ),
+    (
+        "tech/ionic",
+        include_str!("../../../assets/icons/tech/ionic.svg"),
+    ),
+    (
+        "tech/janet",
+        include_str!("../../../assets/icons/tech/janet.svg"),
+    ),
+    (
+        "tech/jasmine",
+        include_str!("../../../assets/icons/tech/jasmine.svg"),
+    ),
+    (
+        "tech/javascript",
+        include_str!("../../../assets/icons/tech/javascript.svg"),
+    ),
+    (
+        "tech/jest",
+        include_str!("../../../assets/icons/tech/jest.svg"),
+    ),
+    (
+        "tech/json",
+        include_str!("../../../assets/icons/tech/json.svg"),
+    ),
+    (
+        "tech/julia",
+        include_str!("../../../assets/icons/tech/julia.svg"),
+    ),
+    (
+        "tech/junit",
+        include_str!("../../../assets/icons/tech/junit.svg"),
+    ),
+    (
+        "tech/knockout",
+        include_str!("../../../assets/icons/tech/knockout.svg"),
+    ),
+    (
+        "tech/kotlin",
+        include_str!("../../../assets/icons/tech/kotlin.svg"),
+    ),
+    (
+        "tech/ktor",
+        include_str!("../../../assets/icons/tech/ktor.svg"),
+    ),
+    (
+        "tech/kubernetes",
+        include_str!("../../../assets/icons/tech/kubernetes.svg"),
+    ),
+    (
+        "tech/laravel",
+        include_str!("../../../assets/icons/tech/laravel.svg"),
+    ),
+    (
+        "tech/less",
+        include_str!("../../../assets/icons/tech/less.svg"),
+    ),
+    (
+        "tech/livewire",
+        include_str!("../../../assets/icons/tech/livewire.svg"),
+    ),
+    (
+        "tech/lua",
+        include_str!("../../../assets/icons/tech/lua.svg"),
+    ),
+    (
+        "tech/lumen",
+        include_str!("../../../assets/icons/tech/lumen.svg"),
+    ),
+    (
+        "tech/mariadb",
+        include_str!("../../../assets/icons/tech/mariadb.svg"),
+    ),
+    (
+        "tech/markdown",
+        include_str!("../../../assets/icons/tech/markdown.svg"),
+    ),
+    (
+        "tech/materializecss",
+        include_str!("../../../assets/icons/tech/materializecss.svg"),
+    ),
+    (
+        "tech/materialui",
+        include_str!("../../../assets/icons/tech/materialui.svg"),
+    ),
+    (
+        "tech/meteor",
+        include_str!("../../../assets/icons/tech/meteor.svg"),
+    ),
+    (
+        "tech/microsoftsqlserver",
+        include_str!("../../../assets/icons/tech/microsoftsqlserver.svg"),
+    ),
+    (
+        "tech/mocha",
+        include_str!("../../../assets/icons/tech/mocha.svg"),
+    ),
+    (
+        "tech/mojo",
+        include_str!("../../../assets/icons/tech/mojo.svg"),
+    ),
+    (
+        "tech/moleculer",
+        include_str!("../../../assets/icons/tech/moleculer.svg"),
+    ),
+    (
+        "tech/mongodb",
+        include_str!("../../../assets/icons/tech/mongodb.svg"),
+    ),
+    (
+        "tech/mysql",
+        include_str!("../../../assets/icons/tech/mysql.svg"),
+    ),
+    (
+        "tech/neo4j",
+        include_str!("../../../assets/icons/tech/neo4j.svg"),
+    ),
+    (
+        "tech/nestjs",
+        include_str!("../../../assets/icons/tech/nestjs.svg"),
+    ),
+    (
+        "tech/nextdotjs",
+        include_str!("../../../assets/icons/tech/nextdotjs.svg"),
+    ),
+    (
+        "tech/nginx",
+        include_str!("../../../assets/icons/tech/nginx.svg"),
+    ),
+    (
+        "tech/nhibernate",
+        include_str!("../../../assets/icons/tech/nhibernate.svg"),
+    ),
+    (
+        "tech/nim",
+        include_str!("../../../assets/icons/tech/nim.svg"),
+    ),
+    (
+        "tech/nodedotjs",
+        include_str!("../../../assets/icons/tech/nodedotjs.svg"),
+    ),
+    (
+        "tech/npm",
+        include_str!("../../../assets/icons/tech/npm.svg"),
+    ),
+    (
+        "tech/nuxt",
+        include_str!("../../../assets/icons/tech/nuxt.svg"),
+    ),
+    (
+        "tech/objectivec",
+        include_str!("../../../assets/icons/tech/objectivec.svg"),
+    ),
+    (
+        "tech/ocaml",
+        include_str!("../../../assets/icons/tech/ocaml.svg"),
+    ),
+    (
+        "tech/openjdk",
+        include_str!("../../../assets/icons/tech/openjdk.svg"),
+    ),
+    (
+        "tech/oracle",
+        include_str!("../../../assets/icons/tech/oracle.svg"),
+    ),
+    (
+        "tech/perl",
+        include_str!("../../../assets/icons/tech/perl.svg"),
+    ),
+    (
+        "tech/phalcon",
+        include_str!("../../../assets/icons/tech/phalcon.svg"),
+    ),
+    (
+        "tech/phoenix",
+        include_str!("../../../assets/icons/tech/phoenix.svg"),
+    ),
+    (
+        "tech/php",
+        include_str!("../../../assets/icons/tech/php.svg"),
+    ),
+    (
+        "tech/playwright",
+        include_str!("../../../assets/icons/tech/playwright.svg"),
+    ),
+    (
+        "tech/pnpm",
+        include_str!("../../../assets/icons/tech/pnpm.svg"),
+    ),
+    (
+        "tech/postgresql",
+        include_str!("../../../assets/icons/tech/postgresql.svg"),
+    ),
+    (
+        "tech/powershell",
+        include_str!("../../../assets/icons/tech/powershell.svg"),
+    ),
+    (
+        "tech/protractor",
+        include_str!("../../../assets/icons/tech/protractor.svg"),
+    ),
+    (
+        "tech/pytest",
+        include_str!("../../../assets/icons/tech/pytest.svg"),
+    ),
+    (
+        "tech/python",
+        include_str!("../../../assets/icons/tech/python.svg"),
+    ),
+    ("tech/qt", include_str!("../../../assets/icons/tech/qt.svg")),
+    (
+        "tech/quarkus",
+        include_str!("../../../assets/icons/tech/quarkus.svg"),
+    ),
+    (
+        "tech/quasar",
+        include_str!("../../../assets/icons/tech/quasar.svg"),
+    ),
+    (
+        "tech/qwik",
+        include_str!("../../../assets/icons/tech/qwik.svg"),
+    ),
+    (
+        "tech/rails",
+        include_str!("../../../assets/icons/tech/rails.svg"),
+    ),
+    (
+        "tech/react",
+        include_str!("../../../assets/icons/tech/react.svg"),
+    ),
+    (
+        "tech/reactbootstrap",
+        include_str!("../../../assets/icons/tech/reactbootstrap.svg"),
+    ),
+    (
+        "tech/realm",
+        include_str!("../../../assets/icons/tech/realm.svg"),
+    ),
+    (
+        "tech/redis",
+        include_str!("../../../assets/icons/tech/redis.svg"),
+    ),
+    (
+        "tech/rocksdb",
+        include_str!("../../../assets/icons/tech/rocksdb.svg"),
+    ),
+    (
+        "tech/rspec",
+        include_str!("../../../assets/icons/tech/rspec.svg"),
+    ),
+    (
+        "tech/ruby",
+        include_str!("../../../assets/icons/tech/ruby.svg"),
+    ),
+    (
+        "tech/rust",
+        include_str!("../../../assets/icons/tech/rust.svg"),
+    ),
+    (
+        "tech/sass",
+        include_str!("../../../assets/icons/tech/sass.svg"),
+    ),
+    (
+        "tech/scala",
+        include_str!("../../../assets/icons/tech/scala.svg"),
+    ),
+    (
+        "tech/selenium",
+        include_str!("../../../assets/icons/tech/selenium.svg"),
+    ),
+    (
+        "tech/sequelize",
+        include_str!("../../../assets/icons/tech/sequelize.svg"),
+    ),
+    (
+        "tech/solidjs",
+        include_str!("../../../assets/icons/tech/solidjs.svg"),
+    ),
+    (
+        "tech/spring",
+        include_str!("../../../assets/icons/tech/spring.svg"),
+    ),
+    (
+        "tech/springboot",
+        include_str!("../../../assets/icons/tech/springboot.svg"),
+    ),
+    (
+        "tech/sqlalchemy",
+        include_str!("../../../assets/icons/tech/sqlalchemy.svg"),
+    ),
+    (
+        "tech/sqlite",
+        include_str!("../../../assets/icons/tech/sqlite.svg"),
+    ),
+    (
+        "tech/svelte",
+        include_str!("../../../assets/icons/tech/svelte.svg"),
+    ),
+    (
+        "tech/swift",
+        include_str!("../../../assets/icons/tech/swift.svg"),
+    ),
+    (
+        "tech/symfony",
+        include_str!("../../../assets/icons/tech/symfony.svg"),
+    ),
+    (
+        "tech/tailwindcss",
+        include_str!("../../../assets/icons/tech/tailwindcss.svg"),
+    ),
+    (
+        "tech/tauri",
+        include_str!("../../../assets/icons/tech/tauri.svg"),
+    ),
+    (
+        "tech/terraform",
+        include_str!("../../../assets/icons/tech/terraform.svg"),
+    ),
+    (
+        "tech/toml",
+        include_str!("../../../assets/icons/tech/toml.svg"),
+    ),
+    (
+        "tech/typescript",
+        include_str!("../../../assets/icons/tech/typescript.svg"),
+    ),
+    (
+        "tech/vertx",
+        include_str!("../../../assets/icons/tech/vertx.svg"),
+    ),
+    (
+        "tech/vuedotjs",
+        include_str!("../../../assets/icons/tech/vuedotjs.svg"),
+    ),
+    (
+        "tech/vuetify",
+        include_str!("../../../assets/icons/tech/vuetify.svg"),
+    ),
+    (
+        "tech/webassembly",
+        include_str!("../../../assets/icons/tech/webassembly.svg"),
+    ),
+    (
+        "tech/xamarin",
+        include_str!("../../../assets/icons/tech/xamarin.svg"),
+    ),
+    (
+        "tech/yaml",
+        include_str!("../../../assets/icons/tech/yaml.svg"),
+    ),
+    (
+        "tech/yarn",
+        include_str!("../../../assets/icons/tech/yarn.svg"),
+    ),
+    (
+        "tech/yii",
+        include_str!("../../../assets/icons/tech/yii.svg"),
+    ),
+    (
+        "tech/zend",
+        include_str!("../../../assets/icons/tech/zend.svg"),
+    ),
+    (
+        "tech/zig",
+        include_str!("../../../assets/icons/tech/zig.svg"),
+    ),
     // ── providers ──
-    ("providers/anthropic", include_str!("../../../assets/icons/providers/anthropic.svg")),
-    ("providers/deepseek", include_str!("../../../assets/icons/providers/deepseek.svg")),
-    ("providers/githubcopilot", include_str!("../../../assets/icons/providers/githubcopilot.svg")),
-    ("providers/kimi", include_str!("../../../assets/icons/providers/kimi.svg")),
-    ("providers/openai", include_str!("../../../assets/icons/providers/openai.svg")),
-    ("providers/openrouter", include_str!("../../../assets/icons/providers/openrouter.svg")),
-    ("providers/zai", include_str!("../../../assets/icons/providers/zai.svg")),
+    (
+        "providers/anthropic",
+        include_str!("../../../assets/icons/providers/anthropic.svg"),
+    ),
+    (
+        "providers/deepseek",
+        include_str!("../../../assets/icons/providers/deepseek.svg"),
+    ),
+    (
+        "providers/githubcopilot",
+        include_str!("../../../assets/icons/providers/githubcopilot.svg"),
+    ),
+    (
+        "providers/kimi",
+        include_str!("../../../assets/icons/providers/kimi.svg"),
+    ),
+    (
+        "providers/openai",
+        include_str!("../../../assets/icons/providers/openai.svg"),
+    ),
+    (
+        "providers/openrouter",
+        include_str!("../../../assets/icons/providers/openrouter.svg"),
+    ),
+    (
+        "providers/zai",
+        include_str!("../../../assets/icons/providers/zai.svg"),
+    ),
 ];
 
 pub fn lookup(name: &str) -> Option<&'static str> {
-    ASSETS.iter()
+    ASSETS
+        .iter()
         .find(|(id, _)| *id == name)
         .map(|(_, src)| *src)
 }

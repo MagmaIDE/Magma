@@ -108,8 +108,10 @@ fn asset_kinds_carry_a_name_and_optional_theme_key() {
         }
         other => panic!("expected asset, got {other:?}"),
     }
-    assert!(matches!(IconKind::asset("ui/file"),
-        IconKind::Asset { color: None, .. }));
+    assert!(matches!(
+        IconKind::asset("ui/file"),
+        IconKind::Asset { color: None, .. }
+    ));
 }
 
 #[test]
@@ -317,7 +319,10 @@ fn registry_names_are_unique_and_parseable() {
     for (name, svg) in assets::ASSETS {
         assert!(seen.insert(*name), "duplicate registry name {name}");
         assert!(svg.contains("<svg"), "{name} is not an SVG document");
-        assert!(svg.contains("viewBox=\"0 0 24 24\""), "{name} must be a 24x24 master");
+        assert!(
+            svg.contains("viewBox=\"0 0 24 24\""),
+            "{name} must be a 24x24 master"
+        );
     }
     assert!(assets::ASSETS.len() > 150, "registry looks truncated");
 }

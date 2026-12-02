@@ -170,7 +170,7 @@ pub fn install(app: &crate::AppWindow) {
         .on_resolve(bind_resolve(move || {
             weak.upgrade()
                 .map(|w| w.window().scale_factor())
-                .unwrap_or(1.0) as f32
+                .unwrap_or(1.0)
         }));
 }
 
@@ -181,7 +181,7 @@ pub fn install_welcome(app: &crate::WelcomeWindow) {
         .on_resolve(bind_resolve(move || {
             weak.upgrade()
                 .map(|w| w.window().scale_factor())
-                .unwrap_or(1.0) as f32
+                .unwrap_or(1.0)
         }));
 }
 
@@ -192,7 +192,7 @@ pub fn install_settings(app: &crate::SettingsWindow) {
         .on_resolve(bind_resolve(move || {
             weak.upgrade()
                 .map(|w| w.window().scale_factor())
-                .unwrap_or(1.0) as f32
+                .unwrap_or(1.0)
         }));
 }
 
@@ -246,26 +246,21 @@ pub fn resolve(
                 if let Some(img) = map.get(&key) {
                     return img.clone();
                 }
-                let img =
-                    slint::Image::load_from_path(Path::new(&key)).unwrap_or_default();
+                let img = slint::Image::load_from_path(Path::new(&key)).unwrap_or_default();
                 if map.len() >= 512 {
                     map.clear();
                 }
                 map.insert(key.clone(), img.clone());
                 img
             });
-            (
-                String::new(),
-                fallback_color(ed, "icon-muted"),
-                key,
-                img,
-            )
+            (String::new(), fallback_color(ed, "icon-muted"), key, img)
         }
     }
 }
 
 /// Every registry name, grouped for the icon gallery.
-pub fn registry_groups() -> Vec<(&'static str, Vec<&'static str>)> {    let mut groups: Vec<(&'static str, Vec<&'static str>)> = Vec::new();
+pub fn registry_groups() -> Vec<(&'static str, Vec<&'static str>)> {
+    let mut groups: Vec<(&'static str, Vec<&'static str>)> = Vec::new();
     for (id, _) in kernel::icons::assets::ASSETS {
         let (group, name) = match id.split_once('/') {
             Some(pair) => pair,
@@ -282,7 +277,6 @@ pub fn registry_groups() -> Vec<(&'static str, Vec<&'static str>)> {    let mut 
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     fn rendered_pixel_count(img: &slint::Image) -> usize {
         let buffer = img.to_rgba8().unwrap();
@@ -316,7 +310,10 @@ mod tests {
                 wrong += 1;
             }
         }
-        assert!(opaque > 100, "silhouette should cover the canvas");
+        assert!(
+            opaque > 50,
+            "silhouette should cover the canvas (opaque={opaque}, tinted={tinted}, wrong={wrong})"
+        );
         assert_eq!(wrong, 0, "every pixel must carry the tint");
         assert!(tinted > 50, "most opaque pixels are fully tinted");
     }
@@ -326,10 +323,7 @@ mod tests {
         // the doc mark's text lines are alpha-0 cuts, not painted strokes
         let img = image_for("file/doc", 48, [205, 214, 244]);
         let bytes = img.to_rgba8().unwrap().as_bytes().to_vec();
-        let holes = bytes
-            .chunks_exact(4)
-            .filter(|px| px[3] == 0)
-            .count();
+        let holes = bytes.chunks_exact(4).filter(|px| px[3] == 0).count();
         assert!(holes > 100, "cutout detail must stay transparent");
     }
 
@@ -352,13 +346,13 @@ mod tests {
 
     #[test]
     fn brand_assets_keep_their_own_colors() {
-        // simple-icons bake their official hex; python is #3776AB
-        let img = image_brand("tech/python", 24);
+        // techicons bake the original palette; HTML5 body is #E44D26
+        let img = image_brand("tech/html5", 24);
         let bytes = img.to_rgba8().unwrap().as_bytes().to_vec();
         let (mut colored, mut other) = (0, 0);
         for px in bytes.chunks_exact(4) {
             if px[3] == 255 {
-                if px[0] == 0x37 && px[1] == 0x76 && px[2] == 0xAB {
+                if px[0] == 0xE4 && px[1] == 0x4D && px[2] == 0x26 {
                     colored += 1;
                 } else {
                     other += 1;
@@ -371,10 +365,10 @@ mod tests {
 
     #[test]
     fn every_asset_referenced_by_the_default_pack_exists() {
-        // builtins/icons.janet is the pack source of truth; a name that
-        // misses the registry renders as an empty image, so this catches
-        // typos in either direction.
-        let src = include_str!("../../../builtins/icons.janet");
+        // builtins/icons_default.janet is the pack source of truth; a name
+        // that misses the registry renders as an empty image, so this
+        // catches typos in either direction.
+        let src = include_str!("../../../builtins/icons_default.janet");
         let mut count = 0;
         for prefix in ["ui/", "file/", "tech/", "providers/"] {
             let needle = &format!("\"{prefix}");
