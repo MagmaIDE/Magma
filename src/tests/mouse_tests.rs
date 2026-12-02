@@ -250,6 +250,9 @@ fn scroll_marks_surface_invalidation_without_moving_cursor() {
         .collect::<Vec<_>>()
         .join("\n");
     let mut ed = make_editor_with_buffer(&content);
+    ed.view_tree.resize(80, 24);
+    ed.options
+        .insert("mouse-support".to_string(), "true".to_string());
     let _ = ed.invalidation.take();
 
     let buf_id = helpers::focused_key(&ed);
