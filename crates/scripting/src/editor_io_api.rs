@@ -194,21 +194,22 @@ fn is_within_plugin_root(ed: &kernel::state::Editor, path: &str) -> bool {
 }
 
 unsafe extern "C-unwind" fn c_editor_load_file(argc: i32, argv: *mut Janet) -> Janet {
-    unsafe {
+    let Some(path) = (unsafe { conv::get_str(argc, argv, 0) }) else {
+        conv::signal_err("editor/load-file requires a path")
+    };
+    let mut allowed = super::extension_api::check_capability(&Capability::Filesystem);
+    if !allowed {
         with_editor(|ed| {
-            let Some(path) = conv::get_str(argc, argv, 0) else {
-                conv::signal_err("editor/load-file requires a path")
-            };
-            if !super::extension_api::check_capability(&Capability::Filesystem)
-                && !is_within_plugin_root(ed, &path)
-            {
-                conv::signal_err("editor/load-file requires the Filesystem capability");
-            }
-            match crate::load_file(&path) {
-                Ok(()) => conv::nil(),
-                Err(e) => conv::signal_err(&e),
-            }
-        })
+            allowed = is_within_plugin_root(ed, &path);
+            conv::nil()
+        });
+    }
+    if !allowed {
+        conv::signal_err("editor/load-file requires the Filesystem capability");
+    }
+    match crate::load_file(&path) {
+        Ok(()) => conv::nil(),
+        Err(e) => conv::signal_err(&e),
     }
 }
 

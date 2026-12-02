@@ -26,16 +26,11 @@ pub static JANET_VM_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 thread_local! {
     /// Per-thread pointer to the current Editor.
     ///
-    /// # Safety
-    /// - Always accessed from the thread that owns the Editor.
-    /// - Janet signals use `longjmp` which can skip past Rust destructors, so we
-    ///   must not hold a `Mutex` guard (or any other RAII guard) across a call
-    ///   into Janet.
-    /// - Re-entrant calls (Janet → Rust → Janet → Rust) are safe because we
-    ///   don't track borrows — each entry creates a fresh `&mut` from the raw
-    ///   pointer.  The outer function frame is opaque to the compiler across the
-    ///   generic closure boundary, so no aliasing UB arises in practice.
+    /// Access is runtime-checked by `EDITOR_BORROWED` so simultaneous mutable
+    /// borrows from Rust fail cleanly instead of aliasing silently.
     pub(crate) static EDITOR_PTR: Cell<Option<*mut Editor>> = const { Cell::new(None) };
+    /// True while a `with_editor` closure holds an active `&mut Editor`.
+    pub(crate) static EDITOR_BORROWED: Cell<bool> = const { Cell::new(false) };
 }
 // ── Janet argument conversion helpers ─────────────────────────────────────
 
@@ -205,7 +200,9 @@ pub(crate) mod conv {
     }
 
     /// Signal a Janet error — diverges (longjmp back to VM).
+    /// Resets the thread-local borrow flag before `longjmp` skips Rust drops.
     pub fn signal_err(msg: &str) -> ! {
+        super::EDITOR_BORROWED.with(|b| b.set(false));
         logging::error!("{msg}");
         unsafe { janet_signalv(JanetSignal_JANET_SIGNAL_ERROR, string(msg)) }
     }
@@ -231,23 +228,67 @@ fn panic_payload_string(payload: Box<dyn std::any::Any + Send>) -> String {
 }
 
 #[cfg(feature = "janet")]
+struct BorrowGuard;
+
+#[cfg(feature = "janet")]
+impl Drop for BorrowGuard {
+    fn drop(&mut self) {
+        EDITOR_BORROWED.with(|b| b.set(false));
+    }
+}
+
+#[cfg(feature = "janet")]
 pub(crate) fn with_editor<F: FnOnce(&mut kernel::state::Editor) -> evil_janet::Janet>(
     f: F,
 ) -> evil_janet::Janet {
-    EDITOR_PTR.with(|cell| match cell.get() {
-        Some(ptr) => {
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { f(&mut *ptr) }))
-            {
-                Ok(v) => v,
-                Err(payload) => {
-                    let msg = panic_payload_string(payload);
-                    logging::error!("panic caught at Janet FFI boundary: {msg}");
-                    conv::signal_err(&format!("internal panic: {msg}"))
-                }
-            }
-        }
+    let ptr = match EDITOR_PTR.with(|cell| cell.get()) {
+        Some(ptr) => ptr,
         None => conv::signal_err("editor not initialised"),
-    })
+    };
+    if EDITOR_BORROWED.with(|b| b.replace(true)) {
+        conv::signal_err("reentrant mutable borrow of Editor detected");
+    }
+    let _guard = BorrowGuard;
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { f(&mut *ptr) })) {
+        Ok(v) => v,
+        Err(payload) => {
+            drop(_guard);
+            let msg = panic_payload_string(payload);
+            logging::error!("panic caught at Janet FFI boundary: {msg}");
+            conv::signal_err(&format!("internal panic: {msg}"))
+        }
+    }
+}
+
+/// Fallible variant of `with_editor` that drops all Rust stack frames (and
+/// any held guards such as `MutexGuard`) before calling `janet_signalv`.
+#[cfg(feature = "janet")]
+#[allow(dead_code)]
+pub(crate) fn with_editor_try<
+    F: FnOnce(&mut kernel::state::Editor) -> Result<evil_janet::Janet, String>,
+>(
+    f: F,
+) -> evil_janet::Janet {
+    let ptr = match EDITOR_PTR.with(|cell| cell.get()) {
+        Some(ptr) => ptr,
+        None => conv::signal_err("editor not initialised"),
+    };
+    if EDITOR_BORROWED.with(|b| b.replace(true)) {
+        conv::signal_err("reentrant mutable borrow of Editor detected");
+    }
+    let res = {
+        let _guard = BorrowGuard;
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { f(&mut *ptr) }))
+    };
+    match res {
+        Ok(Ok(v)) => v,
+        Ok(Err(msg)) => conv::signal_err(&msg),
+        Err(payload) => {
+            let msg = panic_payload_string(payload);
+            logging::error!("panic caught at Janet FFI boundary: {msg}");
+            conv::signal_err(&format!("internal panic: {msg}"))
+        }
+    }
 }
 
 /// Run `f` with the editor pointer installed from a live `&mut` borrow.
@@ -263,17 +304,22 @@ pub fn scoped_editor<R>(editor: &mut Editor, f: impl FnOnce() -> R) -> R {
 
 /// Installs the editor pointer on creation and restores the previous value
 /// on drop.  Nesting composes: the inner scope's drop reinstates the outer
-/// pointer.
+/// pointer and borrow state.
 #[cfg(feature = "janet")]
 pub struct EditorScope {
     prev: Option<*mut Editor>,
+    prev_borrowed: bool,
 }
 
 #[cfg(feature = "janet")]
 impl EditorScope {
     pub fn new(editor: &mut Editor) -> Self {
         let prev = EDITOR_PTR.with(|cell| cell.replace(Some(editor as *mut Editor)));
-        EditorScope { prev }
+        let prev_borrowed = EDITOR_BORROWED.with(|b| b.replace(false));
+        EditorScope {
+            prev,
+            prev_borrowed,
+        }
     }
 }
 
@@ -281,6 +327,7 @@ impl EditorScope {
 impl Drop for EditorScope {
     fn drop(&mut self) {
         EDITOR_PTR.with(|cell| cell.set(self.prev));
+        EDITOR_BORROWED.with(|b| b.set(self.prev_borrowed));
     }
 }
 
@@ -294,6 +341,7 @@ pub fn scoped_editor<R>(editor: &mut Editor, f: impl FnOnce() -> R) -> R {
 #[cfg(feature = "janet")]
 pub fn clear_editor_scope() {
     EDITOR_PTR.with(|cell| cell.set(None));
+    EDITOR_BORROWED.with(|b| b.set(false));
 }
 
 #[cfg(not(feature = "janet"))]
