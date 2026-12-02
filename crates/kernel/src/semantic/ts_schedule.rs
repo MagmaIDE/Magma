@@ -40,45 +40,70 @@ fn begin_parse_cancel(buf_key: usize) -> Arc<AtomicBool> {
     next
 }
 
-fn point_of(buf: &crate::text_engine::Buffer, offset: usize) -> tree_sitter::Point {
-    let (row, col) = buf.line_col_bytes(offset);
+fn rope_point(rope: &text::rope::Rope, byte_offset: usize) -> tree_sitter::Point {
+    let clamped = byte_offset.min(rope.len());
+    let row = rope.line_of(clamped);
+    let col = clamped.saturating_sub(rope.line_start_offset(row).unwrap_or(0));
     tree_sitter::Point::new(row, col)
 }
 
-/// The tree-sitter edit for a single-edit transaction, with honest points:
-/// bytes before the edit's start are untouched in the current text, so its
-/// start point reads straight off the buffer; the old end advances through
-/// the displaced text itself; the new end reads off the buffer.
-fn single_edit_input_edit(
-    buf: &crate::text_engine::Buffer,
-    start: usize,
-    old_end: usize,
-    inserted_len: usize,
-    old_text: &str,
-) -> tree_sitter::InputEdit {
-    let start_point = point_of(buf, start);
-    let old_end_point = if old_text.is_empty() {
-        start_point
-    } else {
-        let rows = old_text.bytes().filter(|&b| b == b'\n').count();
-        match old_text.rfind('\n') {
-            Some(i) => tree_sitter::Point::new(start_point.row + rows, old_text.len() - i - 1),
-            None => tree_sitter::Point::new(start_point.row, start_point.column + old_text.len()),
-        }
-    };
-    let new_end_point = if inserted_len == 0 {
-        start_point
-    } else {
-        point_of(buf, start + inserted_len)
-    };
-    tree_sitter::InputEdit {
-        start_byte: start,
-        old_end_byte: old_end,
-        new_end_byte: start + inserted_len,
-        start_position: start_point,
-        old_end_position: old_end_point,
-        new_end_position: new_end_point,
+/// Reconstruct the exact sequence of `tree_sitter::InputEdit`s covering one or
+/// more committed transactions by rewinding a cheap O(1) rope clone to the
+/// pre-transaction state and replaying each transaction's edits from end to
+/// start so pre-transaction coordinates stay valid.
+pub fn build_input_edits(
+    post_rope: &text::rope::Rope,
+    txns: &[text::transaction::EditTransaction],
+) -> Option<Vec<tree_sitter::InputEdit>> {
+    if txns.is_empty() {
+        return None;
     }
+    let mut scratch = post_rope.clone();
+    for txn in txns.iter().rev() {
+        for edit in txn.inverse_edits().into_iter().rev() {
+            let start = edit.start();
+            let end = edit.end();
+            if start > end || end > scratch.len() {
+                return None;
+            }
+            if start < end {
+                scratch.delete(start, end);
+            }
+            if !edit.inserted_text.is_empty() {
+                scratch.insert(start, &edit.inserted_text);
+            }
+        }
+    }
+
+    let mut out = Vec::with_capacity(txns.iter().map(|t| t.edits.len()).sum());
+    for txn in txns {
+        for ce in txn.edits.iter().rev() {
+            let start = ce.edit.start();
+            let old_end = ce.edit.end();
+            if start > old_end || old_end > scratch.len() {
+                return None;
+            }
+            let start_position = rope_point(&scratch, start);
+            let old_end_position = rope_point(&scratch, old_end);
+            if start < old_end {
+                scratch.delete(start, old_end);
+            }
+            if !ce.edit.inserted_text.is_empty() {
+                scratch.insert(start, &ce.edit.inserted_text);
+            }
+            let new_end = start + ce.edit.inserted_len();
+            let new_end_position = rope_point(&scratch, new_end);
+            out.push(tree_sitter::InputEdit {
+                start_byte: start,
+                old_end_byte: old_end,
+                new_end_byte: new_end,
+                start_position,
+                old_end_position,
+                new_end_position,
+            });
+        }
+    }
+    Some(out)
 }
 
 /// Schedule a parse for `buf_key` if a grammar is registered for it.
@@ -104,23 +129,15 @@ pub fn schedule_tree_update(ed: &mut crate::state::Editor, buf_key: usize) {
         let txn_seq = buf.txn_seq();
         let rope = buf.rope_handle().clone();
         let base = ed.ts_trees.get(&buf_key).and_then(|state| {
-            (state.revision <= revision)
-                .then_some(state)
-                .and_then(|state| {
-                    let txns = buf.txns_since(state.txn_seq);
-                    if txns.len() != 1 || txns[0].edits.len() != 1 {
-                        return None;
-                    }
-                    let ce = &txns[0].edits[0];
-                    let edit = single_edit_input_edit(
-                        &buf,
-                        ce.edit.start(),
-                        ce.edit.end(),
-                        ce.edit.inserted_len(),
-                        &ce.old_text,
-                    );
-                    Some((state.tree.clone(), edit))
-                })
+            let expected = txn_seq.checked_sub(state.txn_seq)?;
+            if state.revision > revision || expected == 0 {
+                return None;
+            }
+            let txns = buf.txns_since(state.txn_seq);
+            if txns.len() as u64 != expected {
+                return None;
+            }
+            Some((state.tree.clone(), txns))
         });
         (revision, txn_seq, rope, base)
     };
@@ -136,14 +153,25 @@ pub fn schedule_tree_update(ed: &mut crate::state::Editor, buf_key: usize) {
                 return;
             }
             let tree = match base {
-                Some((mut old_tree, edit)) => {
-                    old_tree.edit(&edit);
-                    super::ts_registry::parse_rope_cancellable(
-                        &lang,
-                        &rope,
-                        Some(&old_tree),
-                        Some(&cancel),
-                    )
+                Some((mut old_tree, txns)) => {
+                    if let Some(edits) = build_input_edits(&rope, &txns) {
+                        for edit in &edits {
+                            old_tree.edit(edit);
+                        }
+                        super::ts_registry::parse_rope_cancellable(
+                            &lang,
+                            &rope,
+                            Some(&old_tree),
+                            Some(&cancel),
+                        )
+                    } else {
+                        super::ts_registry::parse_rope_cancellable(
+                            &lang,
+                            &rope,
+                            None,
+                            Some(&cancel),
+                        )
+                    }
                 }
                 None => {
                     super::ts_registry::parse_rope_cancellable(&lang, &rope, None, Some(&cancel))
@@ -202,5 +230,59 @@ pub fn take_ready_tree(ed: &mut crate::state::Editor, buf_key: usize, revision: 
         let mut data = std::collections::HashMap::new();
         data.insert("buffer-id".to_string(), buf_key.to_string());
         ed.events.emit("ts-tree-updated", data);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::text_engine::Buffer;
+
+    #[test]
+    fn build_input_edits_handles_multiple_typing_transactions() {
+        let mut buf = Buffer::from_string(id::BufferId(1), "test.rs", "fn a() {}\n");
+        let base_seq = buf.txn_seq();
+        buf.insert(4, "b");
+        buf.insert(5, "\n    ");
+        buf.insert(10, "c");
+
+        let txns = buf.txns_since(base_seq);
+        assert_eq!(txns.len(), 3);
+        let edits = build_input_edits(buf.rope_handle(), &txns).expect("edits");
+        assert_eq!(edits.len(), 3);
+
+        assert_eq!(edits[0].start_byte, 4);
+        assert_eq!(edits[0].new_end_byte, 5);
+        assert_eq!(edits[0].start_position, tree_sitter::Point::new(0, 4));
+        assert_eq!(edits[0].new_end_position, tree_sitter::Point::new(0, 5));
+
+        assert_eq!(edits[1].start_byte, 5);
+        assert_eq!(edits[1].new_end_byte, 10);
+        assert_eq!(edits[1].start_position, tree_sitter::Point::new(0, 5));
+        assert_eq!(edits[1].new_end_position, tree_sitter::Point::new(1, 4));
+
+        assert_eq!(edits[2].start_byte, 10);
+        assert_eq!(edits[2].new_end_byte, 11);
+        assert_eq!(edits[2].start_position, tree_sitter::Point::new(1, 4));
+        assert_eq!(edits[2].new_end_position, tree_sitter::Point::new(1, 5));
+    }
+
+    #[test]
+    fn build_input_edits_handles_multi_edit_transaction() {
+        let mut buf = Buffer::from_string(id::BufferId(2), "test.rs", "aa\nbb\n");
+        let base_seq = buf.txn_seq();
+        buf.insert_many(&[(1, "X"), (4, "X")], 1);
+
+        let txns = buf.txns_since(base_seq);
+        assert_eq!(txns.len(), 1);
+        assert_eq!(txns[0].edits.len(), 2);
+
+        let edits = build_input_edits(buf.rope_handle(), &txns).expect("edits");
+        assert_eq!(edits.len(), 2);
+        // Applied end-to-start so earlier byte offsets remain valid.
+        assert_eq!(edits[0].start_byte, 4);
+        assert_eq!(edits[0].start_position, tree_sitter::Point::new(1, 1));
+        assert_eq!(edits[1].start_byte, 1);
+        assert_eq!(edits[1].start_position, tree_sitter::Point::new(0, 1));
     }
 }
