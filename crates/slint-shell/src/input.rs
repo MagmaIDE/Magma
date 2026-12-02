@@ -143,6 +143,65 @@ pub fn translate_key(text: &str, ctrl: bool, shift: bool, alt: bool, meta: bool)
     Some(text.to_string())
 }
 
+const DOUBLE_SHIFT_WINDOW: std::time::Duration = std::time::Duration::from_millis(400);
+
+pub fn is_shift_key(text: &str) -> bool {
+    matches!(
+        text.chars().next(),
+        Some(c) if c == char::from(Key::Shift) || c == char::from(Key::ShiftR)
+    )
+}
+
+/// Detects IntelliJ's Double Shift gesture (two clean Shift taps within
+/// `DOUBLE_SHIFT_WINDOW`, ignoring key repeat and Shift chords).
+#[derive(Debug, Default)]
+pub struct DoubleShiftDetector {
+    shift_held: bool,
+    used_as_modifier: bool,
+    last_clean_release: Option<std::time::Instant>,
+}
+
+impl DoubleShiftDetector {
+    pub fn on_key_pressed(
+        &mut self,
+        text: &str,
+        ctrl: bool,
+        alt: bool,
+        meta: bool,
+        now: std::time::Instant,
+    ) -> bool {
+        if is_shift_key(text) && !ctrl && !alt && !meta {
+            if self.shift_held {
+                return false;
+            }
+            self.shift_held = true;
+            self.used_as_modifier = false;
+            if self
+                .last_clean_release
+                .is_some_and(|t| now.saturating_duration_since(t) <= DOUBLE_SHIFT_WINDOW)
+            {
+                self.last_clean_release = None;
+                self.used_as_modifier = true;
+                return true;
+            }
+            return false;
+        }
+        self.used_as_modifier = true;
+        self.last_clean_release = None;
+        false
+    }
+
+    pub fn on_key_released(&mut self, text: &str, now: std::time::Instant) {
+        if is_shift_key(text) {
+            if self.shift_held && !self.used_as_modifier {
+                self.last_clean_release = Some(now);
+            }
+            self.shift_held = false;
+            self.used_as_modifier = false;
+        }
+    }
+}
+
 fn is_modifier(c: char) -> bool {
     matches!(c,
         c if c == char::from(Key::Shift)
@@ -305,5 +364,35 @@ mod tests {
         assert_eq!(ctrl_k, KeyChord::new(KeyCode::Char('k'), Modifiers::CTRL));
         assert_eq!(alt_f8, KeyChord::new(KeyCode::F(8), Modifiers::ALT));
         assert_ne!(cmd_k, ctrl_k);
+    }
+
+    #[test]
+    fn double_shift_triggers_on_clean_double_tap_and_ignores_chords_and_repeats() {
+        let mut det = DoubleShiftDetector::default();
+        let shift = named(Key::Shift);
+        let shift_r = named(Key::ShiftR);
+        let t0 = std::time::Instant::now();
+        let ms = std::time::Duration::from_millis;
+
+        // First tap: press, key-repeat, release -> no trigger yet.
+        assert!(!det.on_key_pressed(&shift, false, false, false, t0));
+        assert!(!det.on_key_pressed(&shift, false, false, false, t0 + ms(30)));
+        det.on_key_released(&shift, t0 + ms(60));
+
+        // Second tap within 400ms (even with right Shift) -> triggers.
+        assert!(det.on_key_pressed(&shift_r, false, false, false, t0 + ms(200)));
+        det.on_key_released(&shift_r, t0 + ms(240));
+
+        // Third tap immediately after must NOT trigger again (consumed).
+        assert!(!det.on_key_pressed(&shift, false, false, false, t0 + ms(300)));
+        det.on_key_released(&shift, t0 + ms(330));
+
+        // Intervening character ("A") cancels pending double-shift.
+        assert!(!det.on_key_pressed("A", false, false, false, t0 + ms(380)));
+        assert!(!det.on_key_pressed(&shift, false, false, false, t0 + ms(420)));
+        det.on_key_released(&shift, t0 + ms(450));
+
+        // Outside the 400ms window -> does not trigger.
+        assert!(!det.on_key_pressed(&shift, false, false, false, t0 + ms(950)));
     }
 }

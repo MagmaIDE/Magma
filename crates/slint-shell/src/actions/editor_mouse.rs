@@ -10,9 +10,10 @@ use slint::ComponentHandle;
 use crate::{AppState, AppWindow, sync::refresh};
 
 fn cell_xy(s: &AppState, x: f32, y: f32) -> (u16, u16) {
+    let (cw, ch) = crate::pane::logical_cell(s.cell_w, s.cell_h, s.atlas_ppx);
     (
-        (x / s.cell_w as f32).max(0.0) as u16,
-        (y / s.cell_h as f32).max(0.0) as u16,
+        (x / cw.max(1.0)).max(0.0) as u16,
+        (y / ch.max(1.0)).max(0.0) as u16,
     )
 }
 
@@ -138,6 +139,20 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             };
             let dummy_surface = kernel::render::surface::Surface::new(1, 1);
             kernel::input::mouse::dispatch_mouse(&mut s.editor, &dummy_surface, &ev);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        app.on_mouse_exited(move || {
+            let mut s = state.borrow_mut();
+            if s.hovering || s.editor.mouse_state.breakpoint_hover.is_some() {
+                s.hovering = false;
+                s.editor.mouse_state.breakpoint_hover = None;
+                s.editor
+                    .invalidation
+                    .mark(kernel::render::damage::DirtyMask::GUTTER);
+                s.editor.frame_dirty = true;
+            }
         });
     }
     {

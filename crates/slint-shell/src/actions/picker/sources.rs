@@ -3,7 +3,7 @@
 
 use kernel::render::tabs;
 
-use super::{PickerItem, PickerKind, PAYLOAD_SEP};
+use super::{PAYLOAD_SEP, PickerItem, PickerKind};
 use crate::AppState;
 
 /// Case-insensitive match with a substring bonus over subsequence matches.
@@ -44,6 +44,47 @@ pub(super) fn collect_items(s: &mut AppState, kind: &PickerKind) -> Vec<PickerIt
     let ed = &mut s.editor;
     match kind {
         PickerKind::None | PickerKind::Source(_) => Vec::new(),
+        PickerKind::SearchEverywhere(scope) => {
+            let query = s.picker_query.trim().to_string();
+            let hits = kernel::state::search_service::search_everywhere(ed, &query, *scope, 80);
+            hits.into_iter()
+                .map(|hit| {
+                    let badge = match hit.provider_id {
+                        "files" => "FILE",
+                        "symbols" => "SYM",
+                        "actions" => "CMD",
+                        "panels" => "PANEL",
+                        "recent" => "RECENT",
+                        "text" => "TEXT",
+                        other => other,
+                    }
+                    .to_string();
+                    let payload = match hit.target {
+                        kernel::state::navigation::NavigationTarget::FileLocation {
+                            path,
+                            line,
+                            ..
+                        } => format!("loc:{path}{PAYLOAD_SEP}{line}"),
+                        kernel::state::navigation::NavigationTarget::Symbol {
+                            path, line, ..
+                        } => format!("loc:{path}{PAYLOAD_SEP}{line}"),
+                        kernel::state::navigation::NavigationTarget::Command(cmd) => {
+                            format!("cmd:{cmd}")
+                        }
+                        kernel::state::navigation::NavigationTarget::ToolWindow(id) => {
+                            format!("panel:{id}")
+                        }
+                    };
+                    PickerItem {
+                        title: hit.title,
+                        detail: hit.detail,
+                        meta: String::new(),
+                        badge,
+                        payload,
+                    }
+                })
+                .collect()
+        }
         PickerKind::Files => ed
             .project_manager
             .project
@@ -53,6 +94,7 @@ pub(super) fn collect_items(s: &mut AppState, kind: &PickerKind) -> Vec<PickerIt
                 title: title_of(rel).to_string(),
                 detail: String::new(),
                 meta: rel.to_string(),
+                badge: String::new(),
                 payload: rel.to_string(),
             })
             .collect(),
@@ -73,6 +115,7 @@ pub(super) fn collect_items(s: &mut AppState, kind: &PickerKind) -> Vec<PickerIt
                         title: sym.name.clone(),
                         detail: sym.kind.clone(),
                         meta: format!("{}:{}", rel, sym.line + 1),
+                        badge: String::new(),
                         payload: format!("{path}{}{}", PAYLOAD_SEP, sym.line + 1),
                     }
                 })
@@ -88,7 +131,12 @@ pub(super) fn collect_items(s: &mut AppState, kind: &PickerKind) -> Vec<PickerIt
                 PickerItem {
                     title: tabs::display_label(&name),
                     detail: name.clone(),
-                    meta: if modified { "modified".into() } else { String::new() },
+                    meta: if modified {
+                        "modified".into()
+                    } else {
+                        String::new()
+                    },
+                    badge: String::new(),
                     payload: key.to_string(),
                 }
             })
@@ -102,22 +150,26 @@ pub(super) fn collect_items(s: &mut AppState, kind: &PickerKind) -> Vec<PickerIt
                 .map(|(name, description, needs_args)| PickerItem {
                     title: name.clone(),
                     detail: description,
-                    meta: if needs_args { "needs args".into() } else { String::new() },
+                    meta: if needs_args {
+                        "needs args".into()
+                    } else {
+                        String::new()
+                    },
+                    badge: String::new(),
                     payload: name,
                 })
                 .collect();
             // A typed line that is not a bare command name keeps the old
             // command-line escape hatch — as an explicit, labelled row.
             let trimmed = query.trim().to_string();
-            if !trimmed.is_empty()
-                && !ed.commands.exists(&trimmed)
-            {
+            if !trimmed.is_empty() && !ed.commands.exists(&trimmed) {
                 items.insert(
                     0,
                     PickerItem {
                         title: format!("Run “{trimmed}”"),
                         detail: "Execute as a command line".into(),
                         meta: String::new(),
+                        badge: String::new(),
                         payload: trimmed,
                     },
                 );
@@ -132,6 +184,7 @@ pub(super) fn collect_items(s: &mut AppState, kind: &PickerKind) -> Vec<PickerIt
                 title: b.clone(),
                 detail: String::new(),
                 meta: String::new(),
+                badge: String::new(),
                 payload: b.clone(),
             })
             .collect(),
@@ -142,6 +195,11 @@ pub(super) fn collect_items(s: &mut AppState, kind: &PickerKind) -> Vec<PickerIt
 pub(super) fn header(kind: &PickerKind) -> (&'static str, &'static str, &'static str) {
     match kind {
         PickerKind::None => ("", "", ""),
+        PickerKind::SearchEverywhere(_) => (
+            "Search Everywhere",
+            "Search files, symbols, actions, recent, text…",
+            "Tab switches scope",
+        ),
         PickerKind::Files => ("Go to File", "Type a file name", ""),
         PickerKind::Symbols => ("Go to Symbol", "Type a symbol name", ""),
         PickerKind::Buffers => ("Switch Buffer", "Type a buffer name", ""),
@@ -157,6 +215,9 @@ pub(super) fn header(kind: &PickerKind) -> (&'static str, &'static str, &'static
 pub(super) fn ranked(s: &AppState, query: &str, prompt: bool) -> Vec<usize> {
     if prompt {
         return Vec::new();
+    }
+    if matches!(s.picker, PickerKind::SearchEverywhere(_)) {
+        return (0..s.picker_items.len()).collect();
     }
     let mut scored: Vec<(i32, usize)> = s
         .picker_items
@@ -180,4 +241,3 @@ pub(super) fn ranked(s: &AppState, query: &str, prompt: bool) -> Vec<usize> {
     scored.truncate(200);
     scored.into_iter().map(|(_, i)| i).collect()
 }
-

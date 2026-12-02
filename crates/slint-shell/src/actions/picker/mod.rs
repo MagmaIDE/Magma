@@ -18,6 +18,7 @@ pub(crate) const PAYLOAD_SEP: char = '\u{1f}';
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum PickerKind {
     None,
+    SearchEverywhere(kernel::state::navigation::SearchScope),
     Files,
     Symbols,
     Buffers,
@@ -37,6 +38,7 @@ pub(crate) struct PickerItem {
     pub title: String,
     pub detail: String,
     pub meta: String,
+    pub badge: String,
     pub payload: String,
 }
 
@@ -47,10 +49,7 @@ use sources::{collect_items, header, ranked};
 /// Re-filter the entries against the current query and project the rows.
 fn refresh_rows(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
     let query = s.picker_query.trim().to_string();
-    let prompt = matches!(
-        s.picker,
-        PickerKind::GotoLine | PickerKind::RenameSymbol
-    );
+    let prompt = matches!(s.picker, PickerKind::GotoLine | PickerKind::RenameSymbol);
     let indices = ranked(s, &query, prompt);
     s.picker_selected = s.picker_selected.min(indices.len().saturating_sub(1));
     s.visible_items = indices.clone();
@@ -62,6 +61,7 @@ fn refresh_rows(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
                 title: item.title.clone().into(),
                 detail: item.detail.clone().into(),
                 meta: item.meta.clone().into(),
+                badge: item.badge.clone().into(),
             }
         })
         .collect();
@@ -110,6 +110,51 @@ pub(crate) fn open(weak: &slint::Weak<AppWindow>, s: &mut AppState, kind: Picker
         a.set_picker_placeholder(placeholder.into());
         a.set_picker_hint(hint.into());
         a.set_picker_query(s.picker_query.clone().into());
+        let (show_scopes, scope_idx) = match kind {
+            PickerKind::SearchEverywhere(sc) => (true, scope_to_index(sc)),
+            _ => (false, 0),
+        };
+        a.set_picker_show_scopes(show_scopes);
+        a.set_picker_active_scope(scope_idx);
+    }
+    refresh_rows(weak, s);
+}
+
+fn scope_to_index(scope: kernel::state::navigation::SearchScope) -> i32 {
+    use kernel::state::navigation::SearchScope;
+    match scope {
+        SearchScope::All => 0,
+        SearchScope::Files => 1,
+        SearchScope::Symbols => 2,
+        SearchScope::Actions => 3,
+        SearchScope::Recent => 4,
+        SearchScope::Text => 5,
+    }
+}
+
+fn index_to_scope(idx: i32) -> kernel::state::navigation::SearchScope {
+    use kernel::state::navigation::SearchScope;
+    match idx {
+        1 => SearchScope::Files,
+        2 => SearchScope::Symbols,
+        3 => SearchScope::Actions,
+        4 => SearchScope::Recent,
+        5 => SearchScope::Text,
+        _ => SearchScope::All,
+    }
+}
+
+pub(crate) fn select_scope(weak: &slint::Weak<AppWindow>, s: &mut AppState, idx: i32) {
+    if !matches!(s.picker, PickerKind::SearchEverywhere(_)) {
+        return;
+    }
+    let scope = index_to_scope(idx);
+    s.picker = PickerKind::SearchEverywhere(scope);
+    s.picker_selected = 0;
+    let kind = s.picker.clone();
+    s.picker_items = collect_items(s, &kind);
+    if let Some(a) = weak.upgrade() {
+        a.set_picker_active_scope(scope_to_index(scope));
     }
     refresh_rows(weak, s);
 }
@@ -118,9 +163,10 @@ pub(crate) fn query_changed(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
     if let Some(a) = weak.upgrade() {
         s.picker_query = a.get_picker_query().to_string();
     }
-    // Symbols and Commands rank against live state (the index search and
-    // the palette's "Run …" row), so their entries are collected per query.
-    if matches!(s.picker, PickerKind::Symbols | PickerKind::Commands) {
+    if matches!(
+        s.picker,
+        PickerKind::SearchEverywhere(_) | PickerKind::Symbols | PickerKind::Commands
+    ) {
         let kind = s.picker.clone();
         s.picker_items = collect_items(s, &kind);
     }
@@ -166,6 +212,35 @@ pub(crate) fn confirm(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
         .map(|item| item.payload.clone());
     match kind {
         PickerKind::None => {}
+        PickerKind::SearchEverywhere(_) => {
+            if let Some(p) = payload {
+                cancel(s);
+                if let Some(cmd) = p.strip_prefix("cmd:") {
+                    if cmd.trim() == "force-quit" && !s.editor.dirty_buffer_names().is_empty() {
+                        s.quit_confirm_visible = true;
+                    } else {
+                        match kernel::command::execute_command_line(&mut s.editor, cmd) {
+                            Ok(()) => s.message.clear(),
+                            Err(e) => s.message = e,
+                        }
+                    }
+                } else if let Some(panel_id) = p.strip_prefix("panel:") {
+                    s.editor.tool_windows.set_visible(panel_id, true);
+                    s.editor.ui_requests.push(format!("tool-window:{panel_id}"));
+                } else if let Some(rest) = p.strip_prefix("loc:") {
+                    let mut parts = rest.split(PAYLOAD_SEP);
+                    let path = parts.next().unwrap_or_default().to_string();
+                    let line = parts
+                        .next()
+                        .and_then(|l| l.parse::<i64>().ok())
+                        .unwrap_or(1);
+                    run(s, "open-file", ("path", ArgValue::Path(path)));
+                    if line > 1 {
+                        run(s, "goto-line", ("line", ArgValue::Integer(line)));
+                    }
+                }
+            }
+        }
         PickerKind::Files => {
             if let Some(path) = payload {
                 cancel(s);
@@ -189,9 +264,8 @@ pub(crate) fn confirm(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
             if let Some(key) = payload.and_then(|p| p.parse::<usize>().ok()) {
                 cancel(s);
                 s.editor.db.active_tab = None;
-                if let Some(win) = s.editor.view_tree.focused_window_mut() {
-                    win.buffer_id = Some(key);
-                }
+                kernel::command::builtin::buffer::attach_buffer_to_tab(&mut s.editor, key);
+                s.editor.frame_dirty = true;
             }
         }
         PickerKind::Commands => {
@@ -238,7 +312,11 @@ pub(crate) fn confirm(weak: &slint::Weak<AppWindow>, s: &mut AppState) {
         PickerKind::Branches => {
             if let Some(branch) = payload {
                 cancel(s);
-                run(s, "vc-checkout-branch", ("branch", ArgValue::String(branch)));
+                run(
+                    s,
+                    "vc-checkout-branch",
+                    ("branch", ArgValue::String(branch)),
+                );
             }
         }
         PickerKind::GotoLine => {
@@ -340,6 +418,7 @@ pub(crate) fn sync_source_items(weak: &slint::Weak<AppWindow>, s: &mut AppState)
             title: e.title.clone(),
             detail: e.detail.clone(),
             meta: e.meta.clone(),
+            badge: String::new(),
             payload: e.payload.clone(),
         })
         .collect();
@@ -358,6 +437,21 @@ pub(crate) fn handle_request(
     request: &str,
 ) -> bool {
     match request {
+        "search-everywhere" => open(
+            weak,
+            s,
+            PickerKind::SearchEverywhere(kernel::state::navigation::SearchScope::All),
+        ),
+        "search-everywhere-actions" => open(
+            weak,
+            s,
+            PickerKind::SearchEverywhere(kernel::state::navigation::SearchScope::Actions),
+        ),
+        "search-everywhere-recent" => open(
+            weak,
+            s,
+            PickerKind::SearchEverywhere(kernel::state::navigation::SearchScope::Recent),
+        ),
         "goto-file" => open(weak, s, PickerKind::Files),
         "goto-symbol" => open(weak, s, PickerKind::Symbols),
         "buffers" => open(weak, s, PickerKind::Buffers),
@@ -380,8 +474,14 @@ pub(crate) fn handle_request(
             s.find_visible = true;
             s.find_replace_visible = true;
         }
-        "project-find" => {
-            s.bottom = 1;
+        "project-find" => open(
+            weak,
+            s,
+            PickerKind::SearchEverywhere(kernel::state::navigation::SearchScope::Text),
+        ),
+        r if r.starts_with("tool-window:") => {
+            let id = &r["tool-window:".len()..];
+            crate::actions::dock_panels::focus_panel(s, id);
         }
         _ => return false,
     }

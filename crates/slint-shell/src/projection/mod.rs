@@ -37,8 +37,8 @@ pub use db_grid::{
     db_tabs, db_truncated,
 };
 pub use debug_view::snapshot as debug_snapshot;
-pub use settings::keybinding_rows;
 pub use menus::{menu_items, menu_title};
+pub use settings::keybinding_rows;
 pub use settings::{disabled_plugins, plugin_rows, settings_rows};
 pub use tree::{inline_placeholder_row, project_root_display, tree_rows};
 
@@ -47,7 +47,7 @@ use kernel::state::{Editor, MessageKind};
 
 use kernel::render::tabs;
 
-use crate::{FindRow, ProgressTask};
+use crate::ProgressTask;
 
 pub fn focused_key(ed: &Editor) -> Option<usize> {
     ed.view_tree
@@ -82,6 +82,69 @@ pub fn current_path(ed: &Editor) -> String {
 
 pub fn breadcrumb_segments(ed: &Editor) -> Vec<String> {
     segments(&current_path(ed))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BreadcrumbEntry {
+    pub label: String,
+    pub icon: &'static str,
+    pub is_symbol: bool,
+    pub clickable: bool,
+    pub line: usize,
+    pub col: usize,
+}
+
+fn symbol_breadcrumb_icon(kind: &str) -> &'static str {
+    match kind {
+        "fn" | "method" | "ctor" => "ui/function",
+        "struct" | "class" | "interface" | "enum" | "impl" | "type" => "ui/struct",
+        "module" | "namespace" | "package" => "ui/folder",
+        _ => "ui/code",
+    }
+}
+
+/// Path segments followed by the enclosing symbol chain at the current cursor line.
+pub fn breadcrumb_entries(ed: &Editor) -> Vec<BreadcrumbEntry> {
+    let path_segs = breadcrumb_segments(ed);
+    let path_len = path_segs.len();
+    let mut out: Vec<BreadcrumbEntry> = path_segs
+        .into_iter()
+        .enumerate()
+        .map(|(i, label)| {
+            let is_file = i + 1 == path_len;
+            BreadcrumbEntry {
+                label,
+                icon: if is_file { "ui/file" } else { "ui/folder" },
+                is_symbol: false,
+                clickable: !is_file,
+                line: 0,
+                col: 0,
+            }
+        })
+        .collect();
+
+    if let Some(key) = focused_key(ed) {
+        let cursor_line = ed
+            .buffers
+            .get(key)
+            .map(|arc| {
+                let offset = ed.view_of_buffer(key).map(|v| v.cursor.offset).unwrap_or(0);
+                let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
+                buf.position_of(offset.min(buf.len())).line
+            })
+            .unwrap_or(0);
+        for sym in kernel::outline::symbol_breadcrumb_chain(ed, key, cursor_line) {
+            out.push(BreadcrumbEntry {
+                label: sym.name,
+                icon: symbol_breadcrumb_icon(&sym.kind),
+                is_symbol: true,
+                clickable: true,
+                line: sym.line,
+                col: sym.column,
+            });
+        }
+    }
+    out
 }
 
 pub fn cursor_position(ed: &Editor) -> String {
@@ -186,22 +249,6 @@ pub fn terminal_text(ed: &Editor) -> String {
     session.screen.tail(60).join("\n")
 }
 
-/// The Search panel's rows: hits of the last project search / keyword
-/// context — its own dataset, never the build problems list.
-pub fn find_rows(ed: &Editor) -> Vec<FindRow> {
-    ed.search
-        .results
-        .iter()
-        .take(200)
-        .map(|entry| FindRow {
-            title: format!("{}:{}", short_name(&entry.filename), entry.line).into(),
-            detail: entry.message.clone().into(),
-            path: entry.filename.clone().into(),
-            line: entry.line as i32,
-        })
-        .collect()
-}
-
 pub mod dock;
 pub mod task_output;
 pub use dock::{output_lines, output_title, problem_rows};
@@ -240,11 +287,6 @@ pub fn status_mode(ed: &Editor) -> String {
         .name()
         .to_string()
 }
-
-fn short_name(path: &str) -> String {
-    path.rsplit('/').next().unwrap_or(path).to_string()
-}
-
 
 /// The live notification stack as toast cards, newest first.
 pub fn notification_cards(ed: &Editor) -> Vec<crate::NotificationCard> {

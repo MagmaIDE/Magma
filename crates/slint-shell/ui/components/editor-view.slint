@@ -15,6 +15,16 @@ export struct SplitPaneOverlay {
     scrollbar-pos: float,
 }
 
+export struct SplitDividerOverlay {
+    split-id: int,
+    horizontal: bool,
+    x: length,
+    y: length,
+    length: length,
+    container-start: length,
+    container-size: length,
+}
+
 export component EditorView inherits Rectangle {
     in property <image> pane;
     in property <length> pane-width: 0px;
@@ -35,6 +45,7 @@ export component EditorView inherits Rectangle {
     in property <float> scrollbar-size: 1;
     in property <float> scrollbar-pos: 0;
     in property <[SplitPaneOverlay]> split-panes;
+    in property <[SplitDividerOverlay]> split-dividers;
     in property <length> focused-pane-x: 0px;
     in property <length> focused-pane-width: 0px;
     in property <bool> split-drop-visible: false;
@@ -45,16 +56,19 @@ export component EditorView inherits Rectangle {
     in property <string> split-drop-label: "";
     callback scrollbar-dragged(float);
     callback pane-scrollbar-dragged(int, float);
+    callback split-divider-dragged(int, float);
 
     out property <length> view-width: self.width;
     out property <length> view-height: self.height;
 
     callback key(string, bool, bool, bool, bool);
+    callback key-released(string, bool, bool, bool, bool);
     callback mouse-pressed-left(length, length, bool, bool, bool, bool);
     callback mouse-pressed-right(length, length, bool, bool, bool, bool);
     callback mouse-pressed-middle(length, length);
     callback mouse-moved(length, length);
     callback mouse-hover(length, length);
+    callback mouse-exited();
     callback mouse-released();
     callback ime-committed(string);
     callback mouse-scrolled(length, length, length, length, bool, bool, bool, bool);
@@ -247,6 +261,12 @@ export component EditorView inherits Rectangle {
         // numbers, so the pointer reverts to the default arrow there.
         mouse-cursor: self.mouse-x < root.gutter-width ? MouseCursor.default : MouseCursor.text;
 
+        changed has-hover => {
+            if (!self.has-hover) {
+                root.mouse-exited();
+            }
+        }
+
         moved => {
             if (self.pressed) {
                 root.mouse-moved(self.mouse-x, self.mouse-y);
@@ -364,6 +384,45 @@ export component EditorView inherits Rectangle {
         }
     }
 
+    // Interactive split-resize handles declared above the editor TouchArea.
+    for div in root.split-dividers : Rectangle {
+        x: div.horizontal ? div.x - 3px : div.x;
+        y: div.horizontal ? div.y : div.y - 3px;
+        width: div.horizontal ? 6px : div.length;
+        height: div.horizontal ? div.length : 6px;
+        background: transparent;
+
+        Rectangle {
+            x: div.horizontal ? 2px : 0px;
+            y: div.horizontal ? 0px : 2px;
+            width: div.horizontal ? 2px : parent.width;
+            height: div.horizontal ? parent.height : 2px;
+            background: div-touch.pressed ? Theme.accent
+                : div-touch.has-hover ? Theme.accent.with-alpha(0.65)
+                : transparent;
+            animate background { duration: 100ms; }
+        }
+
+        div-touch := TouchArea {
+            mouse-cursor: div.horizontal ? ew-resize : ns-resize;
+            moved => {
+                if (self.pressed) {
+                    if (div.horizontal) {
+                        root.split-divider-dragged(
+                            div.split-id,
+                            clamp((parent.x + self.mouse-x - div.container-start) / max(1px, div.container-size), 0.1, 0.9)
+                        );
+                    } else {
+                        root.split-divider-dragged(
+                            div.split-id,
+                            clamp((parent.y + self.mouse-y - div.container-start) / max(1px, div.container-size), 0.1, 0.9)
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     scope := FocusScope {
         width: 100%;
         height: 100%;
@@ -377,6 +436,12 @@ export component EditorView inherits Rectangle {
         key-pressed(event) => {
             root.key(event.text, event.modifiers.control, event.modifiers.shift,
                      event.modifiers.alt, event.modifiers.meta);
+            accept
+        }
+
+        key-released(event) => {
+            root.key-released(event.text, event.modifiers.control, event.modifiers.shift,
+                              event.modifiers.alt, event.modifiers.meta);
             accept
         }
     }
@@ -407,6 +472,12 @@ export component EditorView inherits Rectangle {
         key-pressed(event) => {
             root.key(event.text, event.modifiers.control, event.modifiers.shift,
                      event.modifiers.alt, event.modifiers.meta);
+            accept
+        }
+
+        key-released(event) => {
+            root.key-released(event.text, event.modifiers.control, event.modifiers.shift,
+                              event.modifiers.alt, event.modifiers.meta);
             accept
         }
     }

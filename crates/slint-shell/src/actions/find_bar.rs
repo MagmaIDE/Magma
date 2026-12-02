@@ -9,7 +9,6 @@ use std::rc::Rc;
 
 use kernel::command::args::ArgValue;
 use kernel::command::execute_command;
-use kernel::project::search::{ProjectSearchOptions, start_project_search};
 use slint::ComponentHandle;
 
 use crate::{AppState, AppWindow, sync::refresh};
@@ -95,15 +94,6 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             refresh(&weak, &mut s);
         });
     }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        app.on_find_search(move |query| {
-            let mut s = state.borrow_mut();
-            run_project_search(&mut s, &query);
-            refresh(&weak, &mut s);
-        });
-    }
 }
 
 fn find_in_buffer(s: &mut AppState, pattern: &str) {
@@ -156,25 +146,3 @@ fn run_replace(weak: &slint::Weak<AppWindow>, s: &mut AppState, all: bool) {
     let query = s.find_query.clone();
     find_in_buffer(s, &query);
 }
-
-/// Project search: scan the walk's files off the UI thread and stream hits
-/// to `search.results`, the Search panel's own model.
-pub(crate) fn run_project_search(s: &mut AppState, needle: &str) {
-    let opts = ProjectSearchOptions {
-        pattern: needle.to_string(),
-        regex: s.find_regex,
-        include_glob: None,
-        exclude_glob: None,
-    };
-    match start_project_search(&mut s.editor, opts) {
-        Ok(_) => {
-            s.message = format!("Searching for “{}”…", needle.trim());
-            s.editor.frame_dirty = true;
-        }
-        Err(msg) => {
-            s.message = msg;
-            s.editor.frame_dirty = true;
-        }
-    }
-}
-

@@ -123,7 +123,11 @@ fn forward_to_terminal(ed: &mut crate::state::Editor, buf_id: usize, key: &str) 
             "backspace" => "\x7f".into(),
             "esc" => "\x1b".into(),
             other if alt => {
-                logging::LogErr::log_err(crate::terminal::send_input(ed, buf_id, &format!("\x1b{other}")));
+                logging::LogErr::log_err(crate::terminal::send_input(
+                    ed,
+                    buf_id,
+                    &format!("\x1b{other}"),
+                ));
                 return;
             }
             other if ctrl => {
@@ -208,6 +212,8 @@ pub fn dispatch_key(ed: &mut crate::state::Editor, key: &str) {
             }
         };
         ed.frame_dirty = true;
+        ed.invalidation
+            .mark(crate::render::damage::DirtyMask::SURFACE);
         if handled {
             ed.dispatch_events_scoped();
             return;
@@ -256,7 +262,8 @@ pub fn dispatch_key(ed: &mut crate::state::Editor, key: &str) {
 
     // ── Keymap lookup → command, else text if accepts_text ─────────
     let buf_id = focused_buffer_id(ed);
-    if let Some(cmd) = ed.keymaps.resolve_for_buffer(key, Some(buf_id as u64)) {
+    let resolved = ed.keymaps.resolve_for_buffer(key, Some(buf_id as u64));
+    if let Some(cmd) = resolved {
         if let Err(e) = crate::command::execute_command(ed, &cmd, &std::collections::HashMap::new())
         {
             ed.show_message(crate::state::MessageKind::Error, e);
@@ -265,6 +272,9 @@ pub fn dispatch_key(ed: &mut crate::state::Editor, key: &str) {
         handle_text_input(ed, key);
     }
     ed.frame_dirty = true;
+    ed.invalidation.mark(
+        crate::render::damage::DirtyMask::SURFACE | crate::render::damage::DirtyMask::MINIMAP,
+    );
     ed.dispatch_events_scoped();
 }
 
@@ -339,10 +349,11 @@ pub fn handle_text_input(ed: &mut crate::state::Editor, key: &str) {
         // A typed run is one undo step: open the insert session on the
         // first keystroke and let execute_command close it when any
         // explicit command interrupts the typing.
-        let session_open = ed
-            .buffers
-            .get(slab)
-            .is_some_and(|a| a.lock().unwrap_or_else(|e| e.into_inner()).has_open_undo_session());
+        let session_open = ed.buffers.get(slab).is_some_and(|a| {
+            a.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .has_open_undo_session()
+        });
         if let Some(view) = ed.view_of_buffer_mut(slab) {
             if !session_open {
                 view.open_undo_session();
@@ -396,9 +407,14 @@ fn apply_to_all_cursors(ed: &mut crate::state::Editor, slab: usize, key: &str) {
     // Every cursor rides the same right-sticky anchor transform the
     // primary cursor uses, so each lands just after its own insertion
     // regardless of sort order or boundary snaps.
-    view.set_cursor(txn.transform_anchor(crate::text_engine::anchor::Anchor::after(primary_old)).offset);
+    view.set_cursor(
+        txn.transform_anchor(crate::text_engine::anchor::Anchor::after(primary_old))
+            .offset,
+    );
     for ec in ed.multi_cursor.extra_cursors.iter_mut() {
-        ec.pos = txn.transform_anchor(crate::text_engine::anchor::Anchor::after(ec.pos)).offset;
+        ec.pos = txn
+            .transform_anchor(crate::text_engine::anchor::Anchor::after(ec.pos))
+            .offset;
     }
 }
 
@@ -415,16 +431,31 @@ mod tests {
             split_modifiers("ctrl-shift-page-up"),
             (true, false, true, "page-up")
         );
-        assert_eq!(split_modifiers("shift-return"), (false, false, true, "return"));
+        assert_eq!(
+            split_modifiers("shift-return"),
+            (false, false, true, "return")
+        );
         assert_eq!(split_modifiers("meta-k"), (false, true, false, "k"));
     }
 
     #[test]
     fn modified_named_keys_send_xterm_csi_sequences() {
-        assert_eq!(modified_named_seq("up", false, false, true).as_deref(), Some("\x1b[1;5A"));
-        assert_eq!(modified_named_seq("left", false, true, false).as_deref(), Some("\x1b[1;3D"));
-        assert_eq!(modified_named_seq("page-up", true, false, true).as_deref(), Some("\x1b[5;6~"));
-        assert_eq!(modified_named_seq("f8", false, true, false).as_deref(), Some("\x1b[19;3~"));
+        assert_eq!(
+            modified_named_seq("up", false, false, true).as_deref(),
+            Some("\x1b[1;5A")
+        );
+        assert_eq!(
+            modified_named_seq("left", false, true, false).as_deref(),
+            Some("\x1b[1;3D")
+        );
+        assert_eq!(
+            modified_named_seq("page-up", true, false, true).as_deref(),
+            Some("\x1b[5;6~")
+        );
+        assert_eq!(
+            modified_named_seq("f8", false, true, false).as_deref(),
+            Some("\x1b[19;3~")
+        );
         assert_eq!(modified_named_seq("return", false, false, true), None);
     }
 

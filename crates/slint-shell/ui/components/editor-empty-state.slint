@@ -134,6 +134,12 @@ export component EditorEmptyState inherits Rectangle {
                         spacing: 2px;
 
                         EmptyActionRow {
+                            glyph: "ui/search";
+                            label: "Search Everywhere";
+                            detail: "⇧⇧";
+                            clicked => { root.command("dialog:search-everywhere"); }
+                        }
+                        EmptyActionRow {
                             glyph: "ui/file";
                             label: "Go to File";
                             detail: "Open from project";
@@ -142,7 +148,7 @@ export component EditorEmptyState inherits Rectangle {
                         EmptyActionRow {
                             glyph: "ui/search";
                             label: "Find in Project";
-                            detail: "Search text";
+                            detail: "⌃⇧F";
                             clicked => { root.command("dialog:project-find"); }
                         }
                         EmptyActionRow {

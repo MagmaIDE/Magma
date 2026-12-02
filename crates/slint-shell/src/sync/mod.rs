@@ -9,6 +9,7 @@ mod build_tools;
 mod containers;
 mod containers_k8s;
 mod db;
+mod dock_panels;
 mod geometry;
 mod hover;
 mod hover_spans;
@@ -32,7 +33,6 @@ use crate::actions::picker;
 use crate::new_project;
 use crate::pane;
 use crate::{AppState, AppWindow, logical_size, projection, theme};
-use kernel::state::Editor;
 
 const STATUS_TTL: Duration = Duration::from_secs(6);
 
@@ -136,7 +136,7 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
         }
     }
 
-    let ppx = app.window().scale_factor() as f32;
+    let ppx = app.window().scale_factor();
     let ppx = if ppx < 1.0 { 1.0 } else { ppx };
     let font_changed = state.editor.font_changed;
     if font_changed {
@@ -144,15 +144,15 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     }
     // Recompute the cell grid from the (possibly new) font metrics so the
     // editor and terminal stay tight instead of inheriting a fixed cell.
-    if font_changed || state.cell_w == 0 {
-        if let Some(bytes) = state.editor.font_config.primary_font() {
-            let (cw, ch) = pane::measure_cell(bytes, state.editor.font_config.size);
-            state.cell_w = cw.max(1);
-            state.cell_h = ch.max(1);
-            let (inset, beam) = pane::caret_metrics_fallback(bytes, state.editor.font_config.size);
-            state.caret_inset = inset;
-            state.caret_height = beam;
-        }
+    if (font_changed || state.cell_w == 0)
+        && let Some(bytes) = state.editor.font_config.primary_font()
+    {
+        let (cw, ch) = pane::measure_cell(bytes, state.editor.font_config.size);
+        state.cell_w = cw.max(1);
+        state.cell_h = ch.max(1);
+        let (inset, beam) = pane::caret_metrics_fallback(bytes, state.editor.font_config.size);
+        state.caret_inset = inset;
+        state.caret_height = beam;
     }
     let atlas_rebuilt = font_changed || (ppx - state.atlas_ppx).abs() > 0.001;
     if atlas_rebuilt {
@@ -225,6 +225,7 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     tool_windows::sync_tabs(&app, state);
     tool_windows::sync_outline(&app, state);
     tool_windows::sync_refactor_preview(&app, state);
+    dock_panels::sync(&app, state);
     let ed = &mut state.editor;
 
     app.set_active_rail(state.rail);
@@ -232,9 +233,14 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     let rail = state.rail.clamp(0, 2) as usize;
     app.set_sidebar_width(state.sidebar_widths[rail]);
 
-    let crumbs: Vec<slint::SharedString> = projection::breadcrumb_segments(ed)
+    let crumbs: Vec<crate::BreadcrumbItem> = projection::breadcrumb_entries(ed)
         .into_iter()
-        .map(Into::into)
+        .map(|e| crate::BreadcrumbItem {
+            label: e.label.into(),
+            icon: e.icon.into(),
+            is_symbol: e.is_symbol,
+            clickable: e.clickable,
+        })
         .collect();
     state.m_crumbs.set(crumbs, |m| app.set_breadcrumbs(m));
 
@@ -277,13 +283,6 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     app.set_bottom_tool(state.bottom);
     app.set_bottom_terminal_count(ed.io.terminals.sessions.len() as i32);
     app.set_terminal_text(projection::terminal_text(ed).into());
-    let search_epoch = ed.search.results_epoch;
-    if state.find_rows_cache.as_ref().map(|(g, _)| *g) != Some(search_epoch) {
-        let rows = projection::find_rows(ed);
-        state.find_rows_cache = Some((search_epoch, rows.clone()));
-        state.m_find_rows.set(rows, |m| app.set_find_rows(m));
-    }
-    app.set_find_status(find_status(ed).as_str().into());
     app.set_output_title(projection::output_title(ed).as_str().into());
     // The rows derive solely from `last_task`, so the kernel's generation
     // counter gates the rebuild; without it every keystroke re-parsed the
@@ -418,19 +417,6 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     state.editor.frame_dirty = false;
 }
 
-/// The Search panel's status readout: what the last query produced.
-fn find_status(ed: &Editor) -> String {
-    let count = ed.search.results.len();
-    match ed.search.pattern.as_deref() {
-        Some(pattern) if ed.search.in_progress => {
-            format!("Searching ({count} hits) · “{pattern}”")
-        }
-        Some(pattern) if count > 0 => format!("{count} hits · “{pattern}”"),
-        Some(pattern) => format!("no hits · “{pattern}”"),
-        _ => String::new(),
-    }
-}
-
 /// Commit tool window: repository identity, grouped changes, busy and error
 /// surfaces — all read from the live VC state, never from UI-local mirrors.
 fn sync_theme(app: &AppWindow, state: &mut AppState) {
@@ -456,4 +442,11 @@ fn sync_theme(app: &AppWindow, state: &mut AppState) {
     theme::apply_editor(&mut state.editor, &palette);
     state.theme_name = name;
     state.theme_epoch = state.editor.themes.epoch;
+    state.surface_sig = 0;
+    state.gutter_sig = 0;
+    state.minimap_sig = 0;
+    state
+        .editor
+        .invalidation
+        .mark(kernel::render::damage::DirtyMask::ALL);
 }

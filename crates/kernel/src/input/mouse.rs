@@ -11,6 +11,7 @@ use crate::event::keys;
 use crate::event::payload::*;
 use crate::input::event::MouseButton;
 use crate::input::event::MouseEvent;
+use crate::render::damage::DirtyMask;
 use crate::render::decorations::prefix_margin_width;
 use crate::render::frame::pane_scroll_top;
 use crate::render::gutter::GutterRegistry;
@@ -27,12 +28,21 @@ pub fn dispatch_mouse(ed: &mut Editor, surface: &Surface, event: &MouseEvent) {
     ed.frame_dirty = true;
 
     match event.kind {
-        MouseEventKind::Click => dispatch_click(ed, surface, event),
-        MouseEventKind::Drag => dispatch_drag(ed, surface, event),
+        MouseEventKind::Click => {
+            dispatch_click(ed, surface, event);
+            ed.invalidation.mark(DirtyMask::SURFACE);
+        }
+        MouseEventKind::Drag => {
+            dispatch_drag(ed, surface, event);
+            ed.invalidation.mark(DirtyMask::SURFACE);
+        }
         MouseEventKind::Move => dispatch_move(ed, surface, event),
         MouseEventKind::Scroll(delta) => dispatch_scroll(ed, event.x, event.y, delta),
         MouseEventKind::ScrollX(delta) => dispatch_scroll_x(ed, event.x, event.y, delta),
-        MouseEventKind::Release => dispatch_release(ed),
+        MouseEventKind::Release => {
+            dispatch_release(ed);
+            ed.invalidation.mark(DirtyMask::SURFACE);
+        }
     }
 }
 
@@ -200,7 +210,9 @@ fn sql_statement_start_for_line(ed: &Editor, buf_id: usize, abs_line: usize) -> 
         let code_start =
             crate::render::editor_view::first_sql_code_offset(&text, span.start, span.end);
         let start_line = buf.position_of(code_start).line;
-        let end_line = buf.position_of(span.end.saturating_sub(1).max(code_start)).line;
+        let end_line = buf
+            .position_of(span.end.saturating_sub(1).max(code_start))
+            .line;
         if abs_line >= start_line && abs_line <= end_line {
             return Some(code_start);
         }
@@ -304,7 +316,8 @@ fn dispatch_text_click(
         if let Some((start, _)) = ed.buffers.get(buf_id).and_then(|a| {
             let buf = a.lock().unwrap_or_else(|e| e.into_inner());
             word_range_at(&buf, offset)
-        }) && let Some(view) = ed.view_of_buffer_mut(buf_id) {
+        }) && let Some(view) = ed.view_of_buffer_mut(buf_id)
+        {
             view.set_cursor(start);
         }
         let mut args = std::collections::HashMap::new();
@@ -637,6 +650,8 @@ fn dispatch_scroll(ed: &mut Editor, x: u16, y: u16, delta: i32) {
     pane.scroll_buf = Some(buf_id);
     pane.scroll_cursor = cursor;
     let link = pane.scroll_link;
+    ed.invalidation
+        .mark_pane(pane_id, DirtyMask::SURFACE | DirtyMask::MINIMAP);
     if let Some(link) = link {
         let partner_ids: Vec<(crate::state::id::WindowId, Option<usize>)> = ed
             .view_tree
@@ -652,6 +667,8 @@ fn dispatch_scroll(ed: &mut Editor, x: u16, y: u16, delta: i32) {
                 p.scroll_pinned = true;
                 p.scroll_buf = pbuf;
                 p.scroll_cursor = pcur;
+                ed.invalidation
+                    .mark_pane(pid, DirtyMask::SURFACE | DirtyMask::MINIMAP);
             }
         }
     }
@@ -664,13 +681,28 @@ fn dispatch_move(ed: &mut Editor, _surface: &Surface, event: &MouseEvent) {
     if ed.mouse_state.pressed {
         return;
     }
+    let prev_x = ed.mouse_state.last_x;
+    let prev_y = ed.mouse_state.last_y;
+    let prev_bp = ed.mouse_state.breakpoint_hover.clone();
+    let was_in_gutter = hit_test_pane(ed, prev_x, prev_y)
+        .and_then(|(pane, _)| pane.buffer_id.map(|b| is_in_gutter(ed, &pane, b, prev_x)))
+        .unwrap_or(false);
+    let now_in_gutter = hit_test_pane(ed, event.x, event.y)
+        .and_then(|(pane, _)| pane.buffer_id.map(|b| is_in_gutter(ed, &pane, b, event.x)))
+        .unwrap_or(false);
+
     // Track pointer position for potential hover features; the gutter can
-    // dim its breakpoint affordance while the pointer rests over it.
+    // dim its breakpoint affordance or enlarge its play icon while hovered.
     ed.mouse_state.last_x = event.x;
     ed.mouse_state.last_y = event.y;
 
     // Update hover target over the breakpoint column.
     ed.mouse_state.breakpoint_hover = breakpoints_column_hover(ed, event.x, event.y);
+    if ed.mouse_state.breakpoint_hover != prev_bp
+        || ((was_in_gutter || now_in_gutter) && (prev_x != event.x || prev_y != event.y))
+    {
+        ed.invalidation.mark(DirtyMask::GUTTER);
+    }
     ed.frame_dirty = true;
 }
 
@@ -700,8 +732,11 @@ fn breakpoints_column_hover(ed: &Editor, x: u16, y: u16) -> Option<(String, usiz
             if x >= col_x && x < col_x + col_w {
                 let vis_row = (y - row_offset) as usize;
                 let visible_lines = (pane.height as usize).saturating_sub(header_rows as usize);
-                let scroll_top = crate::render::frame::pane_scroll_top(ed, &pane, buf_id, visible_lines);
-                if let Some(abs_line) = visible_row_to_abs_line(ed, buf_id, scroll_top, vis_row, visible_lines) {
+                let scroll_top =
+                    crate::render::frame::pane_scroll_top(ed, &pane, buf_id, visible_lines);
+                if let Some(abs_line) =
+                    visible_row_to_abs_line(ed, buf_id, scroll_top, vis_row, visible_lines)
+                {
                     let path = ed
                         .buffers
                         .get(buf_id)
@@ -734,6 +769,8 @@ fn dispatch_scroll_x(ed: &mut Editor, x: u16, y: u16, delta: i32) {
     pane.scroll_buf = Some(buf_id);
     pane.scroll_cursor = cursor;
     let link = pane.scroll_link;
+    ed.invalidation
+        .mark_pane(pane_id, DirtyMask::SURFACE | DirtyMask::MINIMAP);
     if let Some(link) = link {
         let partner_ids: Vec<(crate::state::id::WindowId, Option<usize>)> = ed
             .view_tree
@@ -749,6 +786,8 @@ fn dispatch_scroll_x(ed: &mut Editor, x: u16, y: u16, delta: i32) {
                 p.scroll_left_pinned = true;
                 p.scroll_buf = pbuf;
                 p.scroll_cursor = pcur;
+                ed.invalidation
+                    .mark_pane(pid, DirtyMask::SURFACE | DirtyMask::MINIMAP);
             }
         }
     }

@@ -9,7 +9,6 @@ mod helpers;
 use kernel::command::builtin;
 use kernel::state::Editor;
 use kernel::storage::disk::DiskFileSystem;
-use scripting;
 
 /// An editor with the shipped builtins loaded — no keymap reset, so the
 /// standard bindings from `editor_keybindings.janet` are live.
@@ -23,7 +22,26 @@ fn shipped_editor() -> Box<Editor> {
 /// (chord, command, where the UI advertises it)
 const ADVERTISED: &[(&str, &str, &str)] = &[
     ("ctrl-f", "gui-find", "welcome card + Edit menu"),
-    ("ctrl-shift-f", "gui-project-find", "welcome card + Edit menu"),
+    (
+        "double-shift",
+        "gui-search-everywhere",
+        "top bar + Navigate menu",
+    ),
+    (
+        "ctrl-shift-a",
+        "gui-search-everywhere-actions",
+        "IntelliJ Find Action",
+    ),
+    (
+        "ctrl-e",
+        "gui-search-everywhere-recent",
+        "IntelliJ Recent Files",
+    ),
+    (
+        "ctrl-shift-f",
+        "gui-project-find",
+        "welcome card + Edit menu",
+    ),
     ("ctrl-l", "gui-goto-line", "welcome card + Edit menu"),
     ("ctrl-shift-p", "gui-command-palette", "welcome card"),
     ("ctrl-s", "save-buffer", "File menu"),
@@ -65,6 +83,9 @@ fn the_commands_advertised_chords_reach_exist() {
         "gui-find",
         "gui-replace",
         "gui-project-find",
+        "gui-search-everywhere",
+        "gui-search-everywhere-actions",
+        "gui-search-everywhere-recent",
         "gui-goto-file",
         "gui-goto-symbol",
         "gui-buffers",
@@ -72,7 +93,10 @@ fn the_commands_advertised_chords_reach_exist() {
         "gui-goto-line",
         "gui-branches",
     ] {
-        assert!(ed.commands.exists(request), "{request} missing from the registry");
+        assert!(
+            ed.commands.exists(request),
+            "{request} missing from the registry"
+        );
     }
 }
 

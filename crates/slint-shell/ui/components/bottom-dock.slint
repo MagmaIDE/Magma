@@ -2,13 +2,13 @@ import { Theme } from "../theme.slint";
 import { MIcon } from "icon.slint";
 import { ToolWindowHeader } from "controls.slint";
 import { StripButton, StripDivider, StripTip, CountChip } from "panel-kit.slint";
-import { FindRow, ProblemRow, GitHistoryRow, OutputLine, TaskResultRow, TaskRunTab, TestRow } from "dock-models.slint";
+import { ProblemRow, GitHistoryRow, OutputLine, TaskResultRow, TaskRunTab, TestRow } from "dock-models.slint";
 import { TerminalView } from "terminal-view.slint";
 import { OutputView } from "output-view.slint";
-import { FindView, ProblemsView, HistoryView } from "dock-lists.slint";
+import { ProblemsView, HistoryView } from "dock-lists.slint";
 import { TestsView } from "tests-view.slint";
 
-export { FindRow, ProblemRow, GitHistoryRow, OutputLine, TaskResultRow, TaskRunTab, TestRow }
+export { ProblemRow, GitHistoryRow, OutputLine, TaskResultRow, TaskRunTab, TestRow }
 
 // The bottom tool bar: one button per dock tool.  The active tool reads like
 // an active strip button (accent fill + outline), as in the Project window.
@@ -109,12 +109,6 @@ export component BottomBar inherits Rectangle {
             clicked => { root.toggle(4); }
         }
         DockButton {
-            glyph: "ui/search";
-            label: "Search";
-            active: root.active == 1;
-            clicked => { root.toggle(1); }
-        }
-        DockButton {
             glyph: "ui/source-control";
             label: "Git";
             active: root.active == 3;
@@ -143,9 +137,6 @@ export component BottomDock inherits Rectangle {
     in property <bool> terminal-scrollbar-visible: false;
     in property <float> terminal-scrollbar-size: 1;
     in property <float> terminal-scrollbar-pos: 1;
-    in property <[FindRow]> find-rows;
-    in-out property <string> find-query;
-    in property <string> find-status: "";
     in property <string> output-title;
     in property <string> output-outcome;
     in property <string> output-headline;
@@ -171,7 +162,6 @@ export component BottomDock inherits Rectangle {
     callback terminal-scrollbar-dragged(float);
     callback terminal-send(string);
     callback terminal-key(string, bool, bool, bool, bool);
-    callback find-search(string);
     callback find-open(string, int);
     callback output-clear();
     callback output-toggle-follow();
@@ -185,7 +175,7 @@ export component BottomDock inherits Rectangle {
     // tabs show, so the dock header can never drift from its tab.
     property <[string]> tool-titles: [
         "Terminal",
-        "Search",
+        "",
         "Task",
         "Git History",
         "Problems",
@@ -193,7 +183,7 @@ export component BottomDock inherits Rectangle {
     ];
     property <[string]> tool-glyphs: [
         "ui/terminal",
-        "ui/search",
+        "",
         "ui/output",
         "ui/source-control",
         "ui/problems",
@@ -242,7 +232,6 @@ export component BottomDock inherits Rectangle {
                     ? "" : root.tool-glyphs[root.tool];
                 status-text: root.tool == 0 ? (root.terminal-sessions.length == 0 ? ""
                         : root.terminal-sessions.length + (root.terminal-sessions.length == 1 ? " session" : " sessions"))
-                    : root.tool == 1 ? root.find-status
                     : root.tool == 2 ? root.output-title
                     : root.tool == 3 ? (root.git-history.length == 0 ? "" : root.git-history.length + " commits")
                     : root.tool == 4 ? (root.problems.length == 0 ? "no problems"
@@ -298,13 +287,6 @@ export component BottomDock inherits Rectangle {
             terminal-key(text, ctrl, shift, alt, meta) => {
                 root.terminal-key(text, ctrl, shift, alt, meta);
             }
-        }
-        if tool == 1 : FindView {
-            rows: root.find-rows;
-            query <=> root.find-query;
-            status-text: root.find-status;
-            search(q) => { root.find-search(q); }
-            open(path, line) => { root.find-open(path, line); }
         }
         if tool == 2 : OutputView {
             title: root.output-title;

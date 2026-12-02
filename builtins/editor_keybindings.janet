@@ -137,6 +137,9 @@
 # keymap never needs to know what a window is.
 (keymap/set "ctrl-f" "gui-find" :editor)
 (keymap/set "ctrl-h" "gui-replace" :editor)
+(keymap/set "double-shift" "gui-search-everywhere" :editor)
+(keymap/set "ctrl-shift-a" "gui-search-everywhere-actions" :editor)
+(keymap/set "ctrl-e" "gui-search-everywhere-recent" :editor)
 (keymap/set "ctrl-shift-f" "gui-project-find" :editor)
 (keymap/set "ctrl-shift-o" "gui-goto-symbol" :editor)
 (keymap/set "ctrl-shift-p" "gui-command-palette" :editor)

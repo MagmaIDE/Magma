@@ -17,12 +17,20 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_key(move |text, ctrl, shift, alt, meta| {
-            let Some(key) = input::translate_key(&text, ctrl, shift, alt, meta) else {
-                return;
-            };
             let Ok(mut s) = state.try_borrow_mut() else {
                 return;
             };
+            let key =
+                if s.double_shift
+                    .on_key_pressed(&text, ctrl, alt, meta, std::time::Instant::now())
+                {
+                    "double-shift".to_string()
+                } else {
+                    let Some(k) = input::translate_key(&text, ctrl, shift, alt, meta) else {
+                        return;
+                    };
+                    k
+                };
             // An open context menu dismisses on the first key: Escape
             // consumes it, everything else closes it and flows on.
             if s.context_menu.is_some() {
@@ -115,6 +123,15 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     }
     {
         let state = Rc::clone(&state);
+        app.on_key_released(move |text, _ctrl, _shift, _alt, _meta| {
+            if let Ok(mut s) = state.try_borrow_mut() {
+                s.double_shift
+                    .on_key_released(&text, std::time::Instant::now());
+            }
+        });
+    }
+    {
+        let state = Rc::clone(&state);
         let weak = app.as_weak();
         app.on_tab_clicked(move |index| {
             let Ok(mut s) = state.try_borrow_mut() else {
@@ -125,9 +142,18 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             if let Some(tab) = tabs.get(idx) {
                 s.editor.db.active_tab = None;
                 s.editor.view_tree.focus(tab.window_id);
+                s.editor.invalidation.mark(
+                    kernel::render::damage::DirtyMask::SURFACE
+                        | kernel::render::damage::DirtyMask::CHROME_TABS
+                        | kernel::render::damage::DirtyMask::MINIMAP,
+                );
                 s.editor.frame_dirty = true;
             } else if let Some(db_tab) = s.editor.db.tabs.get(idx - tabs.len()) {
                 s.editor.db.active_tab = Some(db_tab.id);
+                s.editor.invalidation.mark(
+                    kernel::render::damage::DirtyMask::SURFACE
+                        | kernel::render::damage::DirtyMask::CHROME_TABS,
+                );
                 s.editor.frame_dirty = true;
             }
             refresh(&weak, &mut s);
@@ -191,11 +217,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             let buf_key = kernel::input::focused_buffer_id(&s.editor);
             if let Some(view) = s.editor.view_of_buffer_mut(buf_key) {
                 let target_col = col.max(0) as usize;
-                let max_len = view
-                    .buffer
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .len();
+                let max_len = view.buffer.lock().unwrap_or_else(|e| e.into_inner()).len();
                 let new_off = (view.cursor.offset + target_col).min(max_len);
                 view.set_cursor(new_off);
             }
@@ -280,7 +302,8 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 return;
             };
             if let Some(pending) = s.editor.pending_refactor.take() {
-                match kernel::semantic::edit_apply::apply_pending_refactor(&mut s.editor, &pending) {
+                match kernel::semantic::edit_apply::apply_pending_refactor(&mut s.editor, &pending)
+                {
                     Ok(count) => {
                         s.message = format!("{} applied across {count} file(s)", pending.title);
                     }
@@ -346,7 +369,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                         .cloned()
                         .unwrap_or_else(|| s.theme_name.clone());
                     let next = crate::theme::next_theme(&s.editor, &current);
-                    s.editor.options.insert("gui-theme".into(), next.into());
+                    s.editor.options.insert("gui-theme".into(), next);
                     kernel::state::persist::save_settings(&s.editor);
                     s.theme_name.clear();
                 }
@@ -421,6 +444,11 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 s.bottom = 0;
             }
             s.menu_visible = false;
+            s.editor.invalidation.mark(
+                kernel::render::damage::DirtyMask::SURFACE
+                    | kernel::render::damage::DirtyMask::CHROME_TABS
+                    | kernel::render::damage::DirtyMask::MINIMAP,
+            );
             s.editor.frame_dirty = true;
             refresh(&weak, &mut s);
             if focus_terminal && let Some(app) = weak.upgrade() {

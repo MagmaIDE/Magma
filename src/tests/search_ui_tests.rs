@@ -8,7 +8,11 @@ use crate::kernel::render::tabs;
 use crate::tests::helpers::{buf_text, focused_key, make_editor_with_buffer};
 use std::collections::HashMap;
 
-fn run(ed: &mut crate::kernel::state::Editor, cmd: &str, args: &[(&str, &str)]) -> Result<(), String> {
+fn run(
+    ed: &mut crate::kernel::state::Editor,
+    cmd: &str,
+    args: &[(&str, &str)],
+) -> Result<(), String> {
     let mut map = HashMap::new();
     for (name, value) in args {
         map.insert(
@@ -46,7 +50,10 @@ fn search_buffer_wraps_to_first_match() {
 fn search_buffer_is_smart_case() {
     let mut ed = make_editor_with_buffer("Hello hello HELLO");
     run(&mut ed, "search-buffer", &[("pattern", "hello")]).unwrap();
-    assert_eq!(ed.search.last_match_count, 3, "lowercase query ignores case");
+    assert_eq!(
+        ed.search.last_match_count, 3,
+        "lowercase query ignores case"
+    );
     run(&mut ed, "search-buffer", &[("pattern", "HELLO")]).unwrap();
     assert_eq!(ed.search.last_match_count, 1, "uppercase query is exact");
 }
@@ -80,7 +87,10 @@ fn replace_next_swaps_one_occurrence() {
     )
     .unwrap();
     assert_eq!(buf_text(&ed), "dog cat cat");
-    assert_eq!(ed.search.last_match_count, 2, "re-search reports what is left");
+    assert_eq!(
+        ed.search.last_match_count, 2,
+        "re-search reports what is left"
+    );
 }
 
 #[test]
@@ -93,7 +103,10 @@ fn replace_all_swaps_every_occurrence() {
     )
     .unwrap();
     assert_eq!(buf_text(&ed), "dog dog dog");
-    assert!(ed.search.pattern.is_none(), "a finished replace-all clears the find bar");
+    assert!(
+        ed.search.pattern.is_none(),
+        "a finished replace-all clears the find bar"
+    );
 }
 
 #[test]
@@ -133,7 +146,10 @@ fn zoom_commands_step_and_clamp_font_size() {
     execute_command(&mut ed, "zoom-in", &HashMap::new()).unwrap();
     assert_eq!(ed.font_config.size, start + 1.0);
     assert!(ed.font_changed, "the shell must re-rasterize");
-    assert_eq!(ed.options.get("font.size").unwrap(), &(start + 1.0).to_string());
+    assert_eq!(
+        ed.options.get("font.size").unwrap(),
+        &(start + 1.0).to_string()
+    );
 
     for _ in 0..100 {
         execute_command(&mut ed, "zoom-out", &HashMap::new()).unwrap();
@@ -150,6 +166,9 @@ fn gui_commands_queue_chrome_requests() {
         ("gui-find", "find"),
         ("gui-replace", "replace"),
         ("gui-project-find", "project-find"),
+        ("gui-search-everywhere", "search-everywhere"),
+        ("gui-search-everywhere-actions", "search-everywhere-actions"),
+        ("gui-search-everywhere-recent", "search-everywhere-recent"),
         ("gui-goto-file", "goto-file"),
         ("gui-goto-symbol", "goto-symbol"),
         ("gui-buffers", "buffers"),

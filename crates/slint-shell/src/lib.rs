@@ -9,8 +9,8 @@ mod actions;
 mod app_state;
 mod context;
 mod dock_icon;
-mod input;
 pub mod icons;
+mod input;
 mod lifecycle;
 mod new_project;
 mod offers;
@@ -32,9 +32,8 @@ use kernel::runtime::process_background_event;
 use kernel::workspace::{self, WorkspaceRuntime};
 
 use crate::actions::picker;
-pub(crate) use crate::app_state::{system_prefers_dark, AppState};
+pub(crate) use crate::app_state::{AppState, system_prefers_dark};
 #[cfg(feature = "janet")]
-use scripting;
 slint::include_modules!();
 
 /// What the process was asked to open, already resolved by the CLI layer.
@@ -47,7 +46,17 @@ pub struct StartOptions {
 
 pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
     let _ = boot_clock();
-    slint::BackendSelector::new().select()?;
+    let wgpu_selected = slint::BackendSelector::new()
+        .require_wgpu_30(slint::wgpu_30::WGPUConfiguration::Automatic(
+            slint::wgpu_30::WGPUSettings::default(),
+        ))
+        .select();
+    if let Err(err) = wgpu_selected {
+        logging::warn!(
+            "wgpu_30 backend unavailable ({err}); falling back to default Slint backend"
+        );
+        slint::BackendSelector::new().select()?;
+    }
     dock_icon::apply_logo();
     // Register the bundled Symbols Nerd Font so icon-pack glyphs render,
     // and JetBrains Mono so `Theme.font-mono` always names a real family
@@ -97,7 +106,11 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         let dark = system_prefers_dark();
         editor.options.insert(
             "gui-theme".into(),
-            if dark { "magma-dark".into() } else { "magma-light".into() },
+            if dark {
+                "magma-dark".into()
+            } else {
+                "magma-light".into()
+            },
         );
     }
     if editor.buffers.is_empty() {
@@ -106,11 +119,8 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
             win.buffer_id = Some(key);
         }
     }
-    let mut atlas = GpuGlyphAtlas::new();
-    let chain = editor.font_config.font_chain();
-    if !chain.is_empty() {
-        atlas.rasterize_with_fallbacks(&chain, editor.font_config.size);
-    }
+    let atlas = GpuGlyphAtlas::new();
+    let gpu_renderer = Rc::new(RefCell::new(None));
     let (init_cell_w, init_cell_h, init_caret_inset, init_caret_height) = editor
         .font_config
         .primary_font()
@@ -127,6 +137,7 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         bg_receiver: boot.bg_receiver,
         atlas,
         atlas_ppx: 0.0,
+        gpu_renderer: Rc::clone(&gpu_renderer),
         cell_w: init_cell_w,
         cell_h: init_cell_h,
         caret_inset: init_caret_inset,
@@ -167,11 +178,11 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         outline_sort_alpha: false,
         outline_last_buf: None,
         sidebar_open: true,
+        active_dock_panels: [None, None, None],
         bottom_height: 240.0,
         output_follow: true,
         output_cache: None,
         problems_cache: None,
-        find_rows_cache: None,
         sidebar_widths: [240.0, 300.0, 420.0],
         db_open: false,
         build_open: false,
@@ -245,12 +256,12 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         git_history: Vec::new(),
         wheel_y: 0.0,
         wheel_x: 0.0,
+        double_shift: input::DoubleShiftDetector::default(),
         minimap_sig: 0,
         terminal_sig: 0,
         m_tabs: sync::ModelGate::new(),
         m_tree: sync::ModelGate::new(),
         m_crumbs: sync::ModelGate::new(),
-        m_find_rows: sync::ModelGate::new(),
         m_output_lines: sync::ModelGate::new(),
         m_output_runs: sync::ModelGate::new(),
         m_output_items: sync::ModelGate::new(),
@@ -280,6 +291,27 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
     }));
 
     let app = AppWindow::new()?;
+    {
+        let gpu_slot = Rc::clone(&gpu_renderer);
+        let _ = app
+            .window()
+            .set_rendering_notifier(move |rendering_state, graphics_api| match rendering_state {
+                slint::RenderingState::RenderingSetup => {
+                    if let slint::GraphicsAPI::WGPU30 { device, queue, .. } = graphics_api {
+                        *gpu_slot.borrow_mut() =
+                            Some(crate::pane::wgpu_renderer::WgpuSurfaceRenderer::new(
+                                device.clone(),
+                                queue.clone(),
+                            ));
+                        logging::info!("live WGPU 30 surface renderer initialized");
+                    }
+                }
+                slint::RenderingState::RenderingTeardown => {
+                    *gpu_slot.borrow_mut() = None;
+                }
+                _ => {}
+            });
+    }
     let welcome = WelcomeWindow::new()?;
     let settings_win = SettingsWindow::new()?;
     logging::info!("milestone: window created at {:?}", boot_clock().elapsed());

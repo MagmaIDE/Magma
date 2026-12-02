@@ -57,6 +57,8 @@ pub fn menu_items(title: &'static str) -> Vec<MenuItem> {
             ("Settings…", "dialog:settings"),
         ],
         "Navigate" => &[
+            ("Search Everywhere…", "dialog:search-everywhere"),
+            ("", ""),
             ("Go to File…", "dialog:goto-file"),
             ("Go to Symbol…", "dialog:goto-symbol"),
             ("Switch Buffer…", "dialog:buffers"),

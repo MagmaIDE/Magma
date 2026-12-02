@@ -22,6 +22,9 @@ const GUI_RESERVED_NORMAL: &[&str] = &[
 /// requests the shell drains into pickers and the find bar.
 const GUI_NAVIGATION: &[(&str, &str)] = &[
     ("ctrl-f", "gui-find"),
+    ("double-shift", "gui-search-everywhere"),
+    ("ctrl-shift-a", "gui-search-everywhere-actions"),
+    ("ctrl-e", "gui-search-everywhere-recent"),
     ("ctrl-shift-f", "gui-project-find"),
     ("ctrl-shift-o", "gui-goto-symbol"),
     ("ctrl-shift-p", "gui-command-palette"),

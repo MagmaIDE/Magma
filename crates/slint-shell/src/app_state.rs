@@ -12,13 +12,13 @@ use kernel::state::Editor;
 use kernel::workspace::WorkspaceRuntime;
 
 use crate::actions::{picker, run_config};
+use crate::context;
 use crate::sync;
 use crate::{
-    BuildToolRow, CompletionEntry, ContainerRow, DbCell, DbGridColumn, DbTreeRow, FindRow,
-    GitHistoryRow, HoverLine, LanguageItem, MenuItem, OutputLine, ProblemRow, ProgressTask,
-    TabItem, TaskResultRow, TaskRunTab, TemplateItem, TreeItem, WelcomeWindow,
+    BuildToolRow, CompletionEntry, ContainerRow, DbCell, DbGridColumn, DbTreeRow, GitHistoryRow,
+    HoverLine, LanguageItem, MenuItem, OutputLine, ProblemRow, ProgressTask, TabItem,
+    TaskResultRow, TaskRunTab, TemplateItem, TreeItem, WelcomeWindow,
 };
-use crate::context;
 
 use crate::new_project;
 
@@ -59,6 +59,8 @@ pub(crate) struct AppState {
     pub(crate) bg_receiver: tokio::sync::mpsc::UnboundedReceiver<BackgroundEvent>,
     pub(crate) atlas: GpuGlyphAtlas,
     pub(crate) atlas_ppx: f32,
+    pub(crate) gpu_renderer:
+        std::rc::Rc<std::cell::RefCell<Option<crate::pane::wgpu_renderer::WgpuSurfaceRenderer>>>,
     pub(crate) cell_w: u32,
     pub(crate) cell_h: u32,
     /// Empty leading above the glyphs in a row; the caret starts below it.
@@ -105,6 +107,8 @@ pub(crate) struct AppState {
     pub(crate) outline_sort_alpha: bool,
     pub(crate) outline_last_buf: Option<usize>,
     pub(crate) sidebar_open: bool,
+    /// Active generic dock panel IDs per side: [Left, Right, Bottom].
+    pub(crate) active_dock_panels: [Option<String>; 3],
     /// Bottom dock height; the top-edge drag handle edits it.
     pub(crate) bottom_height: f32,
     /// Output pane follows the newest lines as they land.
@@ -114,8 +118,6 @@ pub(crate) struct AppState {
     pub(crate) output_cache: Option<(u64, Vec<OutputLine>)>,
     /// Problem-panel rows, rebuilt only when `quickfix_epoch` changes.
     pub(crate) problems_cache: Option<(u64, Vec<ProblemRow>)>,
-    /// Search-panel rows, rebuilt only when the search generation changes.
-    pub(crate) find_rows_cache: Option<(u64, Vec<FindRow>)>,
     /// Per-tool dock widths (project, commit, debug); the drag handle edits
     /// the active one.
     pub(crate) sidebar_widths: [f32; 3],
@@ -232,14 +234,14 @@ pub(crate) struct AppState {
     pub(crate) git_history: Vec<GitHistoryRow>,
     pub(crate) wheel_y: f32,
     pub(crate) wheel_x: f32,
+    pub(crate) double_shift: crate::input::DoubleShiftDetector,
     /// Signature gates so idle refreshes skip re-blitting textures.
     pub(crate) minimap_sig: u64,
     pub(crate) terminal_sig: u64,
     /// Decoded file-type icons, keyed by SVG path.
     pub(crate) m_tabs: sync::ModelGate<TabItem>,
     pub(crate) m_tree: sync::ModelGate<TreeItem>,
-    pub(crate) m_crumbs: sync::ModelGate<slint::SharedString>,
-    pub(crate) m_find_rows: sync::ModelGate<FindRow>,
+    pub(crate) m_crumbs: sync::ModelGate<crate::BreadcrumbItem>,
     pub(crate) m_output_lines: sync::ModelGate<OutputLine>,
     pub(crate) m_output_runs: sync::ModelGate<TaskRunTab>,
     pub(crate) m_output_items: sync::ModelGate<TaskResultRow>,
@@ -268,7 +270,6 @@ pub(crate) struct AppState {
     pub(crate) db_rows_cache: Vec<(String, String, Vec<DbCell>)>,
 }
 
-
 /// macOS dark-mode detection for the default theme.  `defaults read` fails
 /// (non-zero) when the key is unset, which is the light mode case.
 #[cfg(target_os = "macos")]
@@ -292,4 +293,3 @@ pub(crate) fn system_prefers_dark() -> bool {
         .map(|bg| bg == 0 || bg == 8)
         .unwrap_or(false)
 }
-

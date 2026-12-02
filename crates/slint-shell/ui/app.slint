@@ -12,7 +12,7 @@ import { ToolRail, RightRail } from "components/tool-rail.slint";
 import { OutlineRow } from "components/outline-panel.slint";
 import { RefactorPreviewView, RefactorFileRow } from "views/refactor-preview-view.slint";
 import { TabStrip, TabItem } from "components/tab-strip.slint";
-import { Breadcrumb } from "components/breadcrumb.slint";
+import { Breadcrumb, BreadcrumbItem } from "components/breadcrumb.slint";
 import { ProjectTree, TreeItem } from "components/project-tree.slint";
 import { CommitPanel, ChangeRow } from "components/commit-panel.slint";
 import { DebuggerPanel } from "components/debugger-panel.slint";
@@ -26,12 +26,14 @@ import { DebugFrameRow, DebugVarRow, DebugWatchRow, DebugBpRow, ConsoleRow } fro
 import { ProgressTask } from "components/progress-strip.slint";
 import { StatusBar, StatusSegment } from "components/status-bar.slint";
 import { NotificationStack, NotificationCard } from "components/notification-stack.slint";
-import { EditorView, SplitPaneOverlay } from "components/editor-view.slint";
+import { EditorView, SplitPaneOverlay, SplitDividerOverlay } from "components/editor-view.slint";
 import { EditorEmptyState } from "components/editor-empty-state.slint";
 import { PreviewPane, PreviewModeBar, MarkdownBlockRow, MarkdownLinkRow } from "components/preview-pane.slint";
 import { DiffBar } from "components/diff-bar.slint";
 import { FindBar } from "components/find-bar.slint";
-import { BottomBar, BottomDock, FindRow, GitHistoryRow, OutputLine, ProblemRow, TaskResultRow, TaskRunTab, TestRow } from "components/bottom-dock.slint";
+import { BottomBar, BottomDock, GitHistoryRow, OutputLine, ProblemRow, TaskResultRow, TaskRunTab, TestRow } from "components/bottom-dock.slint";
+import { DockArea } from "components/dock-area.slint";
+import { DockPanelTab, PanelActionItem, PanelRowItem } from "components/panel-content.slint";
 import { AgentDock } from "components/agent-dock.slint";
 import {
     AgentApprovalView,
@@ -77,6 +79,7 @@ export component AppWindow inherits Window {
     in property <float> scrollbar-pos: 0;
     callback scrollbar-dragged(float);
     callback pane-scrollbar-dragged(int, float);
+    callback split-divider-dragged(int, float);
     in property <string> pane-message;
     in property <bool> editor-has-buffer: false;
     in property <bool> editor-loading: false;
@@ -91,6 +94,7 @@ export component AppWindow inherits Window {
     in property <color> caret-color;
     in property <length> cursor-y: 0px;
     in property <[SplitPaneOverlay]> split-panes;
+    in property <[SplitDividerOverlay]> split-dividers;
     in property <length> focused-pane-x: 0px;
     in property <length> focused-pane-width: 0px;
     in property <bool> split-drop-visible: false;
@@ -99,7 +103,7 @@ export component AppWindow inherits Window {
     in property <length> split-drop-width: 0px;
     in property <length> split-drop-height: 0px;
     in property <string> split-drop-label: "";
-    in property <[string]> breadcrumbs;
+    in property <[BreadcrumbItem]> breadcrumbs;
     in property <bool> breadcrumb-enabled: true;
 
     out property <length> editor-view-width: editor-pane.view-width;
@@ -235,9 +239,6 @@ export component AppWindow inherits Window {
     in property <bool> terminal-scrollbar-visible: false;
     in property <float> terminal-scrollbar-size: 1;
     in property <float> terminal-scrollbar-pos: 1;
-    in property <[FindRow]> find-rows;
-    in-out property <string> find-query: "";
-    in property <string> find-status;
     in property <string> output-title;
     in property <string> output-outcome;
     in property <string> output-headline;
@@ -386,6 +387,39 @@ export component AppWindow inherits Window {
     in property <string> picker-hint: "";
     in-out property <string> picker-query: "";
     in property <[PickerRow]> picker-rows;
+    in property <bool> picker-show-scopes: false;
+    in property <int> picker-active-scope: 0;
+
+    // ── Generic dockable ToolWindowRegistry panels (left / right / bottom) ──
+    in property <bool> left-dock-panel-visible: false;
+    in property <[DockPanelTab]> left-dock-tabs;
+    in property <string> left-dock-active-id: "";
+    in property <string> left-dock-active-title: "";
+    in property <[PanelActionItem]> left-dock-actions;
+    in property <string> left-dock-content-kind: "list";
+    in property <[PanelRowItem]> left-dock-rows;
+    in property <[string]> left-dock-columns;
+    in property <[string]> left-dock-stream;
+
+    in property <bool> right-dock-panel-visible: false;
+    in property <[DockPanelTab]> right-dock-tabs;
+    in property <string> right-dock-active-id: "";
+    in property <string> right-dock-active-title: "";
+    in property <[PanelActionItem]> right-dock-actions;
+    in property <string> right-dock-content-kind: "list";
+    in property <[PanelRowItem]> right-dock-rows;
+    in property <[string]> right-dock-columns;
+    in property <[string]> right-dock-stream;
+
+    in property <bool> bottom-dock-panel-visible: false;
+    in property <[DockPanelTab]> bottom-dock-tabs;
+    in property <string> bottom-dock-active-id: "";
+    in property <string> bottom-dock-active-title: "";
+    in property <[PanelActionItem]> bottom-dock-actions;
+    in property <string> bottom-dock-content-kind: "list";
+    in property <[PanelRowItem]> bottom-dock-rows;
+    in property <[string]> bottom-dock-columns;
+    in property <[string]> bottom-dock-stream;
     in property <int> picker-selected: 0;
 
     // ── Find bar (in-buffer search/replace) ──────────────────────────────
@@ -467,11 +501,13 @@ export component AppWindow inherits Window {
     callback settings-search-changed();
     callback settings-select-category(int);
     callback key(string, bool, bool, bool, bool);
+    callback key-released(string, bool, bool, bool, bool);
     callback mouse-pressed-left(length, length, bool, bool, bool, bool);
     callback mouse-pressed-right(length, length, bool, bool, bool, bool);
     callback mouse-pressed-middle(length, length);
     callback mouse-moved(length, length);
     callback mouse-hover(length, length);
+    callback mouse-exited();
     callback mouse-released();
     callback mouse-scrolled(length, length, length, length, bool, bool, bool, bool);
     callback ime-committed(string);
@@ -556,7 +592,6 @@ export component AppWindow inherits Window {
     callback terminal-scroll(length);
     callback terminal-scrollbar-dragged(float);
     callback find-open(string, int);
-    callback find-search(string);
     callback terminal-send(string);
     callback copy-file-path();
     callback picker-query-changed();
@@ -564,6 +599,12 @@ export component AppWindow inherits Window {
     callback picker-cancel();
     callback picker-move(int);
     callback picker-row-clicked(int);
+    callback picker-scope-selected(int);
+    callback dock-panel-selected(string);
+    callback dock-panel-moved(string, string);
+    callback dock-panel-closed(string);
+    callback dock-panel-action(string);
+    callback dock-panel-item-activated(string, int, string);
     callback find-bar-changed();
     callback find-bar-next();
     callback find-bar-prev();
@@ -731,6 +772,8 @@ export component AppWindow inherits Window {
         }
         Menu {
             title: "Navigate";
+            MenuItem { title: "Search Everywhere…"; activated => { root.command("dialog:search-everywhere"); } }
+            MenuSeparator {}
             MenuItem { title: "Go to File…"; activated => { root.command("dialog:goto-file"); } }
             MenuItem { title: "Go to Symbol…"; activated => { root.command("dialog:goto-symbol"); } }
             MenuItem { title: "Switch Buffer…"; activated => { root.command("dialog:buffers"); } }
@@ -841,14 +884,14 @@ export component AppWindow inherits Window {
                                 }
                                 Text {
                                     horizontal-stretch: 1;
-                                    text: "Search or run command…";
+                                    text: "Search Everywhere…";
                                     color: Theme.text-faint;
                                     font-size: Theme.font-small;
                                     vertical-alignment: center;
                                     overflow: elide;
                                 }
                                 Text {
-                                    text: "⌃⇧P";
+                                    text: "⇧⇧";
                                     color: Theme.text-faint;
                                     font-family: Theme.font-mono;
                                     font-size: 9px;
@@ -858,7 +901,7 @@ export component AppWindow inherits Window {
 
                             search-pill-touch := TouchArea {
                                 mouse-cursor: pointer;
-                                clicked => { root.command("dialog:run-command"); }
+                                clicked => { root.command("dialog:search-everywhere"); }
                             }
                         }
                     }
@@ -989,6 +1032,24 @@ export component AppWindow inherits Window {
                 bp-toggle(f, l, on) => { root.debug-bp-toggle(f, l, on); }
                 bp-remove(f, l) => { root.debug-bp-remove(f, l); }
                 bp-open(f, l) => { root.debug-bp-open(f, l); }
+            }
+
+            if root.left-dock-panel-visible : DockArea {
+                width: root.sidebar-width;
+                side: "left";
+                tabs: root.left-dock-tabs;
+                active-id: root.left-dock-active-id;
+                active-title: root.left-dock-active-title;
+                actions: root.left-dock-actions;
+                content-kind: root.left-dock-content-kind;
+                rows: root.left-dock-rows;
+                table-columns: root.left-dock-columns;
+                stream-lines: root.left-dock-stream;
+                tab-selected(id) => { root.dock-panel-selected(id); }
+                move-dock(id, side) => { root.dock-panel-moved(id, side); }
+                action-clicked(cmd) => { root.dock-panel-action(cmd); }
+                item-activated(p, l, c) => { root.dock-panel-item-activated(p, l, c); }
+                close-panel(id) => { root.dock-panel-closed(id); }
             }
 
             // Drag handle: resize the left dock between the rail and editor.
@@ -1122,6 +1183,7 @@ export component AppWindow inherits Window {
                         scrollbar-size: root.scrollbar-size;
                         scrollbar-pos: root.scrollbar-pos;
                         split-panes: root.split-panes;
+                        split-dividers: root.split-dividers;
                         focused-pane-x: root.focused-pane-x;
                         focused-pane-width: root.focused-pane-width;
                         split-drop-visible: root.split-drop-visible;
@@ -1132,8 +1194,12 @@ export component AppWindow inherits Window {
                         split-drop-label: root.split-drop-label;
                         scrollbar-dragged(f) => { root.scrollbar-dragged(f); }
                         pane-scrollbar-dragged(id, f) => { root.pane-scrollbar-dragged(id, f); }
+                        split-divider-dragged(id, ratio) => { root.split-divider-dragged(id, ratio); }
                         key(text, ctrl, shift, alt, meta) => {
                             root.key(text, ctrl, shift, alt, meta);
+                        }
+                        key-released(text, ctrl, shift, alt, meta) => {
+                            root.key-released(text, ctrl, shift, alt, meta);
                         }
                         mouse-pressed-left(x, y, ctrl, shift, alt, meta) => {
                             root.mouse-pressed-left(x, y, ctrl, shift, alt, meta);
@@ -1149,6 +1215,9 @@ export component AppWindow inherits Window {
                         }
                         mouse-hover(x, y) => {
                             root.mouse-hover(x, y);
+                        }
+                        mouse-exited => {
+                            root.mouse-exited();
                         }
                         mouse-released() => {
                             root.mouse-released();
@@ -1274,6 +1343,24 @@ export component AppWindow inherits Window {
                     col-resized(c, d) => { root.db-col-resized(c, d); }
                     toolbar(a) => { root.db-toolbar(a); }
                 }
+            }
+
+            if root.right-dock-panel-visible : DockArea {
+                width: root.agent-dock-width;
+                side: "right";
+                tabs: root.right-dock-tabs;
+                active-id: root.right-dock-active-id;
+                active-title: root.right-dock-active-title;
+                actions: root.right-dock-actions;
+                content-kind: root.right-dock-content-kind;
+                rows: root.right-dock-rows;
+                table-columns: root.right-dock-columns;
+                stream-lines: root.right-dock-stream;
+                tab-selected(id) => { root.dock-panel-selected(id); }
+                move-dock(id, side) => { root.dock-panel-moved(id, side); }
+                action-clicked(cmd) => { root.dock-panel-action(cmd); }
+                item-activated(p, l, c) => { root.dock-panel-item-activated(p, l, c); }
+                close-panel(id) => { root.dock-panel-closed(id); }
             }
 
             // Drag handle: resize the right tool column (Agent, Database, Build Tools, Containers).
@@ -1462,6 +1549,25 @@ export component AppWindow inherits Window {
             }
         }
 
+        // ── Generic bottom DockArea (Find Usages & plugin tool windows) ──
+        if root.bottom-dock-panel-visible : DockArea {
+            height: root.dock-height;
+            side: "bottom";
+            tabs: root.bottom-dock-tabs;
+            active-id: root.bottom-dock-active-id;
+            active-title: root.bottom-dock-active-title;
+            actions: root.bottom-dock-actions;
+            content-kind: root.bottom-dock-content-kind;
+            rows: root.bottom-dock-rows;
+            table-columns: root.bottom-dock-columns;
+            stream-lines: root.bottom-dock-stream;
+            tab-selected(id) => { root.dock-panel-selected(id); }
+            move-dock(id, side) => { root.dock-panel-moved(id, side); }
+            action-clicked(cmd) => { root.dock-panel-action(cmd); }
+            item-activated(p, l, c) => { root.dock-panel-item-activated(p, l, c); }
+            close-panel(id) => { root.dock-panel-closed(id); }
+        }
+
         // ── Bottom dock + bar ────────────────────────────────────────────
         if root.bottom-tool >= 0 : BottomDock {
             tool: root.bottom-tool;
@@ -1476,9 +1582,6 @@ export component AppWindow inherits Window {
             terminal-scrollbar-visible: root.terminal-scrollbar-visible;
             terminal-scrollbar-size: root.terminal-scrollbar-size;
             terminal-scrollbar-pos: root.terminal-scrollbar-pos;
-            find-rows: root.find-rows;
-            find-query <=> root.find-query;
-            find-status: root.find-status;
             output-title: root.output-title;
             output-outcome: root.output-outcome;
             output-headline: root.output-headline;
@@ -1504,7 +1607,6 @@ export component AppWindow inherits Window {
             terminal-key(text, ctrl, shift, alt, meta) => {
                 root.key(text, ctrl, shift, alt, meta);
             }
-            find-search(q) => { root.find-search(q); }
             find-open(path, line) => { root.find-open(path, line); }
             output-clear => { root.output-clear(); }
             output-toggle-follow => { root.output-toggle-follow(); }
@@ -1650,11 +1752,14 @@ export component AppWindow inherits Window {
         query <=> root.picker-query;
         rows: root.picker-rows;
         selected: root.picker-selected;
+        show-scopes: root.picker-show-scopes;
+        active-scope: root.picker-active-scope;
         query-changed => { root.picker-query-changed(); }
         confirm => { root.picker-confirm(); }
         cancel => { root.picker-cancel(); }
         move-selection(d) => { root.picker-move(d); }
         row-clicked(i) => { root.picker-row-clicked(i); }
+        scope-selected(s) => { root.picker-scope-selected(s); }
     }
 
     // ── Notification toasts (bottom-right, above the status bar) ────────

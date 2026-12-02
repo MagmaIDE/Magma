@@ -136,7 +136,7 @@ pub(crate) fn install_window(
         let weak = app.as_weak();
         let sw_weak = settings_win.as_weak();
         settings_win.on_select_category(move |category| {
-            let category = category.max(0).min(CATEGORY_LAST);
+            let category = category.clamp(0, CATEGORY_LAST);
             if let Some(sw) = sw_weak.upgrade() {
                 sw.set_settings_category(category);
             }
@@ -251,14 +251,19 @@ pub(super) fn command(weak: &slint::Weak<AppWindow>, s: &mut AppState, command: 
             s.editor.frame_dirty = true;
             refresh(weak, s);
         }
-        "dialog:project-find" => {
-            s.bottom = 1;
-            s.editor.frame_dirty = true;
-            refresh(weak, s);
-        }
+        "dialog:project-find" => picker::open(
+            weak,
+            s,
+            PickerKind::SearchEverywhere(kernel::state::navigation::SearchScope::Text),
+        ),
         "dialog:goto-file" => picker::open(weak, s, PickerKind::Files),
         "dialog:goto-symbol" => picker::open(weak, s, PickerKind::Symbols),
         "dialog:buffers" => picker::open(weak, s, PickerKind::Buffers),
+        "dialog:search-everywhere" => picker::open(
+            weak,
+            s,
+            PickerKind::SearchEverywhere(kernel::state::navigation::SearchScope::All),
+        ),
         "dialog:run-command" => picker::open(weak, s, PickerKind::Commands),
         "dialog:goto-line" => picker::open(weak, s, PickerKind::GotoLine),
         c if c.starts_with("settings:theme:") => {
