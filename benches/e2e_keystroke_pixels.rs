@@ -89,11 +89,15 @@ fn main() {
     let _ = ed.invalidation.take();
 
     let mut samples_ns = Vec::with_capacity(200);
+    let mut line_damaged_frames = 0usize;
     for i in 0..200 {
         let ch = if i % 10 == 9 { " " } else { "x" };
         let t0 = Instant::now();
         input::dispatch_key(&mut ed, ch);
         let (_, damage) = ed.invalidation.take();
+        if matches!(damage, SurfaceDamage::Lines { .. }) {
+            line_damaged_frames += 1;
+        }
         let (r0, r1) = match &damage {
             SurfaceDamage::Lines {
                 pane,
@@ -146,11 +150,33 @@ fn main() {
         samples_ns.len()
     );
 
-    let pass = p99 <= 16_000.0;
+    #[cfg(debug_assertions)]
+    const STARTUP_BUDGET_MS: f64 = 4_000.0;
+    #[cfg(not(debug_assertions))]
+    const STARTUP_BUDGET_MS: f64 = 1_000.0;
+
+    let typing_pass = p99 <= 16_000.0;
+    let startup_pass = startup_ms <= STARTUP_BUDGET_MS;
+    let damage_pass = line_damaged_frames >= 180;
     println!(
         "gate e2e typing p99 <= 16000µs: {:.1}µs  {}",
         p99,
-        if pass { "PASS" } else { "FAIL" }
+        if typing_pass { "PASS" } else { "FAIL" }
     );
-    std::process::exit(if pass { 0 } else { 1 });
+    println!(
+        "gate cold startup <= {:.0}ms: {:.2}ms  {}",
+        STARTUP_BUDGET_MS,
+        startup_ms,
+        if startup_pass { "PASS" } else { "FAIL" }
+    );
+    println!(
+        "gate line-scoped damage >= 180/200 frames: {}/200  {}",
+        line_damaged_frames,
+        if damage_pass { "PASS" } else { "FAIL" }
+    );
+    std::process::exit(if typing_pass && startup_pass && damage_pass {
+        0
+    } else {
+        1
+    });
 }
