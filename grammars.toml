@@ -206,6 +206,10 @@ repo = "https://github.com/tree-sitter/tree-sitter-bash"
 rev = "a06c2e4415e9bc0346c6b86d401879ffb44058f7"
 symbol = "tree_sitter_bash"
 
+[grammars.slint]
+repo = "https://github.com/slint-ui/tree-sitter-slint"
+rev = "b22bb31bd1cf1dfc47e7432197a9474b62d05b14"
+
 [grammars.sql]
 repo = "https://github.com/derekstride/tree-sitter-sql"
 rev = "987a64a7b105e267b39725a81ad2db628dc3178c"

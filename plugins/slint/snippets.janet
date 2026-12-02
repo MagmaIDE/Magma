@@ -1,0 +1,26 @@
+# Snippets for Slint — LSP tab-stop syntax, registered language-scoped.
+# Accepting a completion or (snippet-expand) inserts the body with live
+# tab stops ($1 cycles, $0 is the final cursor position).
+
+(snippet/register "comp"   "export component ${1:Name} inherits ${2:Window} {\n    ${0}\n}" "slint" "exported component")
+(snippet/register "lcomp"  "component ${1:Name} inherits ${2:Rectangle} {\n    ${0}\n}" "slint" "local component")
+(snippet/register "prop"   "property <${1:string}> ${2:name}: ${3};${0}" "slint" "property")
+(snippet/register "inp"    "in property <${1:string}> ${2:name}: ${3};${0}" "slint" "input property")
+(snippet/register "outp"   "out property <${1:string}> ${2:name}: ${3};${0}" "slint" "output property")
+(snippet/register "inoutp" "in-out property <${1:string}> ${2:name}: ${3};${0}" "slint" "bidirectional property")
+(snippet/register "alias"  "property ${1:name} <=> ${2:target};${0}" "slint" "property alias")
+(snippet/register "cb"     "callback ${1:clicked}(${2:});${0}" "slint" "callback")
+(snippet/register "fn"     "function ${1:name}(${2:x}: ${3:int}) -> ${4:int} {\n    ${0}\n}" "slint" "function")
+(snippet/register "pfn"    "pure function ${1:name}(${2:x}: ${3:int}) -> ${4:int} {\n    ${0}\n}" "slint" "pure function")
+(snippet/register "glob"   "global ${1:Palette} {\n    ${0}\n}" "slint" "global singleton")
+(snippet/register "struct" "struct ${1:Point} {\n    ${2:x}: ${3:length},\n    ${4:y}: ${5:length},\n}" "slint" "struct")
+(snippet/register "enum"   "enum ${1:Sides} {\n    ${2:left},\n    ${3:right},\n}" "slint" "enum")
+(snippet/register "forr"   "for ${1:item} in ${2:model}: ${3:Text} {\n    ${0}\n}" "slint" "for loop")
+(snippet/register "iff"    "if ${1:condition}: ${2:Text} {\n    ${0}\n}" "slint" "conditional element")
+(snippet/register "states" "states [\n    ${1:name} when ${2:condition}: {\n        ${0}\n    }\n]" "slint" "states block")
+(snippet/register "trans"  "transitions [\n    in ${1:property}: {\n        animate ${2:property} { duration: ${3:200ms}; }\n    }\n]" "slint" "transitions block")
+(snippet/register "txt"    "Text {\n    text: ${1:\"Hello\"};\n    ${0}\n}" "slint" "text element")
+(snippet/register "rect"   "Rectangle {\n    ${0}\n}" "slint" "rectangle element")
+(snippet/register "img"    "Image {\n    source: @image-url(\"${1:icon.svg}\");\n    ${0}\n}" "slint" "image element")
+(snippet/register "touch"  "TouchArea {\n    clicked => {\n        ${0}\n    }\n}" "slint" "touch area")
+(snippet/register "anim"   "animate ${1:property} {\n    duration: ${2:200ms};\n    easing: ${3:ease-out};\n}" "slint" "animation")
