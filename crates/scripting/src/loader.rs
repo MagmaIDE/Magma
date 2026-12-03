@@ -284,6 +284,10 @@ pub fn init_vm() {
         include_str!("../../../builtins/plugins/lsp_attach.janet"),
     );
     load_builtin(
+        "builtins/tool_check.janet",
+        include_str!("../../../builtins/tool_check.janet"),
+    );
+    load_builtin(
         "builtins/project.janet",
         include_str!("../../../builtins/project.janet"),
     );

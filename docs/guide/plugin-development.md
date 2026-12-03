@@ -105,19 +105,28 @@ single-file servers; big ones should be pinned instead.
 
 ```janet
 :lsp {"nova" {:markers ["project.nova"]
-              :install {:url "https://example.com/nova-lsp.tar.gz"
-                        :sha256 "9f2…"
+              :install {:bin "nova-lsp"
                         :format "tar.gz"
-                        :bin "nova-lsp"}}}
+                        :platforms {"macos-aarch64" {:url "https://example.com/nova-lsp-mac.tar.gz"
+                                                     :sha256 "9f2…"}
+                                    "linux-x86_64"  {:url "https://example.com/nova-lsp-linux.tar.gz"
+                                                     :sha256 "4a1…"}}}}}
 ```
 
-When the server is installed nowhere, the editor asks the user before
-acting; on accept it fetches the payload, verifies the checksum before
-executing anything, unpacks (`raw`, `gz`, `tar.gz`), and starts the
-server — announcing the download and the outcome as notifications.  The
-`servers-offer-install` option turns the asking off entirely (no prompt,
-no download).  A manifest that declares `:install` must also declare the
+A flat `{:url :sha256 :format :bin}` table is also accepted, and `:toolchain` /
+`:toolchains` entries support the same `:install` schema.  When a server or
+toolchain is installed nowhere, the editor asks the user before acting; on
+accept it fetches the payload, verifies the checksum before executing anything,
+unpacks (`raw`, `gz`, `tar.gz`), and starts the server — announcing the
+download and the outcome as notifications.  The `servers-offer-install` option
+turns the asking off entirely (no prompt, no download).  A manifest that
+declares `:install` (for an LSP or a toolchain) must also declare the
 `:network` capability.
+
+Use `:check-language-tools [lang|all]` to inspect LSP and toolchain
+availability per language, and `:install-language-tools [lang|all]` (or
+`tools/check-language`, `tools/check-all`, `tools/ensure-language`,
+`tools/ensure-all` from Janet) to download any missing pinned tools on demand.
 
 ## Management verbs
 

@@ -84,13 +84,26 @@
         (error (string "plugin/define: " name " declares :lsp :install for "
                        lang " without the :network capability")))
       # The root rides along so a bundled :command resolves plugin-relative.
-      (lsp/register-language-spec lang (merge lsp {:plugin-root root})))
+      (def resolved-lsp
+        (if-let [ispec (get lsp :install)]
+          (merge lsp {:install (install/resolve-spec ispec) :plugin-root root})
+          (merge lsp {:plugin-root root})))
+      (lsp/register-language-spec lang resolved-lsp))
     (array/push langs lang))
+  (defn- register-tc [tc]
+    (when (and (get tc :install) (not (has-value? caps :network)))
+      (error (string "plugin/define: " name " declares :toolchain :install"
+                     " without the :network capability")))
+    (def resolved-tc
+      (if-let [ispec (get tc :install)]
+        (merge tc {:install (install/resolve-spec ispec) :plugin name})
+        (merge tc {:plugin name})))
+    (toolchain/register resolved-tc))
   (when-let [toolchain (get spec :toolchain)]
-    (toolchain/register (merge toolchain {:plugin name})))
+    (register-tc toolchain))
   # Multi-flavor languages (maven + gradle, make + cmake) declare a list.
   (each tc (get spec :toolchains @[])
-    (toolchain/register (merge tc {:plugin name})))
+    (register-tc tc))
   (plugin/register-templates root name)
   # Snippets are language-scoped in the registry, so plugin teardown
   # removes them with the language — no plugin attribution needed here.

@@ -28,6 +28,35 @@
   []
   (case (os/which) :macos "macos" :windows "windows" "linux"))
 
+(defn install/arch-tag
+  "Normalized CPU architecture tag: aarch64, x86_64, or stringified os/arch."
+  []
+  (case (os/arch)
+    :x64 "x86_64"
+    :x86_64 "x86_64"
+    :arm64 "aarch64"
+    :aarch64 "aarch64"
+    (string (os/arch))))
+
+(defn install/platform-tag
+  "Combined OS and architecture tag, e.g. \"macos-aarch64\" or \"linux-x86_64\"."
+  []
+  (string (install/os-tag) "-" (install/arch-tag)))
+
+(defn install/resolve-spec
+  "Resolve an :install table to a flat {:url :sha256 :format :bin} table for
+   the current platform (or `platform` override).  Supports both flat specs
+   and platform-keyed {:bin \"...\" :platforms {\"macos-aarch64\" {...}}}."
+  [ispec &opt platform]
+  (when ispec
+    (if-let [plats (get ispec :platforms)]
+      (let [tag (or platform (install/platform-tag))
+            os-only (first (string/split "-" tag))
+            entry (or (get plats tag) (get plats os-only))]
+        (when entry
+          (merge {:bin (get ispec :bin) :format (get ispec :format)} entry)))
+      ispec)))
+
 (defn install/offers?
   "Does the editor ask before installing a missing server or toolchain?
    The servers-offer-install option defaults on; off means never prompt

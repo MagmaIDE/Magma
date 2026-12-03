@@ -28,6 +28,8 @@
    else a bundled :command's basename."
   [spec]
   (or (get-in spec [:install :bin])
+      (when-let [resolved (install/resolve-spec (get spec :install))]
+        (get resolved :bin))
       (when-let [cmd (get spec :command)]
         (last (string/split "/" cmd)))))
 
@@ -55,7 +57,7 @@
    instead of going silent.  Never returns a command; the offer is the
    effect."
   [lang spec]
-  (when-let [ispec (get spec :install)]
+  (when-let [ispec (install/resolve-spec (get spec :install))]
     (def bin (or (get ispec :bin) lang))
     (if (install/offers?)
       (install/offer-fetch "servers" lang bin ispec)
@@ -77,14 +79,18 @@
    or the absence reported)."
   [lang spec]
   (def opt (option/get (string lang "-lsp-command")))
+  (def default-bin (when spec (bin-name spec)))
+  (def custom-override (and opt (> (length opt) 0) (not= opt default-bin)))
   (cond
     (install/uses-janet-script? lang spec)
     (editor/exe-path)
-    (and opt (> (length opt) 0))
+    custom-override
     (or (toolchain/find-extended opt) (report-missing lang opt))
     spec
     (or (bundled-server spec)
         (installed-server lang spec)
         (system-server spec)
         (download-server lang spec))
+    (and opt (> (length opt) 0))
+    (or (toolchain/find-extended opt) (report-missing lang opt))
     nil))
