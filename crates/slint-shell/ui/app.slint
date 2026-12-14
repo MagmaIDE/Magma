@@ -351,9 +351,11 @@ export component AppWindow inherits Window {
     in property <string> status-encoding: "UTF-8";
 
     // ── Overlays ─────────────────────────────────────────────────────────
+    in property <bool> has-native-menu-bar: true;
     in property <[CustomMenuItem]> menu-items;
     in property <[CustomMenuItem]> context-items;
     in-out property <bool> menu-visible;
+    in property <string> menu-active: "";
     in property <length> menu-x: 0px;
 
     // ── Hover card ───────────────────────────────────────────────────────
@@ -723,9 +725,11 @@ export component AppWindow inherits Window {
     callback agent-manage-providers();
     callback agent-resized(length);
     callback menu-opened(string, length);
+    callback menu-hovered(string, length);
+    callback menu-dismissed();
     callback command(string);
 
-    MenuBar {
+    if root.has-native-menu-bar : MenuBar {
         Menu {
             title: "File";
             MenuItem { title: "New Project…"; activated => { root.command("new-project-dialog"); } }
@@ -826,6 +830,20 @@ export component AppWindow inherits Window {
                             image-fit: contain;
                         }
 
+                        if !root.has-native-menu-bar : CustomMenuBar {
+                            y: (parent.height - self.height) / 2;
+                            active-menu: root.menu-active;
+                            menu-opened(title, x) => { root.menu-opened(title, x); }
+                            menu-hovered(title, x) => { root.menu-hovered(title, x); }
+                        }
+
+                        if !root.has-native-menu-bar : Rectangle {
+                            y: (parent.height - 14px) / 2;
+                            width: 1px;
+                            height: 14px;
+                            background: Theme.border;
+                        }
+
                         Text {
                             text: root.tree-root-name != "" ? root.tree-root-name : "Magma";
                             color: Theme.text-primary;
@@ -867,7 +885,7 @@ export component AppWindow inherits Window {
                         Rectangle {
                             y: (parent.height - 22px) / 2;
                             height: 22px;
-                            width: max(180px, search-pill-row.preferred-width + 18px);
+                            width: max(140px, search-pill-row.preferred-width + 18px);
                             border-radius: Theme.radius-pill;
                             border-width: 1px;
                             border-color: search-pill-touch.has-hover ? Theme.accent.transparentize(0.45) : Theme.border;
@@ -1641,16 +1659,17 @@ export component AppWindow inherits Window {
         }
     }
 
-    // Click-away layer for the open menu.
+    // Click-away layer for the open menu (starts below the top bar so hovering
+    // or clicking menu buttons still switches or toggles the open menu).
     if root.menu-visible : Rectangle {
         x: 0;
-        y: 0;
+        y: Theme.menu-height;
         width: 100%;
-        height: 100%;
+        height: parent.height - Theme.menu-height;
         background: transparent;
 
         TouchArea {
-            clicked => { root.menu-visible = false; }
+            clicked => { root.menu-dismissed(); }
         }
     }
 
@@ -1659,7 +1678,7 @@ export component AppWindow inherits Window {
         y: Theme.menu-height;
         items: root.menu-items;
         activated(cmd) => {
-            root.menu-visible = false;
+            root.menu-dismissed();
             root.command(cmd);
         }
     }

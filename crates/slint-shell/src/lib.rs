@@ -295,6 +295,7 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
     }));
 
     let app = AppWindow::new()?;
+    app.set_has_native_menu_bar(cfg!(any(target_os = "macos", target_os = "windows")));
     {
         let gpu_slot = Rc::clone(&gpu_renderer);
         if let Err(err) = app.window().set_rendering_notifier(move |rendering_state, graphics_api| {

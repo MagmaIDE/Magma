@@ -336,16 +336,50 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             let Ok(mut s) = state.try_borrow_mut() else {
                 return;
             };
+            let next = projection::menu_title(&title);
+            if s.menu_visible && s.menu_title == Some(next) {
+                s.menu_visible = false;
+                s.menu_title = None;
+            } else {
+                let width = weak
+                    .upgrade()
+                    .map(|a| logical_size(&a).0)
+                    .unwrap_or(1200.0);
+                s.menu_title = Some(next);
+                s.menu_x = x.min(width - 212.0).max(4.0);
+                s.menu_visible = true;
+            }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_menu_hovered(move |title, x| {
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
+            if !s.menu_visible {
+                return;
+            }
             let width = weak
                 .upgrade()
-                .map(|a| {
-                    let (w, _) = logical_size(&a);
-                    w
-                })
+                .map(|a| logical_size(&a).0)
                 .unwrap_or(1200.0);
             s.menu_title = Some(projection::menu_title(&title));
             s.menu_x = x.min(width - 212.0).max(4.0);
-            s.menu_visible = true;
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_menu_dismissed(move || {
+            let Ok(mut s) = state.try_borrow_mut() else {
+                return;
+            };
+            s.menu_visible = false;
+            s.menu_title = None;
             refresh(&weak, &mut s);
         });
     }
@@ -447,6 +481,7 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 s.bottom = 0;
             }
             s.menu_visible = false;
+            s.menu_title = None;
             s.editor.invalidation.mark(
                 kernel::render::damage::DirtyMask::SURFACE
                     | kernel::render::damage::DirtyMask::CHROME_TABS

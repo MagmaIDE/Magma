@@ -418,6 +418,14 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     panel_registry::default_panel_registry().sync_all(&app, state);
 
     app.set_menu_visible(state.menu_visible);
+    app.set_menu_active(
+        if state.menu_visible {
+            state.menu_title.unwrap_or("")
+        } else {
+            ""
+        }
+        .into(),
+    );
     app.set_menu_x(state.menu_x);
     let items = match state.menu_title {
         Some(title) => projection::menu_items(title),

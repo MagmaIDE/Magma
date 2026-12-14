@@ -11,9 +11,10 @@ component MenuButton inherits Rectangle {
     in property <string> label;
     in property <bool> open: false;
     callback clicked();
+    callback hovered();
 
-    height: 24px;
-    width: label-text.preferred-width + 20px;
+    height: 22px;
+    width: label-text.preferred-width + 12px;
     border-radius: Theme.radius;
     background: open ? Theme.fill : touch.has-hover ? Theme.fill-muted : transparent;
 
@@ -28,36 +29,74 @@ component MenuButton inherits Rectangle {
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => {
+            if self.has-hover {
+                root.hovered();
+            }
+        }
     }
 }
 
 export component MenuBar inherits Rectangle {
+    in property <string> active-menu: "";
     callback menu-opened(string, length);
+    callback menu-hovered(string, length);
+
+    height: 22px;
 
     HorizontalLayout {
-        spacing: 2px;
+        spacing: 1px;
         alignment: start;
 
         MenuButton {
             label: "File";
+            open: root.active-menu == "File";
             clicked => { root.menu-opened("File", self.absolute-position.x); }
+            hovered => {
+                if root.active-menu != "" && root.active-menu != "File" {
+                    root.menu-hovered("File", self.absolute-position.x);
+                }
+            }
         }
         MenuButton {
             label: "Edit";
+            open: root.active-menu == "Edit";
             clicked => { root.menu-opened("Edit", self.absolute-position.x); }
+            hovered => {
+                if root.active-menu != "" && root.active-menu != "Edit" {
+                    root.menu-hovered("Edit", self.absolute-position.x);
+                }
+            }
         }
         MenuButton {
             label: "View";
+            open: root.active-menu == "View";
             clicked => { root.menu-opened("View", self.absolute-position.x); }
+            hovered => {
+                if root.active-menu != "" && root.active-menu != "View" {
+                    root.menu-hovered("View", self.absolute-position.x);
+                }
+            }
         }
         MenuButton {
             label: "Navigate";
+            open: root.active-menu == "Navigate";
             clicked => { root.menu-opened("Navigate", self.absolute-position.x); }
+            hovered => {
+                if root.active-menu != "" && root.active-menu != "Navigate" {
+                    root.menu-hovered("Navigate", self.absolute-position.x);
+                }
+            }
         }
-        Rectangle { horizontal-stretch: 1; }
         MenuButton {
             label: "Run";
+            open: root.active-menu == "Run";
             clicked => { root.menu-opened("Run", self.absolute-position.x); }
+            hovered => {
+                if root.active-menu != "" && root.active-menu != "Run" {
+                    root.menu-hovered("Run", self.absolute-position.x);
+                }
+            }
         }
     }
 }
