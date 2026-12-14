@@ -16,6 +16,7 @@ pub fn menu_title(title: &str) -> &'static str {
 pub fn menu_items(title: &'static str) -> Vec<MenuItem> {
     let rows: &[(&str, &str)] = match title {
         "File" => &[
+            ("New Project…", "new-project-dialog"),
             ("Open File…", "open-file-dialog"),
             ("Open Folder…", "open-project-dialog"),
             ("", ""),
@@ -54,7 +55,12 @@ pub fn menu_items(title: &'static str) -> Vec<MenuItem> {
             ("Open Web Preview", "preview-web"),
             ("", ""),
             ("Toggle Theme", "toggle-theme"),
+            ("Zoom In", "zoom-in"),
+            ("Zoom Out", "zoom-out"),
+            ("Reset Zoom", "zoom-reset"),
+            ("", ""),
             ("Settings…", "dialog:settings"),
+            ("Icon Gallery", "dialog:icons-gallery"),
         ],
         "Navigate" => &[
             ("Search Everywhere…", "dialog:search-everywhere"),
@@ -63,6 +69,7 @@ pub fn menu_items(title: &'static str) -> Vec<MenuItem> {
             ("Go to Symbol…", "dialog:goto-symbol"),
             ("Switch Buffer…", "dialog:buffers"),
             ("Go to Line…", "dialog:goto-line"),
+            ("Go to Definition", "goto-definition"),
             ("", ""),
             ("Next Tab", "buffer-next"),
             ("Previous Tab", "buffer-prev"),
