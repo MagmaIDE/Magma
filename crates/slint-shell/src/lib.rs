@@ -297,9 +297,8 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
     let app = AppWindow::new()?;
     {
         let gpu_slot = Rc::clone(&gpu_renderer);
-        let _ = app
-            .window()
-            .set_rendering_notifier(move |rendering_state, graphics_api| match rendering_state {
+        if let Err(err) = app.window().set_rendering_notifier(move |rendering_state, graphics_api| {
+            match rendering_state {
                 slint::RenderingState::RenderingSetup => {
                     if let slint::GraphicsAPI::WGPU30 { device, queue, .. } = graphics_api {
                         *gpu_slot.borrow_mut() =
@@ -314,7 +313,10 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
                     *gpu_slot.borrow_mut() = None;
                 }
                 _ => {}
-            });
+            }
+        }) {
+            logging::warn!("rendering notifier unavailable: {err:?}");
+        }
     }
     let welcome = WelcomeWindow::new()?;
     let settings_win = SettingsWindow::new()?;
@@ -345,14 +347,6 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
             new_project::open(&weak, &mut s);
             s.editor.frame_dirty = true;
             sync::refresh(&weak, &mut s);
-            if s.editor.project_manager.project.root.is_some() {
-                if let Some(w) = s.welcome.upgrade() {
-                    logging::LogErr::log_err(w.hide());
-                }
-                if let Some(a) = weak.upgrade() {
-                    logging::LogErr::log_err(a.show());
-                }
-            }
         });
     }
     {
@@ -363,14 +357,6 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
             actions::open_project_dialog(&mut s);
             s.editor.frame_dirty = true;
             sync::refresh(&weak, &mut s);
-            if s.editor.project_manager.project.root.is_some() {
-                if let Some(w) = s.welcome.upgrade() {
-                    logging::LogErr::log_err(w.hide());
-                }
-                if let Some(a) = weak.upgrade() {
-                    logging::LogErr::log_err(a.show());
-                }
-            }
         });
     }
     {
@@ -381,14 +367,6 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
             actions::open_project_path(&mut s, &path);
             s.editor.frame_dirty = true;
             sync::refresh(&weak, &mut s);
-            if s.editor.project_manager.project.root.is_some() {
-                if let Some(w) = s.welcome.upgrade() {
-                    logging::LogErr::log_err(w.hide());
-                }
-                if let Some(a) = weak.upgrade() {
-                    logging::LogErr::log_err(a.show());
-                }
-            }
         });
     }
     {
@@ -469,9 +447,9 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         s.launcher_visible
     };
     if launcher {
-        logging::LogErr::log_err(welcome.show());
+        show_window(&welcome);
     } else {
-        logging::LogErr::log_err(app.show());
+        show_window(&app);
     }
 
     sync::refresh(&app.as_weak(), &mut state.borrow_mut());
@@ -543,17 +521,19 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
                     s.caret_blink_last = now;
                     blink_changed = true;
                 }
-                let resized = weak.upgrade().is_some_and(|app| {
-                    // The window is unmapped during the first refresh, so its
-                    // scale factor only becomes final once the backend shows it.
-                    let ppx = app.window().scale_factor();
-                    if (ppx - s.atlas_ppx).abs() > 0.001 {
-                        return true;
-                    }
-                    let (cols, rows) = sync::editor_grid(&app, s.cell_w, s.cell_h);
-                    s.surface.width != cols as u16 || s.surface.height != rows as u16
-                });
+                let resized = !s.launcher_visible
+                    && weak.upgrade().is_some_and(|app| {
+                        // The window is unmapped during the first refresh, so its
+                        // scale factor only becomes final once the backend shows it.
+                        let ppx = app.window().scale_factor();
+                        if (ppx - s.atlas_ppx).abs() > 0.001 {
+                            return true;
+                        }
+                        let (cols, rows) = sync::editor_grid(&app, s.cell_w, s.cell_h);
+                        s.surface.width != cols as u16 || s.surface.height != rows as u16
+                    });
                 if resized
+                    || (!s.launcher_visible && !s.window_ready)
                     || s.editor.frame_dirty
                     || blink_changed
                     || (bg_events_processed > 0
@@ -585,6 +565,20 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
 fn boot_clock() -> std::time::Instant {
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     *START.get_or_init(std::time::Instant::now)
+}
+
+/// Show a Slint window and explicitly request an initial redraw.
+///
+/// On Wayland, `i-slint-backend-winit` pre-creates hidden `xdg_toplevel` surfaces
+/// during `resumed` and drops their initial `RedrawRequested` while `Hidden`.
+/// Later `show()` skips pre-rendering on Wayland and `winit::Window::set_visible`
+/// is a no-op there; until the first draw populates Slint's `redraw_tracker`,
+/// property mutations do not schedule redraws either, so without an explicit
+/// `request_redraw()` no buffer is ever committed and the compositor never maps
+/// the window.
+pub(crate) fn show_window<C: slint::ComponentHandle>(component: &C) {
+    logging::LogErr::log_err(component.show());
+    component.window().request_redraw();
 }
 
 fn logical_size(app: &AppWindow) -> (f32, f32) {

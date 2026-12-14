@@ -46,24 +46,22 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     // Window geometry is noisy before the first real layout (stubs of 0,
     // 480, then the true size within three frames).  Chrome keeps syncing —
     // the window must never show an empty half-drawn shell — but the editor
-    // surface waits for a stable size: rendering from a stub would derive a
-    // viewport scroll that never unwinds, and painting before the layout
-    // lands is what makes the pane cover only part of the window.
-    let mut viewport_ready = state.window_ready;
-    if !viewport_ready {
-        let (lw, _) = logical_size(&app);
-        if lw < 200.0 || (lw - state.last_logical_width).abs() >= 1.0 {
-            state.last_logical_width = lw;
-        } else {
-            state.window_ready = true;
-            viewport_ready = true;
-            if FIRST_FRAME_LOGGED.set(()).is_ok() {
-                logging::info!(
-                    "milestone: first useful frame at {:?}",
-                    crate::boot_clock().elapsed()
-                );
-            }
-        }
+    // surface waits for a stable size once the editor window itself is shown:
+    // on Wayland a pre-created hidden window already reports its preferred
+    // size, so advancing the gate while `launcher_visible` would mark the
+    // viewport ready before the editor ever maps.
+    let was_ready = state.window_ready;
+    let viewport_ready = geometry::advance_window_ready(
+        state.launcher_visible,
+        &mut state.window_ready,
+        &mut state.last_logical_width,
+        logical_size(&app).0,
+    );
+    if !was_ready && viewport_ready && FIRST_FRAME_LOGGED.set(()).is_ok() {
+        logging::info!(
+            "milestone: first useful frame at {:?}",
+            crate::boot_clock().elapsed()
+        );
     }
 
     // `:vc` asks for the Version Control tool window; reveal it before the
@@ -381,7 +379,7 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
         state.launcher_visible = now_welcome;
         if let Some(w) = state.welcome.upgrade() {
             if now_welcome {
-                logging::LogErr::log_err(w.show());
+                crate::show_window(&w);
                 logging::LogErr::log_err(app.hide());
             } else {
                 // The editor window is (re)mapping: re-arm the stabilization
@@ -389,7 +387,7 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
                 // stub one it reported while hidden.
                 state.window_ready = false;
                 state.last_logical_width = 0.0;
-                logging::LogErr::log_err(app.show());
+                crate::show_window(&app);
                 logging::LogErr::log_err(w.hide());
             }
         }

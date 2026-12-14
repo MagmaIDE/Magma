@@ -241,6 +241,27 @@ pub(super) fn count_word_occurrences(text: &str, word: &str) -> usize {
     n
 }
 
+pub(crate) fn advance_window_ready(
+    launcher_visible: bool,
+    window_ready: &mut bool,
+    last_logical_width: &mut f32,
+    logical_width: f32,
+) -> bool {
+    if launcher_visible {
+        return false;
+    }
+    if *window_ready {
+        return true;
+    }
+    if logical_width < 200.0 || (logical_width - *last_logical_width).abs() >= 1.0 {
+        *last_logical_width = logical_width;
+        false
+    } else {
+        *window_ready = true;
+        true
+    }
+}
+
 pub(crate) fn revision_of(editor: &Editor) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
     let mix = |h: &mut u64, v: u64| {
@@ -361,5 +382,17 @@ mod tests {
         assert_eq!(count_word_occurrences("", "cat"), 0);
         assert_eq!(count_word_occurrences("cat", ""), 0);
         assert_eq!(count_word_occurrences("cabìn cabìn", "cabìn"), 2);
+    }
+
+    #[test]
+    fn window_ready_stays_false_while_launcher_is_visible() {
+        let mut ready = false;
+        let mut last_w = 0.0;
+        assert!(!advance_window_ready(true, &mut ready, &mut last_w, 1280.0));
+        assert!(!advance_window_ready(true, &mut ready, &mut last_w, 1280.0));
+        assert!(!ready);
+        assert!(!advance_window_ready(false, &mut ready, &mut last_w, 1280.0));
+        assert!(advance_window_ready(false, &mut ready, &mut last_w, 1280.0));
+        assert!(ready);
     }
 }

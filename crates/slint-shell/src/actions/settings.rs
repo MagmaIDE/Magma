@@ -221,7 +221,7 @@ pub(crate) fn open(_weak: &slint::Weak<AppWindow>, s: &mut AppState, category: i
         .map(Into::into)
         .collect();
     sw.set_available_fonts(slint::ModelRc::new(slint::VecModel::from(fonts)));
-    logging::LogErr::log_err(sw.show());
+    crate::show_window(&sw);
 }
 
 /// `command()` cases routed from the shared dispatcher.
