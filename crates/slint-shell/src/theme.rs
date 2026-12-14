@@ -98,6 +98,11 @@ fn apply_palette(g: Theme, p: &Palette, mono_family: &str) {
     g.set_tab_hover(color(p.tab_hover));
     g.set_selection(color(p.selection));
     g.set_font_mono(ui_mono_family(mono_family).into());
+    g.invoke_sync_palette(is_light_palette(p));
+}
+
+pub(crate) fn is_light_palette(p: &Palette) -> bool {
+    p.surface.0 > 128
 }
 
 /// The family the UI's monospace text uses.  The editor's registered
@@ -292,5 +297,11 @@ mod tests {
     fn an_unresolvable_theme_falls_back_to_magma_dark() {
         let ed = editor_with(&[]);
         assert_eq!(next_theme(&ed, "no-such-theme"), "magma-dark");
+    }
+
+    #[test]
+    fn light_and_dark_builtin_palettes_classify_for_slint_color_scheme() {
+        assert!(!is_light_palette(&builtin("magma-dark").unwrap()));
+        assert!(is_light_palette(&builtin("magma-light").unwrap()));
     }
 }

@@ -2,6 +2,8 @@
 // metric, and type size.  Rust pushes the active palette into these
 // properties from the `gui-theme` option; components never hardcode colors.
 
+import { Palette } from "std-widgets.slint";
+
 export global Theme {
     // ── Surfaces: layered backgrounds, darkest chrome → lightest content ──
     in-out property <color> chrome;         // window furniture: rail, menu, tab strip, headers
@@ -53,4 +55,11 @@ export global Theme {
     out property <length> radius-pill: 4px;
 
     out property <duration> motion: 120ms;
+
+    // Keep Slint's built-in widget palette (in-window MenuBar fallback on Linux,
+    // ComboBox, SpinBox) aligned with Magma's active light/dark theme so labels
+    // never render white-on-white or black-on-black against `Theme.surface`.
+    public function sync-palette(light: bool) {
+        Palette.color-scheme = light ? ColorScheme.light : ColorScheme.dark;
+    }
 }
