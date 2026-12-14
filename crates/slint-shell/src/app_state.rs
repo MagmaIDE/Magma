@@ -233,6 +233,9 @@ pub(crate) struct AppState {
     pub(crate) gallery_visible: bool,
     pub(crate) settings_category: i32,
     pub(crate) settings_search: String,
+    pub(crate) plugin_filter: String,
+    pub(crate) plugin_category_filter: String,
+    pub(crate) plugin_marketplace_epoch: u64,
     /// Options/page changed and the settings rows need re-projection.
     pub(crate) settings_rows_dirty: bool,
     pub(crate) terminal_scroll: usize,

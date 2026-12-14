@@ -200,6 +200,7 @@ pub fn init_vm() {
         regs.extend(super::scheduler_api::register());
         regs.extend(super::extension_api::register());
         regs.extend(super::plugin_api::register());
+        regs.extend(super::plugin_marketplace_api::register());
         regs.extend(super::run_config_api::register());
         regs.extend(super::agent_api::register());
         regs.extend(super::agent_ext_api::register());

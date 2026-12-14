@@ -392,15 +392,17 @@ impl View for EditorView {
             );
         }
         if editor.options.get("indent-guides").map(|v| v.as_str()) != Some("false") {
-            crate::render::caret_extras::render_indent_guides(
+            crate::render::indent_guides::render_indent_guides(
                 editor,
+                &buf,
                 surface,
                 &rows,
-                &row_layouts,
+                cursor_offset,
+                is_focused,
                 scroll_left,
                 content_x,
                 row_offset,
-                content_x as usize + content_cols,
+                content_cols,
                 tab_w,
             );
         }

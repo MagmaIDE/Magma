@@ -33,6 +33,7 @@ util = { path = "../util" }
 event = { path = "../event" }
 keymap = { path = "../keymap" }
 extension = { path = "../extension" }
+install = { path = "../install" }
 net = { path = "../net" }
 clipboard = { path = "../clipboard" }
 agent = { path = "../agent" }

@@ -87,25 +87,46 @@ fn snippet_remove_drops_the_registration() {
 #[test]
 fn plugin_snippets_load_with_the_manifest_and_die_with_the_plugin() {
     janet_test!(ed, {
-        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        scripting::eval(&format!(
-            r#"(do (plugin/discover "{}") (plugin/enable "rust"))"#,
-            repo.join("plugins").to_str().unwrap().replace('\\', "/")
+        let dir = std::env::temp_dir().join(format!(
+            "magma_snip_plugin_{}",
+            std::process::id()
         ));
-        let rust_snippets =
-            scripting::eval_result(r#"(length (snippet/list "rust"))"#).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        let pdir = dir.join("zzsnip");
+        std::fs::create_dir_all(&pdir).unwrap();
+        std::fs::write(
+            pdir.join("manifest.janet"),
+            r#"(plugin/define
+                 {:name "zzsnip"
+                  :version "0.1.0"
+                  :entry "main.janet"
+                  :languages ["zzsnip"]
+                  :capabilities [:editor-access]})"#,
+        )
+        .unwrap();
+        std::fs::write(pdir.join("main.janet"), "# entry\n").unwrap();
+        std::fs::write(
+            pdir.join("snippets.janet"),
+            r#"(snippet/register "fn" "fn ${1:name}() {\n    ${0}\n}" "zzsnip" "Function")"#,
+        )
+        .unwrap();
+
+        scripting::eval(&format!(
+            r#"(do (plugin/discover "{}") (plugin/enable "zzsnip"))"#,
+            dir.to_string_lossy().replace('\\', "/")
+        ));
+        let count =
+            scripting::eval_result(r#"(length (snippet/list "zzsnip"))"#).unwrap_or_default();
         assert!(
-            rust_snippets != "0" && rust_snippets != "nil",
-            "the rust pack loads through the manifest: {rust_snippets}"
+            count != "0" && count != "nil",
+            "the snippet pack loads through the manifest: {count}"
         );
 
-        scripting::eval_result(r#"(plugin/unload "rust")"#).unwrap();
+        scripting::eval_result(r#"(plugin/unload "zzsnip")"#).unwrap();
         ed.dispatch_events_scoped();
-        let after = scripting::eval_result(r#"(length (snippet/list "rust"))"#).unwrap_or_default();
+        let after =
+            scripting::eval_result(r#"(length (snippet/list "zzsnip"))"#).unwrap_or_default();
         assert_eq!(after, "0", "unloading the plugin removes its snippets");
+        let _ = std::fs::remove_dir_all(&dir);
     });
 }

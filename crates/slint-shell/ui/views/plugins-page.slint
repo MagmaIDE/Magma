@@ -1,0 +1,551 @@
+import { Theme } from "../theme.slint";
+import { Field, Check } from "../components/controls.slint";
+import { MIconRow } from "../components/icon.slint";
+import { StripButton, CountChip, Banner } from "../components/panel-kit.slint";
+
+// One installed plugin on the Installed tab.
+export struct PluginRow {
+    name: string,
+    version: string,
+    entry: string,
+    loaded: bool,
+    enabled: bool,
+    capabilities: string,
+    description: string,
+    can-update: bool,
+    can-uninstall: bool,
+    busy-text: string,
+}
+
+// One catalog entry on the Marketplace tab.
+export struct CatalogPluginRow {
+    name: string,
+    version: string,
+    description: string,
+    category: string,
+    author: string,
+    repo: string,
+    tags: string,
+    capabilities: string,
+    installed: bool,
+    busy-text: string,
+}
+
+component ActionPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    width: max(64px, lbl.preferred-width + 18px);
+    height: 24px;
+    border-radius: Theme.radius;
+    border-width: root.primary ? 0px : 1px;
+    border-color: root.danger ? Theme.danger.transparentize(0.55) : Theme.border;
+    background: !root.enabled ? Theme.fill-muted
+        : root.primary ? (touch.pressed ? Theme.accent-muted : (touch.has-hover ? Theme.accent.brighter(0.1) : Theme.accent))
+        : root.danger ? (touch.has-hover ? Theme.danger.transparentize(0.84) : transparent)
+        : (touch.pressed ? Theme.fill-strong : (touch.has-hover ? Theme.fill : Theme.surface));
+
+    lbl := Text {
+        text: root.label;
+        color: !root.enabled ? Theme.text-faint
+            : root.primary ? white
+            : root.danger ? Theme.danger
+            : Theme.text-primary;
+        font-size: Theme.font-small;
+        font-weight: root.primary ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if root.enabled {
+                root.clicked();
+            }
+        }
+    }
+}
+
+component FilterChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback picked();
+
+    width: txt.preferred-width + 16px;
+    height: 22px;
+    border-radius: 11px;
+    border-width: 1px;
+    border-color: root.active ? Theme.accent.transparentize(0.4) : Theme.border;
+    background: root.active ? Theme.accent.transparentize(0.85)
+        : touch.has-hover ? Theme.fill : transparent;
+
+    txt := Text {
+        text: root.label;
+        color: root.active ? Theme.accent : Theme.text-secondary;
+        font-size: 10px;
+        font-weight: root.active ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+}
+
+component TabButton inherits Rectangle {
+    in property <string> label;
+    in property <int> count: -1;
+    in property <bool> active: false;
+    callback picked();
+
+    height: 28px;
+    horizontal-stretch: 1;
+    border-radius: Theme.radius;
+    background: root.active ? Theme.surface : (touch.has-hover ? Theme.fill-muted : transparent);
+    border-width: root.active ? 1px : 0px;
+    border-color: Theme.border;
+
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: root.active ? Theme.text-primary : Theme.text-muted;
+            font-size: Theme.font-ui;
+            font-weight: root.active ? 600 : 400;
+            vertical-alignment: center;
+        }
+        if root.count >= 0 : VerticalLayout {
+            alignment: center;
+            CountChip {
+                count: root.count;
+                tint: root.active ? Theme.accent : Theme.text-muted;
+                strong: root.active;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+}
+
+export component PluginsPage inherits VerticalLayout {
+    in property <[PluginRow]> plugin-rows;
+    in property <[CatalogPluginRow]> catalog-rows;
+    in property <int> installed-count: 0;
+    in property <int> catalog-total-count: 0;
+    in property <bool> catalog-loading: false;
+    in property <string> catalog-error: "";
+    in property <string> status-message: "";
+    in property <bool> status-is-error: false;
+    in-out property <int> active-tab: 0;
+    in-out property <string> plugin-filter: "";
+    in-out property <string> category-filter: "all";
+    in-out property <string> custom-url: "";
+
+    callback plugin-toggled(string, bool);
+    callback plugin-install(string, string);
+    callback plugin-install-url(string);
+    callback plugin-update(string);
+    callback plugin-uninstall(string);
+    callback plugin-refresh-registry();
+    callback plugin-filter-changed();
+    callback plugin-category-changed(string);
+
+    spacing: 10px;
+
+    // ── Sub-tabs: Marketplace | Installed ────────────────────────────────
+    Rectangle {
+        height: 34px;
+        border-radius: 6px;
+        background: Theme.chrome;
+        border-width: 1px;
+        border-color: Theme.border;
+
+        HorizontalLayout {
+            padding: 3px;
+            spacing: 4px;
+            TabButton {
+                label: "Marketplace";
+                count: root.catalog-total-count;
+                active: root.active-tab == 0;
+                picked => { root.active-tab = 0; }
+            }
+            TabButton {
+                label: "Installed";
+                count: root.installed-count;
+                active: root.active-tab == 1;
+                picked => { root.active-tab = 1; }
+            }
+        }
+    }
+
+    // ── Status banner (install / update / error feedback) ────────────────
+    if root.status-message != "" : Banner {
+        text: root.status-message;
+        glyph: root.status-is-error ? "ui/error" : "ui/info";
+        tint: root.status-is-error ? Theme.danger : Theme.accent;
+    }
+
+    // ── Search + Refresh bar ─────────────────────────────────────────────
+    HorizontalLayout {
+        spacing: 6px;
+        Field {
+            horizontal-stretch: 1;
+            placeholder: "Search plugins by name, language, or tag…";
+            text <=> root.plugin-filter;
+            edited => { root.plugin-filter-changed(); }
+        }
+        VerticalLayout {
+            alignment: center;
+            StripButton {
+                glyph: "ui/refresh";
+                enabled: !root.catalog-loading;
+                clicked => { root.plugin-refresh-registry(); }
+            }
+        }
+    }
+
+    // ── Install from Git URL bar ─────────────────────────────────────────
+    HorizontalLayout {
+        spacing: 6px;
+        url-field := Field {
+            horizontal-stretch: 1;
+            mono: true;
+            placeholder: "Install from Git URL (https://github.com/org/plugin-name.git)";
+            text <=> root.custom-url;
+            accepted => {
+                if url-field.text != "" {
+                    root.plugin-install-url(url-field.text);
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            ActionPill {
+                label: "Install URL";
+                enabled: root.custom-url != "";
+                clicked => { root.plugin-install-url(root.custom-url); }
+            }
+        }
+    }
+
+    // ── Marketplace tab ──────────────────────────────────────────────────
+    if root.active-tab == 0 : VerticalLayout {
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            FilterChip {
+                label: "All";
+                active: root.category-filter == "all";
+                picked => {
+                    root.category-filter = "all";
+                    root.plugin-category-changed("all");
+                }
+            }
+            FilterChip {
+                label: "Languages";
+                active: root.category-filter == "language";
+                picked => {
+                    root.category-filter = "language";
+                    root.plugin-category-changed("language");
+                }
+            }
+            FilterChip {
+                label: "Themes";
+                active: root.category-filter == "theme";
+                picked => {
+                    root.category-filter = "theme";
+                    root.plugin-category-changed("theme");
+                }
+            }
+            FilterChip {
+                label: "Tools";
+                active: root.category-filter == "tool";
+                picked => {
+                    root.category-filter = "tool";
+                    root.plugin-category-changed("tool");
+                }
+            }
+        }
+
+        if root.catalog-loading && root.catalog-rows.length == 0 : Rectangle {
+            height: 52px;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.surface;
+            Text {
+                text: "Loading plugin catalog…";
+                color: Theme.text-muted;
+                font-size: Theme.font-ui;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if !root.catalog-loading && root.catalog-error != "" && root.catalog-rows.length == 0 : Rectangle {
+            height: 68px;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.danger.transparentize(0.6);
+            background: Theme.danger.transparentize(0.92);
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 10px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.catalog-error;
+                    color: Theme.danger;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    ActionPill {
+                        label: "Retry";
+                        clicked => { root.plugin-refresh-registry(); }
+                    }
+                }
+            }
+        }
+
+        if !root.catalog-loading && root.catalog-error == "" && root.catalog-rows.length == 0 : Text {
+            text: root.plugin-filter != ""
+                ? "No marketplace plugins match “" + root.plugin-filter + "”."
+                : "No plugins found in the registry.";
+            color: Theme.text-muted;
+            font-size: Theme.font-small;
+        }
+
+        for item in root.catalog-rows : Rectangle {
+            height: max(58px, card-body.preferred-height + 14px);
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.surface;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 7px;
+                padding-bottom: 7px;
+                spacing: 10px;
+                alignment: start;
+
+                card-body := VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    alignment: start;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        Text {
+                            text: item.name;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-ui;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: "v" + item.version;
+                            color: Theme.text-faint;
+                            font-size: 10px;
+                            font-family: Theme.font-mono;
+                            vertical-alignment: center;
+                        }
+                        if item.category != "" : Rectangle {
+                            y: (parent.height - 16px) / 2;
+                            width: cat-lbl.preferred-width + 10px;
+                            height: 16px;
+                            border-radius: 3px;
+                            background: Theme.fill-muted;
+                            cat-lbl := Text {
+                                text: item.category;
+                                color: Theme.text-secondary;
+                                font-size: 9px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    if item.description != "" : Text {
+                        text: item.description;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+
+                    Text {
+                        text: (item.author != "" ? item.author : "community")
+                            + (item.tags != "" ? "  ·  " + item.tags : "")
+                            + (item.capabilities != "" ? "  ·  " + item.capabilities : "");
+                        color: Theme.text-faint;
+                        font-size: 10px;
+                        overflow: elide;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    if item.busy-text != "" : ActionPill {
+                        label: item.busy-text;
+                        enabled: false;
+                    }
+                    if item.busy-text == "" && !item.installed : ActionPill {
+                        label: "Install";
+                        primary: true;
+                        clicked => { root.plugin-install(item.repo, item.name); }
+                    }
+                    if item.busy-text == "" && item.installed : HorizontalLayout {
+                        spacing: 6px;
+                        MIconRow {
+                            width: 14px;
+                            name: "ui/check";
+                            size: 13px;
+                            tint: Theme.success;
+                        }
+                        ActionPill {
+                            label: "Uninstall";
+                            danger: true;
+                            clicked => { root.plugin-uninstall(item.name); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Installed tab ────────────────────────────────────────────────────
+    if root.active-tab == 1 : VerticalLayout {
+        spacing: 8px;
+
+        if root.plugin-rows.length == 0 : Text {
+            text: root.plugin-filter != ""
+                ? "No installed plugins match “" + root.plugin-filter + "”."
+                : "No plugins installed yet — browse the Marketplace tab to install languages, themes, and tools.";
+            color: Theme.text-muted;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+        }
+
+        for p in root.plugin-rows : Rectangle {
+            height: max(54px, inst-body.preferred-height + 14px);
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.surface;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 7px;
+                padding-bottom: 7px;
+                spacing: 10px;
+                alignment: start;
+
+                inst-body := VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    alignment: start;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        Rectangle {
+                            y: (parent.height - 8px) / 2;
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            background: p.loaded ? Theme.success : Theme.border;
+                        }
+                        Text {
+                            text: p.name;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-ui;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: "v" + p.version;
+                            color: Theme.text-faint;
+                            font-size: 10px;
+                            font-family: Theme.font-mono;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Text {
+                        text: p.description != "" ? p.description
+                            : p.entry + (p.capabilities != "" ? "  ·  " + p.capabilities : "");
+                        color: Theme.text-muted;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+
+                    if p.description != "" : Text {
+                        text: p.entry + (p.capabilities != "" ? "  ·  " + p.capabilities : "");
+                        color: Theme.text-faint;
+                        font-size: 10px;
+                        overflow: elide;
+                    }
+                }
+
+                if p.busy-text != "" : VerticalLayout {
+                    alignment: center;
+                    ActionPill {
+                        label: p.busy-text;
+                        enabled: false;
+                    }
+                }
+                if p.busy-text == "" : HorizontalLayout {
+                    spacing: 6px;
+                    alignment: center;
+                    if p.can-update : VerticalLayout {
+                        alignment: center;
+                        ActionPill {
+                            label: "Update";
+                            clicked => { root.plugin-update(p.name); }
+                        }
+                    }
+                    if p.can-uninstall : VerticalLayout {
+                        alignment: center;
+                        ActionPill {
+                            label: "Remove";
+                            danger: true;
+                            clicked => { root.plugin-uninstall(p.name); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        enable := Check {
+                            checked: p.enabled;
+                            toggled => { root.plugin-toggled(p.name, enable.checked); }
+                        }
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: "Green dot = loaded this session. Toggle the checkbox to enable or disable a plugin immediately.";
+            color: Theme.text-faint;
+            font-size: 10px;
+            wrap: word-wrap;
+        }
+    }
+}

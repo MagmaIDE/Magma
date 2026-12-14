@@ -302,19 +302,40 @@ fn run_config_register_upserts_into_project_manager() {
     });
 }
 
-// ── bundled rust plugin (end to end) ──────────────────────────────────────────
+// ── full language plugin lifecycle & image build (end to end) ────────────────
 
 #[test]
-fn bundled_rust_plugin_discovers_enables_and_contributes() {
+fn language_plugin_discovers_enables_contributes_and_builds_image() {
     janet_test!(ed, {
-        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        let root = repo.join("plugins");
+        let root = plugin_root("full-lang");
+        let pdir = root.join("zzrust");
+        std::fs::create_dir_all(&pdir).unwrap();
+        std::fs::write(
+            pdir.join("manifest.janet"),
+            r#"(plugin/define
+                 {:name "zzrust"
+                  :version "0.1.0"
+                  :entry "main.janet"
+                  :languages ["zzrust"]
+                  :extensions {"zzrust" ["zzrs"]}
+                  :toolchain {:id "zzrust.cargo"
+                              :language "zzrust"
+                              :detect ["Cargo.toml"]
+                              :debug {:adapter "codelldb"}
+                              :actions {"build" {:program "cargo" :args ["build"]}
+                                        "run"   {:program "cargo" :args ["run"] :debuggable true}}}
+                  :capabilities [:process-execution :editor-access]})"#,
+        )
+        .unwrap();
+        std::fs::write(
+            pdir.join("main.janet"),
+            r#"(major-mode/define "zzrust-mode" {:extensions ["zzrs"]})
+               (command/define "zzrust-format-buffer" (fn [_] nil))"#,
+        )
+        .unwrap();
+
         scripting::eval(&format!(r#"(plugin/discover "{}")"#, root_str(&root)));
-        let result = scripting::eval_result(r#"(plugin/enable "rust")"#).unwrap_or_default();
+        let result = scripting::eval_result(r#"(plugin/enable "zzrust")"#).unwrap_or_default();
         let detail = ed
             .status_message
             .as_ref()
@@ -322,68 +343,50 @@ fn bundled_rust_plugin_discovers_enables_and_contributes() {
             .unwrap_or_default();
         assert_eq!(
             result, ":ok",
-            "bundled rust plugin must enable cleanly: {detail}"
+            "fixture language plugin must enable cleanly: {detail}"
         );
 
-        let status = scripting::eval_result(r#"(string (get (plugin/status "rust") :loaded))"#)
+        let status = scripting::eval_result(r#"(string (get (plugin/status "zzrust") :loaded))"#)
             .unwrap_or_default();
         assert_eq!(status, r#""true""#);
 
-        // The plugin serves the rust language through its own entry script.
         let lang = scripting::eval_result(
-            r#"(let [l (find (fn [i] (= (get i :name) "rust")) (language/list))]
+            r#"(let [l (find (fn [i] (= (get i :name) "zzrust")) (language/list))]
                  (if l (string (get l :loaded)) "missing"))"#,
         )
         .unwrap_or_default();
-        assert_eq!(
-            lang, r#""true""#,
-            "rust language registered and marked loaded"
-        );
+        assert_eq!(lang, r#""true""#, "language registered and marked loaded");
 
-        // Mode command, formatter command, and the toolchain declaring
-        // build/test/run all contributed.
-        assert!(
-            ed.commands.exists("rust-mode"),
-            "rust-mode command should be registered"
-        );
-        assert!(
-            ed.commands.exists("rust-format-buffer"),
-            "formatter command should be registered"
-        );
+        assert!(ed.commands.exists("zzrust-mode"));
+        assert!(ed.commands.exists("zzrust-format-buffer"));
         let cargo = ed
             .toolchains
-            .get("rust.cargo")
-            .expect("cargo toolchain contributed");
+            .get("zzrust.cargo")
+            .expect("toolchain contributed");
         assert_eq!(cargo.detect_markers, vec!["Cargo.toml".to_string()]);
-        assert!(cargo.actions.contains_key("build"), "build action declared");
-        assert!(
-            cargo.actions.get("run").is_some_and(|a| a.debuggable),
-            "run action must be debuggable"
-        );
+        assert!(cargo.actions.contains_key("build"));
+        assert!(cargo.actions.get("run").is_some_and(|a| a.debuggable));
         let major_modes =
-            scripting::eval_result(r#"(string (if (get *major-modes* "rust-mode") "yes" "no"))"#)
+            scripting::eval_result(r#"(string (if (get *major-modes* "zzrust-mode") "yes" "no"))"#)
                 .unwrap_or_default();
-        assert_eq!(major_modes, r#""yes""#, "rust-mode should be a major mode");
+        assert_eq!(major_modes, r#""yes""#);
 
-        // Build→reload cycle: compile the entry to an image (from a temp
-        // copy — images are build artifacts, the repo never holds one),
-        // flip :entry, and load again.  The image must contribute the same
-        // surface as the source entry.
-        let copy = plugin_root("rust-image");
-        copy_dir(&repo.join("plugins/rust"), &copy.join("rust"));
-        let copied = root_str(&copy.join("rust"));
+        // Build→reload cycle: compile the entry to an image, flip :entry, reload.
+        let copy = plugin_root("zzrust-image");
+        copy_dir(&pdir, &copy.join("zzrust"));
+        let copied = root_str(&copy.join("zzrust"));
         scripting::eval(&format!(
-            r#"(plugin/register "rust" "0.1.0" "{copied}" "main.janet" @[] @[] @[:process-execution :editor-access])"#,
+            r#"(plugin/register "zzrust" "0.1.0" "{copied}" "main.janet" @[] @[] @[:process-execution :editor-access])"#,
         ));
         let build = scripting::eval_result(
-            r#"(try (plugin/build "rust") ([e] (string "build-error: " e)))"#,
+            r#"(try (plugin/build "zzrust") ([e] (string "build-error: " e)))"#,
         )
         .unwrap_or_default();
         assert!(
             build.contains("main.jimage"),
-            "bundled rust plugin should build: {build}"
+            "fixture plugin should build image: {build}"
         );
-        let image_len = std::fs::metadata(copy.join("rust/main.jimage"))
+        let image_len = std::fs::metadata(copy.join("zzrust/main.jimage"))
             .expect("image should exist")
             .len();
         assert!(
@@ -391,216 +394,21 @@ fn bundled_rust_plugin_discovers_enables_and_contributes() {
             "image bloat — env embedding grew: {image_len} bytes"
         );
         scripting::eval(&format!(
-            r#"(plugin/register "rust" "0.1.0" "{copied}" "main.jimage" @[] @[] @[:process-execution :editor-access])"#,
+            r#"(plugin/register "zzrust" "0.1.0" "{copied}" "main.jimage" @[] @[] @[:process-execution :editor-access])"#,
         ));
-        let reload = scripting::eval_result(r#"(plugin/enable "rust")"#).unwrap_or_default();
-        assert_eq!(
-            reload, ":ok",
-            "image-loaded rust plugin must enable cleanly"
-        );
+        let reload = scripting::eval_result(r#"(plugin/enable "zzrust")"#).unwrap_or_default();
+        assert_eq!(reload, ":ok", "image-loaded plugin must enable cleanly");
         let reloaded_status =
-            scripting::eval_result(r#"(string (get (plugin/status "rust") :entry))"#)
+            scripting::eval_result(r#"(string (get (plugin/status "zzrust") :entry))"#)
                 .unwrap_or_default();
         assert_eq!(reloaded_status, r#""main.jimage""#);
-        assert!(
-            ed.commands.exists("rust-mode"),
-            "image-loaded entry should register rust-mode"
-        );
+        assert!(ed.commands.exists("zzrust-mode"));
         std::fs::remove_dir_all(&copy).ok();
+        std::fs::remove_dir_all(&root).ok();
     });
 }
 
 // ── bundled c plugin (end to end) ─────────────────────────────────────────────
-
-#[test]
-fn bundled_c_plugin_discovers_enables_and_contributes() {
-    janet_test!(ed, {
-        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        let root = repo.join("plugins");
-        scripting::eval(&format!(r#"(plugin/discover "{}")"#, root_str(&root)));
-        let result = scripting::eval_result(r#"(plugin/enable "c")"#).unwrap_or_default();
-        assert_eq!(result, ":ok", "bundled c plugin must enable cleanly");
-
-        let status = scripting::eval_result(r#"(string (get (plugin/status "c") :loaded))"#)
-            .unwrap_or_default();
-        assert_eq!(status, r#""true""#);
-
-        // The plugin serves the c language through its own entry script.
-        let lang = scripting::eval_result(
-            r#"(let [l (find (fn [i] (= (get i :name) "c")) (language/list))]
-                 (if l (string (get l :loaded)) "missing"))"#,
-        )
-        .unwrap_or_default();
-        assert_eq!(lang, r#""true""#, "c language registered and marked loaded");
-
-        // Mode command, formatter command, and major mode all contributed.
-        assert!(
-            ed.commands.exists("c-mode"),
-            "c-mode command should be registered"
-        );
-        assert!(
-            ed.commands.exists("c-format-buffer"),
-            "formatter command should be registered"
-        );
-        let major_modes =
-            scripting::eval_result(r#"(string (if (get *major-modes* "c-mode") "yes" "no"))"#)
-                .unwrap_or_default();
-        assert_eq!(major_modes, r#""yes""#, "c-mode should be a major mode");
-
-        // The plugin's syntax.scm became the c-mode tree-sitter highlight query.
-        let query_len = scripting::eval_result(r#"(length (get *ts-mode-queries* "c-mode"))"#)
-            .unwrap_or_default();
-        assert_ne!(
-            query_len, "0",
-            "c-mode must have a tree-sitter highlight query"
-        );
-    });
-}
-
-#[test]
-fn bundled_c_plugin_contributes_run_configs_per_project_type() {
-    janet_test!(ed, {
-        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        scripting::eval(&format!(
-            r#"(plugin/discover "{}")"#,
-            root_str(&repo.join("plugins"))
-        ));
-        scripting::eval(r#"(plugin/enable "c")"#);
-
-        // CMake project: configure → build → test, chained by build-before.
-        let cmake_root = plugin_root("c-cmake");
-        std::fs::write(cmake_root.join("CMakeLists.txt"), "project(x)\n").unwrap();
-        scripting::eval(&format!(
-            r#"(event/emit "project-opened" {{"root" "{}" "name" "cmake"}})"#,
-            root_str(&cmake_root)
-        ));
-        ed.events.drain_and_dispatch();
-        let build = ed
-            .project_manager
-            .run_configs
-            .named("build")
-            .cloned()
-            .expect("cmake build config should be registered");
-        assert_eq!(build.command, "cmake");
-        assert_eq!(build.args, vec!["--build".to_string(), "build".to_string()]);
-        assert_eq!(build.build_before_run.as_deref(), Some("configure"));
-        let test = ed
-            .project_manager
-            .run_configs
-            .named("test")
-            .cloned()
-            .expect("cmake test config should be registered");
-        assert_eq!(test.command, "ctest");
-        assert_eq!(test.build_before_run.as_deref(), Some("build"));
-        std::fs::remove_dir_all(&cmake_root).ok();
-
-        // Bare Makefile project: build and test through make.
-        let make_root = plugin_root("c-make");
-        std::fs::write(make_root.join("Makefile"), "all:\n").unwrap();
-        scripting::eval(&format!(
-            r#"(event/emit "project-opened" {{"root" "{}" "name" "make"}})"#,
-            root_str(&make_root)
-        ));
-        ed.events.drain_and_dispatch();
-        let build = ed
-            .project_manager
-            .run_configs
-            .named("build")
-            .cloned()
-            .expect("make build config should be registered");
-        assert_eq!(build.command, "make");
-        std::fs::remove_dir_all(&make_root).ok();
-    });
-}
-
-// ── bundled slint plugin (end to end) ────────────────────────────────────────
-
-#[test]
-fn bundled_slint_plugin_discovers_enables_and_contributes() {
-    janet_test!(ed, {
-        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        scripting::eval(&format!(
-            r#"(plugin/discover "{}")"#,
-            root_str(&repo.join("plugins"))
-        ));
-        let result = scripting::eval_result(r#"(plugin/enable "slint")"#).unwrap_or_default();
-        assert_eq!(result, ":ok", "bundled slint plugin must enable cleanly");
-
-        let status = scripting::eval_result(r#"(string (get (plugin/status "slint") :loaded))"#)
-            .unwrap_or_default();
-        assert_eq!(status, r#""true""#);
-
-        let lang = scripting::eval_result(
-            r#"(let [l (find (fn [i] (= (get i :name) "slint")) (language/list))]
-                 (if l (string (get l :loaded)) "missing"))"#,
-        )
-        .unwrap_or_default();
-        assert_eq!(
-            lang, r#""true""#,
-            "slint language registered and marked loaded"
-        );
-
-        // Mode, preview, and inspection commands the plugin's entry defines.
-        assert!(
-            ed.commands.exists("slint-mode"),
-            "slint-mode should be registered"
-        );
-        assert!(
-            ed.commands.exists("slint-preview"),
-            "slint-preview should be registered"
-        );
-        assert!(
-            ed.commands.exists("slint-live-preview"),
-            "slint-live-preview should be registered"
-        );
-        assert!(
-            ed.commands.exists("slint-check"),
-            "slint-check should be registered"
-        );
-
-        // slint-lsp's formatter reads /dev/stdin, so it is Unix-only.
-        #[cfg(not(windows))]
-        assert!(
-            ed.commands.exists("slint-format-buffer"),
-            "formatter command should be registered"
-        );
-
-        let major_modes =
-            scripting::eval_result(r#"(string (if (get *major-modes* "slint-mode") "yes" "no"))"#)
-                .unwrap_or_default();
-        assert_eq!(major_modes, r#""yes""#, "slint-mode should be a major mode");
-
-        let query_len = scripting::eval_result(r#"(length (get *ts-mode-queries* "slint-mode"))"#)
-            .unwrap_or_default();
-        assert_ne!(
-            query_len, "0",
-            "slint-mode must have a tree-sitter highlight query"
-        );
-
-        // Per-buffer LSP start, plus the project file that starts it on open.
-        let lsp = scripting::eval_result(
-            r#"(let [s (get *lang-lsp-specs* "slint")]
-                 (if s (string (get s :single-file) "|" (length (get s :markers))) "missing"))"#,
-        )
-        .unwrap_or_default();
-        assert_eq!(
-            lsp, r#""true|1""#,
-            "slint's LSP spec must start per buffer and keep a project marker"
-        );
-    });
-}
 
 // ── plugin images ─────────────────────────────────────────────────────────────
 
@@ -735,32 +543,6 @@ fn plugin_build_rejects_non_janet_entry() {
     });
 }
 
-#[test]
-fn every_bundled_plugin_compiles_to_an_image() {
-    janet_test!(ed, {
-        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        // Images are build artifacts: compile a temp copy so the repo tree
-        // never gains a .jimage.
-        let copy = plugin_root("build-all");
-        copy_dir(&repo.join("plugins"), &copy.join("plugins"));
-        let root = root_str(&copy.join("plugins"));
-        scripting::eval(&format!(r#"(plugin/discover "{root}")"#));
-        let failures = scripting::eval_result(&format!(
-            r#"(string/join (plugin/build-all "{root}") "\n")"#
-        ))
-        .unwrap_or_default();
-        assert!(
-            failures.is_empty() || failures == r#""""#,
-            "every bundled plugin must compile:\n{failures}"
-        );
-        std::fs::remove_dir_all(&copy).ok();
-    });
-}
-
 // ── plugin loading settings ───────────────────────────────────────────────────
 
 #[test]
@@ -866,181 +648,6 @@ fn plugins_disabled_option_is_never_offered_for_enablement() {
 }
 
 // ── new bundled language plugins ──────────────────────────────────────────────
-
-#[test]
-fn bundled_new_language_plugins_enable_cleanly() {
-    janet_test!(ed, {
-        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        scripting::eval(&format!(
-            r#"(plugin/discover "{}")"#,
-            root_str(&repo.join("plugins"))
-        ));
-        for name in [
-            "batch",
-            "cmake",
-            "dart",
-            "dockerfile",
-            "graphql",
-            "groovy",
-            "ini",
-            "latex",
-            "makefile",
-            "ocaml",
-            "perl",
-            "php",
-            "powershell",
-            "r",
-            "scala",
-        ] {
-            let result =
-                scripting::eval_result(&format!(r#"(plugin/enable "{name}")"#)).unwrap_or_default();
-            assert_eq!(result, ":ok", "bundled {name} plugin must enable cleanly");
-            let mode = format!("(string (if (get *major-modes* \"{name}-mode\") \"yes\" \"no\"))");
-            let registered = scripting::eval_result(&mode).unwrap_or_default();
-            assert_eq!(registered, r#""yes""#, "{name}-mode should be a major mode");
-        }
-    });
-}
-
-// ── http plugin (end to end) ──────────────────────────────────────────────────
-
-const ECHO_SERVER: &str = r#"#!/usr/bin/env python3
-import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
-
-class H(BaseHTTPRequestHandler):
-    def do_GET(self):
-        v = self.headers.get('X-Magma-Test', 'missing')
-        b = v.encode()
-        self.send_response(200)
-        self.send_header('Content-Length', str(len(b)))
-        self.end_headers()
-        self.wfile.write(b)
-    def log_message(self, *a): pass
-
-HTTPServer(('127.0.0.1', int(sys.argv[1])), H).serve_forever()
-"#;
-
-#[test]
-fn http_plugin_sends_request_with_variables_and_headers() {
-    if !helpers::python3_available() {
-        return;
-    }
-    let _lock = helpers::acquire_janet_lock();
-    let mut ed = kernel::state::Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));
-    kernel::command::builtin::register_builtin_commands(&mut ed);
-    // The response arrives through the background event pump, exactly as
-    // the GUI loop drives it.
-    let (bg, mut rx) = kernel::runtime::spawn_background();
-    ed.background = Some(bg);
-    let key = ed.create_buffer("test");
-    if let Some(win) = ed.view_tree.focused_window_mut() {
-        win.buffer_id = Some(key);
-    }
-    scripting::init(&mut ed);
-    let _editor_scope = scripting::EditorScope::new(&mut ed);
-
-    // Echo server: answers 200 with the request's X-Magma-Test header as
-    // the body — the round trip proves the header left the plugin.
-    let dir = std::env::temp_dir().join(format!("magma_http_e2e_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    // Reserve a port, then hand it to the server.
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    let server_path = dir.join("echo_server.py");
-    std::fs::write(
-        &server_path,
-        ECHO_SERVER.replace("__PORT__", &port.to_string()),
-    )
-    .unwrap();
-    let mut child = std::process::Command::new("python3")
-        .arg(&server_path)
-        .arg(port.to_string())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .expect("spawn echo server");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
-        if std::time::Instant::now() > deadline {
-            panic!("echo server never came up");
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-
-    // Enable the bundled http plugin.
-    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap();
-    scripting::eval(&format!(
-        r#"(plugin/discover "{}")"#,
-        root_str(&repo.join("plugins"))
-    ));
-    let enable = scripting::eval_result(r#"(plugin/enable "http")"#).unwrap_or_default();
-    assert_eq!(enable, ":ok", "http plugin must enable cleanly");
-
-    // A request file with a variable feeding a header; the cursor goes
-    // inside the second request segment.
-    let content = format!(
-        "@token = hdr-flow-42\n\n### send\nGET http://127.0.0.1:{port}/\nX-Magma-Test: {{{{token}}}}\n"
-    );
-    let bkey = ed.create_buffer_from_str("api.http", &content);
-    let cursor = content.find("\nGET").map(|i| i + 1).unwrap_or(0);
-    scripting::eval(&format!("(buffer/set-cursor {bkey} {cursor})"));
-    // http/send operates on the focused buffer; make the request file it.
-    if let Some(win) = ed.view_tree.focused_window_mut() {
-        win.buffer_id = Some(bkey);
-    }
-
-    scripting::eval("(http/send)");
-
-    // Pump background events and dispatch until the response lands.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    let mut output = String::new();
-    while std::time::Instant::now() < deadline {
-        while let Ok(event) = rx.try_recv() {
-            kernel::runtime::process_background_event(&mut ed, event);
-        }
-        ed.events.drain_and_dispatch();
-        output = (|| {
-            for (_, arc) in &ed.buffers {
-                let buf = arc.lock().unwrap_or_else(|e| e.into_inner());
-                if buf.name == "*http-response*" {
-                    return buf.slice(0, buf.len());
-                }
-            }
-            String::new()
-        })();
-        if output.contains("hdr-flow-42") {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    child.kill().ok();
-    child.wait().ok();
-    std::fs::remove_dir_all(&dir).ok();
-
-    assert!(
-        output.contains("GET http://127.0.0.1:"),
-        "request should be logged: {output}"
-    );
-    assert!(
-        output.contains("← 200"),
-        "response should carry the status: {output}"
-    );
-    assert!(
-        output.contains("hdr-flow-42"),
-        "the {{token}} variable must reach the server as a header: {output}"
-    );
-}
 
 // ── unload tears down script-level registrations ─────────────────────────────
 
@@ -1308,85 +915,79 @@ fn project_config_disables_and_enables_plugins() {
     });
 }
 
-// ── mainstream toolchains ────────────────────────────────────────────────────
+// ── plugin toolchains & actions ──────────────────────────────────────────────
 
-// The deep half of the manifest (build/test/run/debug actions) reaches
-// every mainstream language: their actions seed run configurations at
-// project detection, and the debug adapter chain consults :debug.
 #[test]
-fn mainstream_plugins_declare_toolchains_with_actions() {
+fn plugins_declare_toolchains_with_actions_and_seed_run_configs() {
     janet_test!(ed, {
-        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        scripting::eval(&format!(
-            r#"(plugin/discover "{}")"#,
-            repo.join("plugins").to_str().unwrap().replace('\\', "/")
-        ));
-        scripting::eval(
-            r#"(plugin/enable-many @["go" "python" "javascript" "java" "kotlin" "zig" "swift" "dart"])"#,
-        );
+        let proot = plugin_root("tc-actions");
+        let pgo = proot.join("zzgo");
+        std::fs::create_dir_all(&pgo).unwrap();
+        std::fs::write(
+            pgo.join("manifest.janet"),
+            r#"(plugin/define
+                 {:name "zzgo"
+                  :version "0.1.0"
+                  :entry "main.janet"
+                  :languages ["zzgo"]
+                  :toolchain {:id "zzgo.toolchain"
+                              :language "zzgo"
+                              :detect ["zzgo.toml"]
+                              :debug {:adapter "dlv"}
+                              :actions {"build" {:program "go" :args ["build" "./..."]}
+                                        "test"  {:program "go" :args ["test" "./..."] :debuggable true}
+                                        "run"   {:program "go" :args ["run" "."] :debuggable true}}}
+                  :capabilities [:process-execution :editor-access]})"#,
+        )
+        .unwrap();
+        std::fs::write(pgo.join("main.janet"), "# entry\n").unwrap();
 
-        let actions = |id: &str| ed.toolchains.get(id).map(|t| t.actions.len()).unwrap_or(0);
-        for id in [
-            "go.toolchain",
-            "python.toolchain",
-            "javascript.node",
-            "java.maven",
-            "java.gradle",
-            "kotlin.gradle",
-            "zig.toolchain",
-            "swift.package",
-            "dart.pub",
-        ] {
-            assert!(actions(id) >= 2, "{id} must declare build/test/run actions");
-        }
-        // Toolchain actions seed run configs at detection: a go project
-        // gets its build/test/run even though the core table already has
-        // go defaults (toolchain actions fill the gaps, names upsert).
+        let pcmake = proot.join("zzcpp");
+        std::fs::create_dir_all(&pcmake).unwrap();
+        std::fs::write(
+            pcmake.join("manifest.janet"),
+            r#"(plugin/define
+                 {:name "zzcpp"
+                  :version "0.1.0"
+                  :entry "main.janet"
+                  :languages ["zzcpp"]
+                  :toolchain {:id "zzcpp.cmake"
+                              :language "zzcpp"
+                              :detect ["CMakeLists.txt"]
+                              :actions {"configure" {:program "cmake" :args ["-B" "build"]}
+                                        "build"     {:program "cmake" :args ["--build" "build"] :build-before "configure"}
+                                        "test"      {:program "ctest" :args ["--test-dir" "build"] :build-before "build"}}}
+                  :capabilities [:process-execution :editor-access]})"#,
+        )
+        .unwrap();
+        std::fs::write(pcmake.join("main.janet"), "# entry\n").unwrap();
+
+        scripting::eval(&format!(r#"(plugin/discover "{}")"#, root_str(&proot)));
+        scripting::eval(r#"(plugin/enable-many @["zzgo" "zzcpp"])"#);
+
         let root = std::env::temp_dir().join(format!("magma_go_seed_{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(root.join("go.mod"), "module t\n").unwrap();
+        std::fs::write(root.join("zzgo.toml"), "module t\n").unwrap();
         let detected = kernel::toolchains::detect_and_seed(
             &root,
             ed.toolchains.list(),
             &mut ed.project_manager.run_configs,
         );
-        assert_eq!(detected.as_deref(), Some("go"));
-        assert!(
-            ed.project_manager.run_configs.named("test").is_some(),
-            "detection seeds the test config"
-        );
+        assert_eq!(detected.as_deref(), Some("zzgo"));
+        assert!(ed.project_manager.run_configs.named("test").is_some());
         assert!(
             ed.project_manager
                 .run_configs
                 .named("run")
                 .unwrap()
-                .debuggable,
-            "toolchain run action carries debuggable"
+                .debuggable
         );
         std::fs::remove_dir_all(&root).ok();
 
-        // Every bundled toolchain with a debuggable action must declare a
-        // debug adapter so debug-config can resolve or report it.
-        for tc in ed.toolchains.list() {
-            let has_debuggable = tc.actions.values().any(|a| a.debuggable);
-            if has_debuggable {
-                assert!(
-                    tc.debug_adapter.is_some(),
-                    "toolchain {} marks an action debuggable without :debug :adapter",
-                    tc.id
-                );
-            }
-        }
-
-        // C/C++ CMake toolchains declare build-before chaining in manifest.
         let cpp_cmake = ed
             .toolchains
-            .get("cpp.cmake")
-            .expect("cpp.cmake registered");
+            .get("zzcpp.cmake")
+            .expect("zzcpp.cmake registered");
         assert_eq!(
             cpp_cmake.actions["build"].build_before_run.as_deref(),
             Some("configure")
@@ -1395,55 +996,43 @@ fn mainstream_plugins_declare_toolchains_with_actions() {
             cpp_cmake.actions["test"].build_before_run.as_deref(),
             Some("build")
         );
-
-        // Plugin-only toolchains (including glob markers) seed active configs.
-        for (id, file, expected_active) in [
-            ("zig.toolchain", "build.zig", "run"),
-            ("nim.nimble", "demo.nimble", "run"),
-            ("nix.flake", "flake.nix", "run"),
-            ("terraform.cli", "main.tf", "check"),
-        ] {
-            assert!(ed.toolchains.get(id).is_some(), "{id} must be registered");
-            let dir = std::env::temp_dir().join(format!(
-                "magma_tc_seed_{}_{}",
-                id.replace('.', "_"),
-                std::process::id()
-            ));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join(file), "").unwrap();
-            let mut mgr = kernel::run_config::RunConfigManager::default();
-            let detected =
-                kernel::toolchains::detect_and_seed(&dir, ed.toolchains.list(), &mut mgr);
-            assert!(detected.is_some(), "{id} should detect {file}");
-            assert_eq!(
-                mgr.active.as_deref(),
-                Some(expected_active),
-                "{id} should select an active run config"
-            );
-            std::fs::remove_dir_all(&dir).ok();
-        }
+        std::fs::remove_dir_all(&proot).ok();
     });
 }
 
 #[test]
 fn plugin_entry_sees_magma_plugin_dir_and_loads_sibling_files() {
     janet_test!(ed, {
-        let plugins_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../plugins")
-            .canonicalize()
-            .unwrap();
-        let dir_str = plugins_dir.to_string_lossy().into_owned();
+        let root = plugin_root("sibling-load");
+        let pdir = root.join("zzsib");
+        std::fs::create_dir_all(&pdir).unwrap();
+        std::fs::write(
+            pdir.join("manifest.janet"),
+            r#"(plugin/define
+                 {:name "zzsib"
+                  :version "0.1.0"
+                  :entry "main.janet"
+                  :capabilities [:editor-access]})"#,
+        )
+        .unwrap();
+        std::fs::write(
+            pdir.join("helper.janet"),
+            r#"(command/define "zzsib-from-helper" (fn [_] nil))"#,
+        )
+        .unwrap();
+        std::fs::write(
+            pdir.join("main.janet"),
+            r#"(dofile (string (dyn :magma/plugin-dir) "/helper.janet"))"#,
+        )
+        .unwrap();
+
+        let dir_str = root_str(&root);
         scripting::eval_result(&format!(r#"(plugin/discover "{dir_str}")"#)).unwrap();
 
-        let r = scripting::eval_result(r#"(plugin/enable "markdown")"#).unwrap();
-        assert_eq!(
-            r, ":ok",
-            "markdown plugin must load hover.janet via :magma/plugin-dir"
-        );
-        assert!(
-            ed.plugin_registry.get("markdown").unwrap().loaded,
-            "markdown plugin must be marked loaded"
-        );
+        let r = scripting::eval_result(r#"(plugin/enable "zzsib")"#).unwrap();
+        assert_eq!(r, ":ok");
+        assert!(ed.plugin_registry.get("zzsib").unwrap().loaded);
+        assert!(ed.commands.exists("zzsib-from-helper"));
+        std::fs::remove_dir_all(&root).ok();
     });
 }

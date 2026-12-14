@@ -3148,6 +3148,8 @@ version = "0.1.0"
 dependencies = [
  "filetime",
  "flate2",
+ "serde",
+ "serde_json",
  "sha2 0.10.9",
  "tar",
  "ureq",
@@ -3318,6 +3320,7 @@ dependencies = [
  "id",
  "image",
  "index",
+ "install",
  "keymap",
  "libc",
  "libloading",

@@ -44,17 +44,6 @@ fn every_builtin_file_parses() {
     parse_all(list_janet_files(), "builtin");
 }
 
-// The language plugins under plugins/ load later than builtins (at plugin
-// enable), so a syntax error there would surface only when a user opens a
-// file of that language.
-#[test]
-fn every_language_plugin_file_parses() {
-    parse_all(
-        list_tree(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins")),
-        "plugin",
-    );
-}
-
 fn parse_all(files: Vec<std::path::PathBuf>, kind: &str) {
     janet_test!(ed, {
         let r = scripting::eval(PARSE_HELPER);

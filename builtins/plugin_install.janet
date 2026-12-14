@@ -139,6 +139,42 @@
 (defn- supports? [record lang]
   (has-value? (get record :languages @[]) lang))
 
+(defn plugin/activate-installed
+  "Discover `root`, enable the plugin located at `dest`, relight open
+   buffers, and return the activated plugin name."
+  [root dest]
+  (plugin/discover root)
+  (def installed (find (fn [p] (= (get p :root) dest)) (plugin/list)))
+  (unless installed
+    (error "cloned, but no manifest.janet with a valid plugin was found"))
+  (def name (get installed :name))
+  (def res (plugin/enable name))
+  (unless (= res :ok)
+    (error (string "plugin enable failed: " res)))
+  (plugin/relight-buffers)
+  name)
+
+(command/define "plugin-refresh-registry"
+  (fn [_] (plugin/refresh-registry)))
+
+(command/define "plugin-install"
+  (fn [args]
+    (def src (string/trim (string (or args ""))))
+    (when (> (length src) 0)
+      (plugin/install-async src))))
+
+(command/define "plugin-update"
+  (fn [args]
+    (def name (string/trim (string (or args ""))))
+    (when (> (length name) 0)
+      (plugin/update name))))
+
+(command/define "plugin-uninstall"
+  (fn [args]
+    (def name (string/trim (string (or args ""))))
+    (when (> (length name) 0)
+      (plugin/uninstall name))))
+
 (event/on "tasks-detected"
   (fn [data]
     (def lang (get data :language ""))

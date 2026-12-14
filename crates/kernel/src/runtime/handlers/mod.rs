@@ -14,6 +14,7 @@ mod install;
 mod lsp;
 mod net;
 mod plugin_ipc;
+pub(crate) mod plugin_marketplace;
 mod process;
 mod project;
 mod session;
@@ -90,6 +91,7 @@ pub(super) fn dispatch(ed: &mut Editor, event: BackgroundEvent) {
         // ── Project templates ────────────────────────────────────────────
         BackgroundEvent::Templates(_) => templates::handle(ed, event),
         BackgroundEvent::PluginIpc(_) => plugin_ipc::handle(ed, event),
+        BackgroundEvent::PluginMarketplace(_) => plugin_marketplace::handle(ed, event),
 
         // ── Agent ────────────────────────────────────────────────────────
         BackgroundEvent::AgentThought { .. }

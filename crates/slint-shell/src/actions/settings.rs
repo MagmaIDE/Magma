@@ -17,6 +17,7 @@ use crate::{AppState, AppWindow, SettingsWindow, sync::refresh};
 // toggles), the Agent page (behavior options; provider connections live in
 // the Agent panel).
 pub(super) const CATEGORY_APPEARANCE: i32 = 0;
+pub(super) const CATEGORY_PLUGINS: i32 = 3;
 
 /// The highest valid settings category — keep in sync with the view's
 /// sidebar and page branches.
@@ -68,6 +69,10 @@ pub(crate) fn install_window(
             if name == "gui-theme" {
                 s.theme_name.clear();
             }
+            s.editor
+                .invalidation
+                .mark(kernel::render::damage::DirtyMask::SURFACE);
+            s.editor.frame_dirty = true;
             s.settings_rows_dirty = true;
             refresh(&weak, &mut s);
         });
@@ -91,33 +96,15 @@ pub(crate) fn install_window(
                 s.editor.options.remove(&name.to_string());
             }
             persist::save_settings(&s.editor);
+            s.editor
+                .invalidation
+                .mark(kernel::render::damage::DirtyMask::SURFACE);
+            s.editor.frame_dirty = true;
             s.settings_rows_dirty = true;
             refresh(&weak, &mut s);
         });
     }
-    {
-        let state = Rc::clone(&state);
-        let weak = app.as_weak();
-        settings_win.on_plugin_toggled(move |name, enabled| {
-            let mut s = state.borrow_mut();
-            let mut disabled = crate::projection::disabled_plugins(&s.editor);
-            if enabled {
-                disabled.retain(|n| n != name.as_str());
-            } else if !disabled.iter().any(|n| n == name.as_str()) {
-                disabled.push(name.to_string());
-            }
-            if disabled.is_empty() {
-                s.editor.options.remove("plugins-disabled");
-            } else {
-                s.editor
-                    .options
-                    .insert("plugins-disabled".into(), disabled.join(","));
-            }
-            persist::save_settings(&s.editor);
-            s.settings_rows_dirty = true;
-            refresh(&weak, &mut s);
-        });
-    }
+    super::plugins::install_window(app, settings_win, Rc::clone(&state));
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
@@ -142,6 +129,9 @@ pub(crate) fn install_window(
             }
             let mut s = state.borrow_mut();
             s.settings_category = category;
+            if category == CATEGORY_PLUGINS {
+                super::plugins::ensure_catalog_loaded(&mut s);
+            }
             s.settings_rows_dirty = true;
             refresh(&weak, &mut s);
         });
@@ -209,6 +199,9 @@ pub(crate) fn open(_weak: &slint::Weak<AppWindow>, s: &mut AppState, category: i
     };
     s.settings_visible = true;
     s.settings_category = category;
+    if category == CATEGORY_PLUGINS {
+        super::plugins::ensure_catalog_loaded(s);
+    }
     s.settings_rows_dirty = true;
     sw.set_settings_category(category);
     sw.set_settings_app_font_name(s.app_font_name.clone().into());
@@ -235,6 +228,7 @@ pub(super) fn command(weak: &slint::Weak<AppWindow>, s: &mut AppState, command: 
             };
             open(weak, s, category);
         }
+        "dialog:plugins" => open(weak, s, CATEGORY_PLUGINS),
         // The four former navigation dialogs are real surfaces now: the
         // picker for files/symbols/buffers/commands, the find bar for
         // buffer search, the dock's search input for the project.  None of

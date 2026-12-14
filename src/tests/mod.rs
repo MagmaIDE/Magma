@@ -30,6 +30,7 @@ mod insertable_tests;
 mod line_index_tests;
 mod mode_tests;
 mod multilsp_injections_tests;
+mod plugin_marketplace_tests;
 mod plugin_system_tests;
 mod plugin_templates_tests;
 mod preview_pane_tests;

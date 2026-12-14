@@ -1,4 +1,0 @@
--std=c{{c_standard}}
--Wall
--Wextra
--Isrc

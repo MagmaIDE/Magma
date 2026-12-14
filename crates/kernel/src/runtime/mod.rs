@@ -295,6 +295,8 @@ pub enum BackgroundEvent {
     Templates(crate::templates::TemplateEvent),
     /// Out-of-process plugin IPC worker events.
     PluginIpc(crate::plugin_ipc::PluginIpcEvent),
+    /// Plugin marketplace async operations (registry fetch, install, update, uninstall).
+    PluginMarketplace(crate::state::plugin_marketplace::PluginMarketplaceEvent),
     /// An external-change reload read finished off the foreground thread.
     BufferReloaded {
         buf_key: usize,
@@ -383,7 +385,10 @@ impl BackgroundEvent {
             | BackgroundEvent::TcpClientConnected { .. }
             | BackgroundEvent::TcpClientData { .. }
             | BackgroundEvent::TcpClientDisconnected { .. } => DirtyMask::CHROME_STATUS,
-            BackgroundEvent::PluginIpc(_) => DirtyMask::TOOL_WINDOWS | DirtyMask::CHROME_STATUS,
+            BackgroundEvent::PluginIpc(_)
+            | BackgroundEvent::PluginMarketplace(_) => {
+                DirtyMask::TOOL_WINDOWS | DirtyMask::CHROME_STATUS
+            }
             BackgroundEvent::Custom(..) => DirtyMask::ALL,
         }
     }

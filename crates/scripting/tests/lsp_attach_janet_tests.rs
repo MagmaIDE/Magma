@@ -171,53 +171,82 @@ fn share_server_nil_without_a_live_server() {
 // ── bundled plugins declare the new surface ──────────────────────────────────
 
 #[test]
-fn bundled_plugins_declare_launch_policies_and_filenames() {
+fn fixture_plugins_declare_launch_policies_and_filenames() {
     janet_test!(ed, {
-        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        let root = repo.join("plugins");
-        scripting::eval(&format!(r#"(plugin/discover "{}")"#, root_str(&root)));
-        scripting::eval(
-            r#"(plugin/enable-many @["rust" "kotlin" "makefile" "dockerfile" "typescript" "javascript"])"#,
-        );
+        let dir = std::env::temp_dir().join(format!(
+            "magma_lsp_policies_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (name, manifest) in [
+            (
+                "zzkt",
+                r#"(plugin/define
+                     {:name "zzkt" :version "0.1.0" :entry "main.janet"
+                      :languages ["zzkt"]
+                      :lsp {"zzkt" {:markers ["pom.xml" "build.gradle" "build.gradle.kts"]}}
+                      :capabilities [:process-execution :editor-access]})"#,
+            ),
+            (
+                "zzmake",
+                r#"(plugin/define
+                     {:name "zzmake" :version "0.1.0" :entry "main.janet"
+                      :languages ["zzmake"]
+                      :filenames {"zzmake" ["ZZMakefile"]}
+                      :capabilities [:editor-access]})"#,
+            ),
+            (
+                "zzts",
+                r#"(plugin/define
+                     {:name "zzts" :version "0.1.0" :entry "main.janet"
+                      :languages ["zzts"]
+                      :lsp {"zzts" {:markers ["tsconfig.json"] :server-key "zztsserver"}}
+                      :capabilities [:process-execution :editor-access]})"#,
+            ),
+            (
+                "zzjs",
+                r#"(plugin/define
+                     {:name "zzjs" :version "0.1.0" :entry "main.janet"
+                      :languages ["zzjs"]
+                      :lsp {"zzjs" {:markers ["package.json"] :server-key "zztsserver"}}
+                      :capabilities [:process-execution :editor-access]})"#,
+            ),
+        ] {
+            let pdir = dir.join(name);
+            std::fs::create_dir_all(&pdir).unwrap();
+            std::fs::write(pdir.join("manifest.janet"), manifest).unwrap();
+            std::fs::write(pdir.join("main.janet"), "# entry\n").unwrap();
+        }
+
+        scripting::eval(&format!(r#"(plugin/discover "{}")"#, root_str(&dir)));
+        scripting::eval(r#"(plugin/enable-many @["zzkt" "zzmake" "zzts" "zzjs"])"#);
 
         let check = |expr: &str, want: &str, what: &str| {
             let got = scripting::eval_result(expr).unwrap_or_default();
             assert_eq!(got, format!(r#""{want}""#), "{what}");
         };
 
-        // Kotlin projects are detected through either gradle DSL or maven.
         check(
-            r#"(string/join (get (get *lang-lsp-specs* "kotlin") :markers) ",")"#,
-            "pom.xml,build.gradle,build.gradle.kts,settings.gradle,settings.gradle.kts",
-            "kotlin markers cover both build systems",
-        );
-        // Makefile is reached by basename, not extension.
-        check(
-            r#"(get *filename-mode-map* "Makefile")"#,
-            "makefile-mode",
-            "Makefile basename maps to makefile-mode",
-        );
-        // Dockerfile ships both spellings.
-        check(
-            r#"(get *filename-mode-map* "Dockerfile")"#,
-            "dockerfile-mode",
-            "Dockerfile basename maps to dockerfile-mode",
-        );
-        // js/ts share one tsserver process.
-        check(
-            r#"(get (get *lang-lsp-specs* "typescript") :server-key)"#,
-            "tsserver",
-            "typescript declares the shared server key",
+            r#"(string/join (get (get *lang-lsp-specs* "zzkt") :markers) ",")"#,
+            "pom.xml,build.gradle,build.gradle.kts",
+            "markers cover declared build files",
         );
         check(
-            r#"(get (get *lang-lsp-specs* "javascript") :server-key)"#,
-            "tsserver",
-            "javascript declares the shared server key",
+            r#"(get *filename-mode-map* "ZZMakefile")"#,
+            "zzmake-mode",
+            "exact basename maps to mode",
         );
+        check(
+            r#"(get (get *lang-lsp-specs* "zzts") :server-key)"#,
+            "zztsserver",
+            "ts declares shared server key",
+        );
+        check(
+            r#"(get (get *lang-lsp-specs* "zzjs") :server-key)"#,
+            "zztsserver",
+            "js declares shared server key",
+        );
+        let _ = std::fs::remove_dir_all(&dir);
         let _ = ed;
     });
 }

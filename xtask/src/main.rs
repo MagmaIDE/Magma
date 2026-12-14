@@ -73,7 +73,12 @@ fn render_lock_manifest(
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("check-plugins") {
-        std::process::exit(check_plugins::run(Path::new(ROOT)));
+        let plugins_dir = args
+            .iter()
+            .position(|a| a == "--plugins-dir")
+            .and_then(|idx| args.get(idx + 1))
+            .map(PathBuf::from);
+        std::process::exit(check_plugins::run(Path::new(ROOT), plugins_dir.as_deref()));
     }
     if args.first().map(String::as_str) == Some("grammars") {
         args.remove(0);

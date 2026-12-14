@@ -324,60 +324,51 @@ fn toolchain_register_parses_options_and_run_config_set_option_updates_state() {
 }
 
 #[test]
-fn bundled_language_plugins_register_run_config_options() {
+fn language_plugin_registers_run_config_options() {
     janet_bg_test!(ed, _bg_rx, {
-        let plugins_dir =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-        let dir_str = plugins_dir
-            .canonicalize()
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
+        let dir = std::env::temp_dir().join(format!(
+            "magma_rc_plugin_opts_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let pdir = dir.join("zzrc");
+        std::fs::create_dir_all(&pdir).unwrap();
+        std::fs::write(
+            pdir.join("manifest.janet"),
+            r#"(plugin/define
+                 {:name "zzrc"
+                  :version "0.1.0"
+                  :entry "main.janet"
+                  :languages ["zzrc"]
+                  :toolchain {:id "zzrc.tool"
+                              :language "zzrc"
+                              :detect ["zzrc.toml"]
+                              :actions {"build" {:program "zz" :args ["build"]}}
+                              :options [{:key "profile"
+                                         :label "Build profile"
+                                         :description "Profile name"
+                                         :kind "enum"
+                                         :default "dev"
+                                         :choices ["dev" "release"]
+                                         :apply {:flag-value "--profile"}
+                                         :actions ["build"]}]}
+                  :capabilities [:process-execution :editor-access]})"#,
+        )
+        .unwrap();
+        std::fs::write(pdir.join("main.janet"), "# entry\n").unwrap();
+
+        let dir_str = dir.to_string_lossy().replace('\\', "/");
         let res = scripting::eval_result(&format!(r#"(plugin/discover "{dir_str}")"#));
         assert!(res.is_ok(), "plugin/discover must succeed: {res:?}");
 
-        for tc_id in [
-            "rust.cargo",
-            "go.toolchain",
-            "c.cmake",
-            "c.meson",
-            "c.makefile",
-            "cpp.cmake",
-            "python.uv",
-            "python.toolchain",
-            "javascript.node",
-            "typescript.node",
-            "java.maven",
-            "java.gradle",
-            "kotlin.gradle",
-            "zig.toolchain",
-            "swift.package",
-            "dart.pub",
-            "scala.sbt",
-            "groovy.gradle",
-            "haskell.cabal",
-            "ocaml.dune",
-            "elixir.mix",
-            "erlang.rebar3",
-            "clojure.deps",
-            "ruby.bundler",
-            "php.composer",
-            "nim.nimble",
-            "nix.flake",
-            "janet.jpm",
-            "perl.toolchain",
-            "r.toolchain",
-            "lua.toolchain",
-            "terraform.cli",
-        ] {
-            let tc = ed
-                .toolchains
-                .get(tc_id)
-                .unwrap_or_else(|| panic!("expected toolchain {tc_id} to be registered"));
-            assert!(
-                !tc.options.is_empty(),
-                "toolchain {tc_id} must declare at least one run-config option"
-            );
-        }
+        let tc = ed
+            .toolchains
+            .get("zzrc.tool")
+            .expect("expected toolchain zzrc.tool to be registered");
+        assert!(
+            !tc.options.is_empty(),
+            "toolchain zzrc.tool must declare at least one run-config option"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     });
 }

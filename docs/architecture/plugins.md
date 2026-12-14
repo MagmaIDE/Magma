@@ -15,15 +15,23 @@
 ## Startup flow
 
 1. Builtins load in fixed order (`crates/scripting/src/loader.rs`).
-2. `plugin/bootstrap` discovers plugins from `<cwd>/plugins` and the
-   user root (`plugins-root` option, default `~/.config/magma/plugins`),
-   evaluating each `manifest.janet`.  Manifest evaluation registers
-   languages, file types, launch policies, toolchains, and templates;
-   a bad manifest warns and is skipped.
+2. `plugin/bootstrap` discovers plugins from the user root (`plugins-root`
+   option, default `~/.config/magma/plugins`, plus `<cwd>/plugins` if
+   present for local development), evaluating each `manifest.janet`.
+   Manifest evaluation registers languages, file types, launch policies,
+   toolchains, and templates; a bad manifest warns and is skipped.
 3. Discovered plugins stay unloaded until enabled — explicitly (`:plugin-enable`,
    the Plugins settings page, a project's `.magma/plugins.janet`) or by
    accepting the offer raised when an opened project's language matches a
    discovered plugin.  Names in `plugins-disabled` are never offered.
+
+## External plugins & Marketplace
+
+Official plugins live in individual repositories under `github.com/MagmaIDE/plugin-<name>`
+and are indexed by `github.com/MagmaIDE/plugin-registry` (`registry.json`).
+Users browse, search, install, update, and remove plugins directly from
+**Settings → Plugins → Marketplace** (or by pasting any Git repository URL).
+The registry URL is configurable via the `plugins-registry-url` option.
 
 ## Capability model
 

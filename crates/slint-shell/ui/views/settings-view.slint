@@ -3,6 +3,9 @@ import { ScrollView } from "std-widgets.slint";
 import { Field, Check, Picker, NumberField } from "../components/controls.slint";
 import { MIcon, MIconRow } from "../components/icon.slint";
 import { RowPill, StripButton, Card } from "../components/panel-kit.slint";
+import { PluginRow, CatalogPluginRow, PluginsPage } from "plugins-page.slint";
+
+export { PluginRow, CatalogPluginRow }
 
 // One registry-backed setting.  `value` is always the live kernel value;
 // controls write straight back through `set-option`.
@@ -20,18 +23,6 @@ export struct SettingsRow {
     // the choice itself is the value.
     choice-values: [string],
     modified: bool,
-}
-
-// One installed plugin on the Plugins page: identity, load state, and the
-// enabled toggle (backed by the plugins-disabled option).
-export struct PluginRow {
-    name: string,
-    version: string,
-    entry: string,
-    loaded: bool,
-    enabled: bool,
-    capabilities: string,
-    description: string,
 }
 
 export struct KeybindRow {
@@ -208,6 +199,17 @@ export component SettingsView inherits Rectangle {
     in property <bool> standalone: false;
     in property <[SettingsRow]> rows;
     in property <[PluginRow]> plugin-rows;
+    in property <[CatalogPluginRow]> catalog-rows;
+    in property <int> plugin-installed-count: 0;
+    in property <int> plugin-catalog-total-count: 0;
+    in property <bool> plugin-catalog-loading: false;
+    in property <string> plugin-catalog-error: "";
+    in property <string> plugin-status-message: "";
+    in property <bool> plugin-status-is-error: false;
+    in-out property <int> plugin-active-tab: 0;
+    in-out property <string> plugin-filter: "";
+    in-out property <string> plugin-category-filter: "all";
+    in-out property <string> plugin-custom-url: "";
     in property <[string]> available-fonts;
     in-out property <int> settings-category: 0;
     in property <[KeybindRow]> keybinding-rows;
@@ -222,6 +224,13 @@ export component SettingsView inherits Rectangle {
     callback set-option(string, string);
     callback reset-option(string);
     callback plugin-toggled(string, bool);
+    callback plugin-install(string, string);
+    callback plugin-install-url(string);
+    callback plugin-update(string);
+    callback plugin-uninstall(string);
+    callback plugin-refresh-registry();
+    callback plugin-filter-changed();
+    callback plugin-category-changed(string);
     callback search-changed();
     callback select-category(int);
     callback apply-font-settings();
@@ -423,7 +432,7 @@ export component SettingsView inherits Rectangle {
                             text: ["Theme, icons, and the application font.",
                                    "Editor font, indentation, and text behavior.",
                                    "How the editor responds while you work.",
-                                   "Installed plugins and what they provide.",
+                                   "Browse, install, and manage plugins from the registry or Git URLs.",
                                    "The coding agent's defaults.",
                                    "Inspect and rebind keyboard shortcuts (press Enter to apply)."][root.settings-category];
                             color: Theme.text-muted;
@@ -545,82 +554,38 @@ export component SettingsView inherits Rectangle {
 
                     // ── Plugins ──────────────────────────────────────
                     if root.settings-category == 3 : VerticalLayout {
-                        spacing: 10px;
-                        if root.rows.length > 0 : OptionGroup {
-                            rows: root.rows;
-                            set(n, v) => { root.set-option(n, v); }
-                            reset(n) => { root.reset-option(n); }
+                        spacing: 12px;
+                        PluginsPage {
+                            plugin-rows: root.plugin-rows;
+                            catalog-rows: root.catalog-rows;
+                            installed-count: root.plugin-installed-count;
+                            catalog-total-count: root.plugin-catalog-total-count;
+                            catalog-loading: root.plugin-catalog-loading;
+                            catalog-error: root.plugin-catalog-error;
+                            status-message: root.plugin-status-message;
+                            status-is-error: root.plugin-status-is-error;
+                            active-tab <=> root.plugin-active-tab;
+                            plugin-filter <=> root.plugin-filter;
+                            category-filter <=> root.plugin-category-filter;
+                            custom-url <=> root.plugin-custom-url;
+                            plugin-toggled(n, c) => { root.plugin-toggled(n, c); }
+                            plugin-install(r, n) => { root.plugin-install(r, n); }
+                            plugin-install-url(u) => { root.plugin-install-url(u); }
+                            plugin-update(n) => { root.plugin-update(n); }
+                            plugin-uninstall(n) => { root.plugin-uninstall(n); }
+                            plugin-refresh-registry() => { root.plugin-refresh-registry(); }
+                            plugin-filter-changed() => { root.plugin-filter-changed(); }
+                            plugin-category-changed(c) => { root.plugin-category-changed(c); }
                         }
 
-                        Text { text: "Installed Plugins"; color: Theme.text-primary; font-size: Theme.font-ui; font-weight: 700; }
-                        if root.plugin-rows.length == 0 : Text {
-                            text: "No plugins installed — drop plugin directories into the plugins root.";
-                            color: Theme.text-muted;
-                            font-size: Theme.font-small;
-                        }
-                        for p in root.plugin-rows : Rectangle {
-                            height: p.description != "" ? 62px : 48px;
-                            border-radius: 6px;
-                            border-width: 1px;
-                            border-color: Theme.border;
-                            background: Theme.surface;
-                            HorizontalLayout {
-                                padding-left: 12px;
-                                padding-right: 12px;
-                                padding-top: 6px;
-                                padding-bottom: 6px;
-                                spacing: 12px;
-                                alignment: start;
-
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    spacing: 2px;
-                                    alignment: start;
-
-                                    Text {
-                                        text: p.name;
-                                        color: Theme.text-primary;
-                                        font-size: Theme.font-ui;
-                                        font-weight: 600;
-                                    }
-                                    Text {
-                                        text: p.description != "" ? p.description
-                                             : "v" + p.version + "  ·  " + p.entry
-                                               + (p.capabilities != "" ? "  ·  " + p.capabilities : "");
-                                        color: Theme.text-muted;
-                                        font-size: Theme.font-small;
-                                        wrap: word-wrap;
-                                    }
-                                    Text {
-                                        visible: p.description != "";
-                                        text: "v" + p.version + "  ·  " + p.entry
-                                              + (p.capabilities != "" ? "  ·  " + p.capabilities : "");
-                                        color: Theme.text-faint;
-                                        font-size: Theme.font-small;
-                                        wrap: word-wrap;
-                                    }
-                                }
-
-                                // Green = loaded this session.
-                                Rectangle {
-                                    y: (parent.height - self.height) / 2;
-                                    width: 8px;
-                                    height: 8px;
-                                    border-radius: 4px;
-                                    background: p.loaded ? Theme.success : Theme.border;
-                                }
-                                enable := Check {
-                                    y: (parent.height - self.height) / 2;
-                                    checked: p.enabled;
-                                    toggled => { root.plugin-toggled(p.name, enable.checked); }
-                                }
+                        if root.rows.length > 0 : VerticalLayout {
+                            spacing: 6px;
+                            Text { text: "Plugin Settings"; color: Theme.text-primary; font-size: Theme.font-ui; font-weight: 700; }
+                            OptionGroup {
+                                rows: root.rows;
+                                set(n, v) => { root.set-option(n, v); }
+                                reset(n) => { root.reset-option(n); }
                             }
-                        }
-                        Text {
-                            text: "Green dot = loaded now. Unchecked plugins stay off until the next startup.";
-                            color: Theme.text-faint;
-                            font-size: 10px;
-                            wrap: word-wrap;
                         }
                     }
 

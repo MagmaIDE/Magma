@@ -152,6 +152,11 @@ pub fn apply_editor(ed: &mut Editor, p: &Palette) {
         "bracket-match",
         blend(p.accent, p.surface, if light { 0.16 } else { 0.24 }),
     );
+    set("indent-guide", blend(p.text_faint, p.surface, 0.22));
+    set(
+        "indent-guide-active",
+        blend(p.text_muted, p.surface, if light { 0.52 } else { 0.48 }),
+    );
     // The execution line reads as an accent band — clearly not the text
     // selection, which stays accent-solid via selection-bg.
     set("exec-line-bg", blend(p.accent, p.surface, 0.22));

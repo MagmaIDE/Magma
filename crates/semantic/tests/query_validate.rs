@@ -10,13 +10,14 @@ fn rust_plugin_query_compiles() {
     } else {
         std::path::Path::new(manifest).join("../../plugins/rust/grammars/tree-sitter-rust.so")
     };
+    let syntax_path = std::path::Path::new(manifest).join("../../plugins/rust/syntax.scm");
+    if !dylib.exists() || !syntax_path.exists() {
+        return;
+    }
     let lang = ts_registry::load_grammar_from_lib(dylib.to_str().unwrap(), "rustvalidate", None)
         .expect("grammar loads");
     ts_registry::register_language("rustvalidate", lang);
-    let src = std::fs::read_to_string(
-        std::path::Path::new(manifest).join("../../plugins/rust/syntax.scm"),
-    )
-    .unwrap();
+    let src = std::fs::read_to_string(syntax_path).unwrap();
     match ts_registry::validate_query("rustvalidate", &src) {
         Ok(()) => println!("QUERY COMPILES"),
         Err(e) => panic!("QUERY ERROR: {e}"),

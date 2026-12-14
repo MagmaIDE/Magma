@@ -60,10 +60,19 @@ fn load_locked_grammars(root: &Path) -> BTreeSet<String> {
     set
 }
 
-pub fn audit_plugins(root: &Path) -> AuditReport {
+pub fn audit_plugins(root: &Path, plugins_override: Option<&Path>) -> AuditReport {
     let mut report = AuditReport::default();
     let locked = load_locked_grammars(root);
-    let plugins_dir = root.join("plugins");
+    let plugins_dir = plugins_override
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| root.join("plugins"));
+    if !plugins_dir.is_dir() {
+        report.warnings.push(format!(
+            "no plugins directory at {} (pass --plugins-dir <path> to audit external plugins)",
+            plugins_dir.display()
+        ));
+        return report;
+    }
     let Ok(entries) = std::fs::read_dir(&plugins_dir) else {
         report
             .errors
@@ -157,8 +166,8 @@ pub fn audit_plugins(root: &Path) -> AuditReport {
     report
 }
 
-pub fn run(root: &Path) -> i32 {
-    let report = audit_plugins(root);
+pub fn run(root: &Path, plugins_override: Option<&Path>) -> i32 {
+    let report = audit_plugins(root, plugins_override);
     let n = report.language_plugins;
     println!(
         "Plugin audit: {} total ({} language plugins)",

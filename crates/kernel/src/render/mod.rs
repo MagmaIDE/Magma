@@ -13,6 +13,7 @@ pub mod editor_view;
 pub mod gutter;
 pub mod gutter_providers;
 pub mod highlight_pass;
+pub mod indent_guides;
 pub mod signature_popup;
 pub use gpu::{gpu_atlas, shapes};
 pub use row_layout;

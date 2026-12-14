@@ -29,6 +29,7 @@ Any option can be set globally (`option/set`), buffer-locally (`option/set-local
 | `agent.provider` | string | `""` | Connected AI provider used for new agent sessions (managed in the Agent panel) |
 | `plugins-enabled` | bool | `true` | Load plugins from disk at startup (bundled and user directories) |
 | `plugins-root` | string | `""` | Directory plugins are installed to and loaded from (empty uses `~/.config/magma/plugins`) |
+| `plugins-registry-url` | string | `https://raw.githubusercontent.com/MagmaIDE/plugin-registry/main/registry.json` | JSON plugin catalog URL used by the Plugins marketplace |
 | `plugins-disabled` | string | `""` | Comma-separated plugin names that stay disabled until the next startup (managed via Settings) |
 | `servers-offer-install` | bool | `true` | Ask before downloading a project's pinned language server or toolchain (`false`: never prompt, never download) |
 

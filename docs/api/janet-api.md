@@ -2228,6 +2228,30 @@ the plugin at registration time); each language's `language-unregistered`
 event fires, then `plugin-unloaded`.  `:plugin-reload` re-reads the
 manifest and enables the plugin again.
 
+### `(plugin/unregister name)` → `:ok` or `:error`
+
+Remove an unloaded plugin's record from the plugin registry (Core context only).
+
+### `(plugin/refresh-registry)` → `:ok`
+
+Fetch the remote plugin marketplace catalog from the `plugins-registry-url` option asynchronously (Core context only).
+
+### `(plugin/catalog)` → `[{:name :version :description :category :author :repo :homepage :tags :languages :extensions :capabilities :core} …]`
+
+Return the cached marketplace catalog entries from the most recent registry refresh.
+
+### `(plugin/install-async source &opt name)` → `:ok` or error-string
+
+Clone a plugin Git repository asynchronously into the user plugins directory, discover it, and enable it (Core context only).
+
+### `(plugin/update name)` → `:ok` or error-string
+
+Pull the latest upstream commits (`git pull --ff-only`) for an installed Git-backed plugin asynchronously (Core context only).
+
+### `(plugin/uninstall name)` → `:ok` or error-string
+
+Unload an installed plugin, remove its directory from the user plugins directory, and unregister it (Core context only).
+
 ### Events
 
 | Event | Payload |
@@ -2235,6 +2259,9 @@ manifest and enables the plugin again.
 | `plugin-registered` | `{name, version}` |
 | `plugin-loaded` | `{name}` |
 | `plugin-unloaded` | `{name}` |
+| `plugin-installed` | `{name, path}` |
+| `plugin-uninstalled` | `{name}` |
+| `plugin-registry-loaded` | `{count}` |
 
 ### Colon-mode verbs
 

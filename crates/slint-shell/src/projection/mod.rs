@@ -39,7 +39,7 @@ pub use db_grid::{
 pub use debug_view::snapshot as debug_snapshot;
 pub use menus::{menu_items, menu_title};
 pub use settings::keybinding_rows;
-pub use settings::{disabled_plugins, plugin_rows, settings_rows};
+pub use settings::{catalog_plugin_rows, disabled_plugins, plugin_rows, settings_rows};
 pub use tree::{inline_placeholder_row, project_root_display, tree_rows};
 
 use kernel::project::tree::{relative_to_project, segments};

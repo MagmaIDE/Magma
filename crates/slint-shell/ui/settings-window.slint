@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { SettingsView, SettingsRow, PluginRow, KeybindRow } from "views/settings-view.slint";
+import { SettingsView, SettingsRow, PluginRow, CatalogPluginRow, KeybindRow } from "views/settings-view.slint";
 
 export component SettingsWindow inherits Window {
     title: "Settings";
@@ -15,6 +15,17 @@ export component SettingsWindow inherits Window {
 
     in property <[SettingsRow]> rows;
     in property <[PluginRow]> plugin-rows;
+    in property <[CatalogPluginRow]> catalog-rows;
+    in property <int> plugin-installed-count: 0;
+    in property <int> plugin-catalog-total-count: 0;
+    in property <bool> plugin-catalog-loading: false;
+    in property <string> plugin-catalog-error: "";
+    in property <string> plugin-status-message: "";
+    in property <bool> plugin-status-is-error: false;
+    in-out property <int> plugin-active-tab: 0;
+    in-out property <string> plugin-filter: "";
+    in-out property <string> plugin-category-filter: "all";
+    in-out property <string> plugin-custom-url: "";
     in property <[KeybindRow]> keybinding-rows;
     in property <[string]> available-fonts;
     in-out property <int> settings-category: 0;
@@ -30,6 +41,13 @@ export component SettingsWindow inherits Window {
     callback set-option(string, string);
     callback reset-option(string);
     callback plugin-toggled(string, bool);
+    callback plugin-install(string, string);
+    callback plugin-install-url(string);
+    callback plugin-update(string);
+    callback plugin-uninstall(string);
+    callback plugin-refresh-registry();
+    callback plugin-filter-changed();
+    callback plugin-category-changed(string);
     callback rebind-key(string, string, string, string);
     callback search-changed();
     callback select-category(int);
@@ -41,6 +59,17 @@ export component SettingsWindow inherits Window {
         standalone: true;
         rows: root.rows;
         plugin-rows: root.plugin-rows;
+        catalog-rows: root.catalog-rows;
+        plugin-installed-count: root.plugin-installed-count;
+        plugin-catalog-total-count: root.plugin-catalog-total-count;
+        plugin-catalog-loading: root.plugin-catalog-loading;
+        plugin-catalog-error: root.plugin-catalog-error;
+        plugin-status-message: root.plugin-status-message;
+        plugin-status-is-error: root.plugin-status-is-error;
+        plugin-active-tab <=> root.plugin-active-tab;
+        plugin-filter <=> root.plugin-filter;
+        plugin-category-filter <=> root.plugin-category-filter;
+        plugin-custom-url <=> root.plugin-custom-url;
         keybinding-rows: root.keybinding-rows;
         available-fonts: root.available-fonts;
         settings-category <=> root.settings-category;
@@ -53,6 +82,13 @@ export component SettingsWindow inherits Window {
         set-option(n, v) => { root.set-option(n, v); }
         reset-option(n) => { root.reset-option(n); }
         plugin-toggled(n, c) => { root.plugin-toggled(n, c); }
+        plugin-install(r, n) => { root.plugin-install(r, n); }
+        plugin-install-url(u) => { root.plugin-install-url(u); }
+        plugin-update(n) => { root.plugin-update(n); }
+        plugin-uninstall(n) => { root.plugin-uninstall(n); }
+        plugin-refresh-registry() => { root.plugin-refresh-registry(); }
+        plugin-filter-changed() => { root.plugin-filter-changed(); }
+        plugin-category-changed(c) => { root.plugin-category-changed(c); }
         rebind-key(l, o, n, c) => { root.rebind-key(l, o, n, c); }
         search-changed() => { root.search-changed(); }
         select-category(c) => { root.select-category(c); }

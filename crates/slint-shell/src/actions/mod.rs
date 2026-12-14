@@ -23,6 +23,7 @@ pub(crate) mod fonts;
 pub(crate) mod gallery;
 mod navigation;
 pub(crate) mod picker;
+pub(crate) mod plugins;
 mod preview;
 pub(crate) mod run_config;
 pub(crate) mod settings;

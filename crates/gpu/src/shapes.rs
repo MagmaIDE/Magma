@@ -1,11 +1,26 @@
 //! Procedural shape coverage — gutter markers drawn by geometry instead of
 //! font glyphs, so they look identical at every editor font and DPI.
 
-/// The glyphs the kernel paints as gutter markers.  Several of these
-/// codepoints are missing from common mono faces (which renders the box
-/// fallback in their place) and the font's own symbol designs vary in size;
-/// baking geometry into the atlas cells removes the font from the equation.
-pub const MARKER_GLYPHS: &[char] = &['●', '○', '▎', '▸', '▾', '▶'];
+/// Continuous 1-logical-pixel vertical indent guide hairline.
+pub const INDENT_GUIDE_LINE: char = '\u{23B8}';
+/// Dashed 1-logical-pixel vertical indent guide hairline.
+pub const INDENT_GUIDE_DASHED: char = '┊';
+
+/// The glyphs the kernel paints as gutter markers and indent guides.  Several
+/// of these codepoints are missing from common mono faces (which renders the
+/// box fallback in their place) and font glyphs vary in weight or leave
+/// inter-row gaps; baking geometry into the atlas cells removes the font from
+/// the equation.
+pub const MARKER_GLYPHS: &[char] = &[
+    '●',
+    '○',
+    '▎',
+    '▸',
+    '▾',
+    '▶',
+    INDENT_GUIDE_LINE,
+    INDENT_GUIDE_DASHED,
+];
 
 pub fn is_marker(ch: char) -> bool {
     MARKER_GLYPHS.contains(&ch)
@@ -52,6 +67,8 @@ fn marker_alpha(ch: char, px: u32, py: u32, cell_w: u32, cell_h: u32) -> u8 {
         '▸' => chevron_alpha(px, py, cell_w, cell_h, false),
         '▾' => chevron_alpha(px, py, cell_w, cell_h, true),
         '▶' => play_alpha(px, py, cell_w, cell_h),
+        INDENT_GUIDE_LINE => indent_line_alpha(px, cell_w),
+        INDENT_GUIDE_DASHED => indent_dashed_alpha(px, py, cell_w, cell_h),
         _ => 0,
     }
 }
@@ -70,6 +87,28 @@ pub fn play_alpha(px: u32, py: u32, cell_w: u32, cell_h: u32) -> u8 {
     let t = ((x - x_left) / (x_right - x_left).max(0.01)).clamp(0.0, 1.0);
     let dy = (y - cy).abs() - r * (1.0 - t);
     antialias(dx.max(dy))
+}
+
+/// Continuous 1-logical-pixel vertical hairline aligned to the left stem of
+/// monospace glyphs, spanning the full cell height so consecutive lines join
+/// with zero vertical gaps (Zed style).
+fn indent_line_alpha(px: u32, cell_w: u32) -> u8 {
+    let x0 = (cell_w / 9).max(1).min(cell_w.saturating_sub(1));
+    let stroke = if cell_w >= 16 { 2 } else { 1 };
+    if px >= x0 && px < (x0 + stroke).min(cell_w) {
+        255
+    } else {
+        0
+    }
+}
+
+/// Dashed 1-logical-pixel vertical hairline with the same column alignment.
+fn indent_dashed_alpha(px: u32, py: u32, cell_w: u32, cell_h: u32) -> u8 {
+    if indent_line_alpha(px, cell_w) == 0 {
+        return 0;
+    }
+    let dash = (cell_h / 4).max(2);
+    if (py % (dash * 2)) < dash { 255 } else { 0 }
 }
 
 /// Anti-aliased coverage of a signed distance (inside ≤ 0): one pixel of
@@ -215,6 +254,26 @@ mod tests {
         }
         assert!(!is_marker('a') && !is_marker('█') && !is_marker('□'));
         assert_eq!(marker_alpha('a', CW / 2, CH / 2, CW, CH), 0);
+    }
+
+    #[test]
+    fn indent_guide_line_is_continuous_and_hairline_thin() {
+        for py in 0..20 {
+            let inked: Vec<u32> = (0..9)
+                .filter(|&px| marker_alpha(INDENT_GUIDE_LINE, px, py, 9, 20) == 255)
+                .collect();
+            assert_eq!(inked.len(), 1, "1x cell must draw a 1px hairline on row {py}");
+        }
+        for py in 0..CH {
+            let inked: Vec<u32> = (0..CW)
+                .filter(|&px| marker_alpha(INDENT_GUIDE_LINE, px, py, CW, CH) == 255)
+                .collect();
+            assert_eq!(
+                inked.len(),
+                2,
+                "2x HiDPI cell must draw a 1-logical-px (2px) hairline on row {py}"
+            );
+        }
     }
 
     /// First/last inked column and row of one chevron, as `(left, right,

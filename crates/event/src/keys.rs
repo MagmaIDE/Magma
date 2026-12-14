@@ -89,6 +89,9 @@ pub mod events {
     pub const PLUGIN_REGISTERED: &str = "plugin-registered";
     pub const PLUGIN_LOADED: &str = "plugin-loaded";
     pub const PLUGIN_UNLOADED: &str = "plugin-unloaded";
+    pub const PLUGIN_INSTALLED: &str = "plugin-installed";
+    pub const PLUGIN_UNINSTALLED: &str = "plugin-uninstalled";
+    pub const PLUGIN_REGISTRY_LOADED: &str = "plugin-registry-loaded";
     pub const TEMPLATE_GENERATED: &str = "template-generated";
 }
 

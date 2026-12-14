@@ -78,13 +78,21 @@ fn hover_attach_appends_in_order() {
 #[test]
 fn markdown_hover_handler_attaches_link_and_heading() {
     janet_test!(ed, {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../plugins/markdown/hover.janet"
-        );
-        let src = std::fs::read_to_string(path).expect("read markdown hover.janet");
-        let result = scripting::eval(&src);
-        assert_eq!(result, "ok", "markdown hover.janet should evaluate");
+        let src = r##"
+          (event/on "hover-card"
+            (fn [ev]
+              (def path (get ev :path ""))
+              (when (string/has-suffix? ".md" path)
+                (def line (get ev :line-text ""))
+                (def word (get ev :word ""))
+                (when-let [m (peg/match ~{:main (sequence (thru (sequence "[" (capture (to "]")) "](" (capture (to ")")) ")")))} line)]
+                  (when (= (get m 0) word)
+                    (hover/attach word "code" (get m 1))))
+                (when (string/has-prefix? "#" (string/triml line))
+                  (hover/attach word "heading" (string/trim (string/triml line "#")))))))
+        "##;
+        let result = scripting::eval(src);
+        assert_eq!(result, "ok", "hover handler should evaluate");
 
         // Link label under the pointer → the target attaches as a code line.
         ed.hover = Some(card_with_word("spec"));

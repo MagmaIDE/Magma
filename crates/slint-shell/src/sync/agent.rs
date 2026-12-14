@@ -127,6 +127,11 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
             .into(),
         );
     }
+    if state.plugin_marketplace_epoch != ed.plugin_marketplace.epoch {
+        state.plugin_marketplace_epoch = ed.plugin_marketplace.epoch;
+        state.settings_rows_dirty = true;
+        state.theme_name.clear();
+    }
     // Re-project rows into the standalone SettingsWindow only when something
     // relevant changed: rebuilding the model mid-keystroke would clobber
     // in-progress text edits.
@@ -138,7 +143,35 @@ pub(super) fn sync(app: &AppWindow, state: &mut AppState) {
                 state.settings_category,
                 &state.settings_search,
             ))));
-            sw.set_plugin_rows(ModelRc::new(VecModel::from(projection::plugin_rows(ed))));
+            let filter = if !state.plugin_filter.is_empty() {
+                state.plugin_filter.as_str()
+            } else {
+                state.settings_search.as_str()
+            };
+            sw.set_plugin_rows(ModelRc::new(VecModel::from(projection::plugin_rows(
+                ed, filter,
+            ))));
+            sw.set_catalog_rows(ModelRc::new(VecModel::from(
+                projection::catalog_plugin_rows(ed, filter, &state.plugin_category_filter),
+            )));
+            sw.set_plugin_installed_count(ed.plugin_registry.count() as i32);
+            sw.set_plugin_catalog_total_count(ed.plugin_marketplace.entries.len() as i32);
+            sw.set_plugin_catalog_loading(ed.plugin_marketplace.loading);
+            sw.set_plugin_catalog_error(
+                ed.plugin_marketplace
+                    .error
+                    .as_deref()
+                    .unwrap_or_default()
+                    .into(),
+            );
+            sw.set_plugin_status_message(
+                ed.plugin_marketplace
+                    .status_message
+                    .as_deref()
+                    .unwrap_or_default()
+                    .into(),
+            );
+            sw.set_plugin_status_is_error(ed.plugin_marketplace.status_is_error);
             sw.set_keybinding_rows(ModelRc::new(VecModel::from(projection::keybinding_rows(
                 ed,
                 &state.settings_search,

@@ -25,6 +25,7 @@ pub mod offers;
 pub mod options;
 pub mod overlay;
 pub mod picker;
+pub mod plugin_marketplace;
 pub mod preview;
 pub mod preview_md;
 mod preview_parse;
@@ -294,6 +295,7 @@ pub struct Editor {
     pub scheduler: WorkScheduler,
     pub extension_registry: ExtensionRegistry,
     pub plugin_registry: PluginRegistry,
+    pub plugin_marketplace: plugin_marketplace::PluginMarketplaceState,
     /// Script-level registrations per plugin (commands, event
     /// subscriptions, keymap bindings), recorded at registration time so
     /// `plugin/unload` can remove what registries cannot attribute.
@@ -435,6 +437,7 @@ impl Editor {
             scheduler: WorkScheduler::new(),
             extension_registry: ExtensionRegistry::new(),
             plugin_registry: PluginRegistry::new(),
+            plugin_marketplace: plugin_marketplace::PluginMarketplaceState::default(),
             plugin_contributions: contributions::ContributionJournal::default(),
             picker_sources: picker::PickerSourceRegistry::default(),
             picker_state: picker::PickerState::default(),
@@ -499,7 +502,8 @@ impl Editor {
             "diag-warn" => (250, 179, 135),
             "highlight-bg" => (49, 50, 68),
             "bracket-match" => (88, 91, 112),
-            "indent-guide" => (69, 71, 90),
+            "indent-guide" => (48, 50, 62),
+            "indent-guide-active" => (98, 102, 122),
             "highlight-fg" => (203, 166, 247),
             "exec-line-bg" => (68, 84, 106),
             "exec-line-fg" => (137, 180, 250),

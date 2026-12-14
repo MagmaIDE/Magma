@@ -46,8 +46,10 @@ fn declared_symbols(manifest: &str) -> HashMap<String, String> {
 }
 
 fn bundled_languages() -> Vec<String> {
-    let mut langs: Vec<String> = std::fs::read_dir(plugins_root())
-        .unwrap()
+    let Ok(entries) = std::fs::read_dir(plugins_root()) else {
+        return Vec::new();
+    };
+    let mut langs: Vec<String> = entries
         .filter_map(|e| e.ok())
         .filter_map(|e| {
             let dir = e.path();

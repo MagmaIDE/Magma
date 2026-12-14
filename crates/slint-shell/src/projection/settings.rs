@@ -2,9 +2,10 @@
 
 use kernel::state::Editor;
 use kernel::state::options::{OPTION_SPECS, OptionCategory, OptionKind};
+use kernel::state::plugin_marketplace::PluginMarketplaceState;
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::{KeybindRow, PluginRow, SettingsRow};
+use crate::{CatalogPluginRow, KeybindRow, PluginRow, SettingsRow};
 
 /// Active keybindings across all layers, filtered by `query` (case-insensitive
 /// substring match on layer, chord, or command name).
@@ -199,11 +200,21 @@ pub fn settings_rows(ed: &Editor, category: i32, filter: &str) -> Vec<SettingsRo
 
 /// One row per registered plugin for the Plugins page.  `enabled` mirrors
 /// the `plugins-disabled` option — the toggle writes it, startup reads it.
-pub fn plugin_rows(ed: &Editor) -> Vec<PluginRow> {
+pub fn plugin_rows(ed: &Editor, filter: &str) -> Vec<PluginRow> {
     let disabled = disabled_plugins(ed);
+    let q = filter.trim().to_lowercase();
     ed.plugin_registry
         .list()
         .iter()
+        .filter(|p| {
+            q.is_empty()
+                || p.name.to_lowercase().contains(&q)
+                || p.description
+                    .as_deref()
+                    .is_some_and(|d| d.to_lowercase().contains(&q))
+                || p.tags.iter().any(|t| t.to_lowercase().contains(&q))
+                || p.languages.iter().any(|l| l.to_lowercase().contains(&q))
+        })
         .map(|p| PluginRow {
             name: p.name.clone().into(),
             version: p.version.clone().into(),
@@ -223,6 +234,54 @@ pub fn plugin_rows(ed: &Editor) -> Vec<PluginRow> {
                 .unwrap_or_default()
                 .into(),
             description: p.description.clone().unwrap_or_default().into(),
+            can_update: PluginMarketplaceState::is_git_repo(&p.root),
+            can_uninstall: PluginMarketplaceState::is_removable_path(&p.root, &ed.options),
+            busy_text: ed
+                .plugin_marketplace
+                .busy
+                .get(&p.name)
+                .cloned()
+                .unwrap_or_default()
+                .into(),
+        })
+        .collect()
+}
+
+/// Marketplace catalog rows filtered by search query and category.
+pub fn catalog_plugin_rows(ed: &Editor, filter: &str, category: &str) -> Vec<CatalogPluginRow> {
+    let q = filter.trim().to_lowercase();
+    let cat = category.trim().to_lowercase();
+    ed.plugin_marketplace
+        .entries
+        .iter()
+        .filter(|e| {
+            let cat_ok = cat.is_empty() || cat == "all" || e.category.eq_ignore_ascii_case(&cat);
+            let q_ok = q.is_empty()
+                || e.name.to_lowercase().contains(&q)
+                || e.description.to_lowercase().contains(&q)
+                || e.author.to_lowercase().contains(&q)
+                || e.tags.iter().any(|t| t.to_lowercase().contains(&q))
+                || e.languages.iter().any(|l| l.to_lowercase().contains(&q))
+                || e.extensions.iter().any(|x| x.to_lowercase().contains(&q));
+            cat_ok && q_ok
+        })
+        .map(|e| CatalogPluginRow {
+            name: e.name.clone().into(),
+            version: e.version.clone().into(),
+            description: e.description.clone().into(),
+            category: e.category.clone().into(),
+            author: e.author.clone().into(),
+            repo: e.repo.clone().into(),
+            tags: e.tags.join(", ").into(),
+            capabilities: e.capabilities.join(", ").into(),
+            installed: ed.plugin_registry.get(&e.name).is_some(),
+            busy_text: ed
+                .plugin_marketplace
+                .busy
+                .get(&e.name)
+                .cloned()
+                .unwrap_or_default()
+                .into(),
         })
         .collect()
 }

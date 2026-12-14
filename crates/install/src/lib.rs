@@ -7,8 +7,13 @@
 //! so it is testable without network.
 
 mod fetch;
+pub mod plugins;
 
 pub use fetch::{decompress_gz, fetch_to_file, finalize_exec, sha256_hex, untar_gz, verify_sha256};
+pub use plugins::{
+    DEFAULT_REGISTRY_URL, PluginCatalog, PluginCatalogEntry, derive_dir_name, fetch_registry,
+    install_plugin_from_git, uninstall_plugin_dir, update_plugin_git,
+};
 
 use std::fs;
 use std::path::{Path, PathBuf};

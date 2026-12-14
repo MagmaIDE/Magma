@@ -1,4 +1,0 @@
-(lang dune {{dune_version}})
-(generate_opam_files true)
-
-(name {{project_name}})

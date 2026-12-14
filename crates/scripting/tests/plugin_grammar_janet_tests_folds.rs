@@ -14,6 +14,9 @@ fn every_fold_query_compiles_against_its_grammar() {
             .parent()
             .unwrap();
         let plugins = repo.join("plugins");
+        if !plugins.is_dir() {
+            return;
+        }
         scripting::eval(&format!(
             r#"(plugin/discover "{}")"#,
             plugins.to_str().unwrap().replace('\\', "/")
