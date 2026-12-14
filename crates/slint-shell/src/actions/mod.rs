@@ -70,6 +70,26 @@ pub(crate) fn install(app: &crate::AppWindow, state: Rc<RefCell<AppState>>) {
     }
 }
 
+/// File-picker → `open-file`.  Callers refresh afterwards.
+pub(crate) fn open_file_dialog(s: &mut AppState) {
+    let mut dialog = rfd::FileDialog::new();
+    if let Some(root) = s.editor.project_manager.project.root.as_deref() {
+        dialog = dialog.set_directory(root);
+    }
+    let Some(file) = dialog.pick_file() else {
+        return;
+    };
+    let mut args = HashMap::new();
+    args.insert(
+        "path".to_string(),
+        ArgValue::Path(file.to_string_lossy().into_owned()),
+    );
+    match execute_command(&mut s.editor, "open-file", &args) {
+        Ok(()) => s.message.clear(),
+        Err(e) => s.message = e,
+    }
+}
+
 /// Folder-picker → `open-project`.  Shared by the editor's menu action and
 /// the launcher window's Open Folder button.  Callers refresh afterwards.
 pub(crate) fn open_project_dialog(s: &mut AppState) {

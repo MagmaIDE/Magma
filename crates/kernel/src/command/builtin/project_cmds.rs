@@ -17,10 +17,14 @@ pub(super) fn register(editor: &mut Editor) {
     cmds.register_fn(
         "open-project",
         "Open a folder as the active project and index its files",
-        vec![crate::command::args::ArgSpec::new(
-            "path",
-            crate::command::args::ArgType::Path,
-        )],
+        vec![
+            crate::command::args::ArgSpec::new("path", crate::command::args::ArgType::Path),
+            crate::command::args::ArgSpec::optional(
+                "restore-session",
+                crate::command::args::ArgType::Boolean,
+                crate::command::args::ArgValue::Boolean(true),
+            ),
+        ],
         |editor, args| {
             let started = std::time::Instant::now();
             let path = args
@@ -31,13 +35,19 @@ pub(super) fn register(editor: &mut Editor) {
             if !std::path::Path::new(&path).is_dir() {
                 return Err(format!("Not a directory: {path}"));
             }
+            let restore_session = args
+                .get("restore-session")
+                .and_then(|a| a.as_bool())
+                .unwrap_or(true);
             // Shell first: open_root snapshots the outgoing session and
             // refuses the switch while buffers hold unsaved work; the file
             // walk, session restore, and task detection all continue in the
             // background and land as generation-stamped events.
             crate::project::open_root(editor, &path)?;
             crate::project::spawn_file_index(editor);
-            crate::session::restore_async(editor, std::path::Path::new(&path));
+            if restore_session {
+                crate::session::restore_async(editor, std::path::Path::new(&path));
+            }
             // An active project implies a live session: reopening from the
             // welcome window must re-arm `running`, which a prior quit left
             // off and would otherwise bounce the editor straight back.

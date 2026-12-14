@@ -358,6 +358,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             };
             let command = command.to_string();
             match command.as_str() {
+                "open-file-dialog" => {
+                    super::open_file_dialog(&mut s);
+                }
                 "open-project-dialog" => {
                     super::open_project_dialog(&mut s);
                 }

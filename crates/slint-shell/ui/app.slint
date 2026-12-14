@@ -729,6 +729,7 @@ export component AppWindow inherits Window {
         Menu {
             title: "File";
             MenuItem { title: "New Project…"; activated => { root.command("new-project-dialog"); } }
+            MenuItem { title: "Open File…"; activated => { root.command("open-file-dialog"); } }
             MenuItem { title: "Open Folder…"; activated => { root.command("open-project-dialog"); } }
             MenuSeparator {}
             MenuItem { title: "Save"; activated => { root.command("save-buffer"); } }

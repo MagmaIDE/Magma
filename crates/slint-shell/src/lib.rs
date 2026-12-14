@@ -424,6 +424,12 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
             "path".to_string(),
             kernel::command::args::ArgValue::Path(path),
         );
+        if !start.files.is_empty() {
+            args.insert(
+                "restore-session".to_string(),
+                kernel::command::args::ArgValue::Boolean(false),
+            );
+        }
         let mut s = state.borrow_mut();
         match kernel::command::execute_command(&mut s.editor, "open-project", &args) {
             Err(e) => logging::warn!("Could not open project: {e}"),

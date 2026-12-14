@@ -710,3 +710,32 @@ fn session_persists_and_restores_split_panes() {
     let _ = std::fs::remove_dir_all(&root);
     let _ = a_key;
 }
+
+#[test]
+fn open_project_respects_restore_session_false() {
+    let root = temp_project(
+        "project_open_no_restore",
+        &[("old.rs", "fn old() {}\n"), ("cli.rs", "fn cli() {}\n")],
+    );
+    let old_path = root.join("old.rs").to_string_lossy().into_owned();
+    let session = format!(
+        r#"{{"buffers":[{{"path":"{old_path}","cursor":0}}],"focused":"{old_path}"}}"#
+    );
+    std::fs::create_dir_all(root.join(".magma")).unwrap();
+    std::fs::write(root.join(".magma/session.json"), session).unwrap();
+
+    let mut ed = crate::tests::helpers::make_editor();
+    let mut args = HashMap::new();
+    args.insert(
+        "path".to_string(),
+        ArgValue::Path(root.to_string_lossy().into_owned()),
+    );
+    args.insert("restore-session".to_string(), ArgValue::Boolean(false));
+    command::execute_command(&mut ed, "open-project", &args).unwrap();
+
+    assert!(
+        !buffer_paths(&ed).contains(&old_path),
+        "restore-session=false must not reopen prior session buffers"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

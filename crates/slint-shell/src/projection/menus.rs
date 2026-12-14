@@ -16,6 +16,7 @@ pub fn menu_title(title: &str) -> &'static str {
 pub fn menu_items(title: &'static str) -> Vec<MenuItem> {
     let rows: &[(&str, &str)] = match title {
         "File" => &[
+            ("Open File…", "open-file-dialog"),
             ("Open Folder…", "open-project-dialog"),
             ("", ""),
             ("Save", "save-buffer"),
@@ -100,6 +101,16 @@ mod menu_tests {
         assert!(
             items.iter().any(|i| i.command == "dialog:run-command"),
             "Navigate menu must expose Run Command…, got {:?}",
+            items.iter().map(|i| i.label.clone()).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn file_menu_offers_open_file() {
+        let items = menu_items("File");
+        assert!(
+            items.iter().any(|i| i.command == "open-file-dialog"),
+            "File menu must expose Open File…, got {:?}",
             items.iter().map(|i| i.label.clone()).collect::<Vec<_>>()
         );
     }
