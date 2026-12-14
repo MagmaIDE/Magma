@@ -434,11 +434,16 @@ pub fn prepare_frame(host: &dyn FrameHost, surface: &mut Surface) {
 /// tested without an `Editor`.
 pub fn frame_panes(host: &dyn FrameHost) -> Vec<(crate::render::view_tree::Pane, Rect)> {
     let focused = host.focused_window();
+    if let Some(fid) = focused
+        && let Some(pane) = host.panes().iter().find(|p| p.id == fid)
+        && pane.layout == crate::render::view_tree::LayoutConstraint::Tab
+    {
+        let area = Rect::new(pane.x, pane.y, pane.width, pane.height);
+        return vec![(pane.clone(), area)];
+    }
     let mut out = Vec::new();
     for pane in host.panes() {
-        if pane.layout == crate::render::view_tree::LayoutConstraint::Tab
-            && focused != Some(pane.id)
-        {
+        if pane.layout == crate::render::view_tree::LayoutConstraint::Tab {
             continue;
         }
         let area = Rect::new(pane.x, pane.y, pane.width, pane.height);

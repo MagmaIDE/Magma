@@ -246,6 +246,13 @@ fn frame_panes_skips_unfocused_tab_panes() {
     let panes = frame_panes(&host);
     assert_eq!(panes.len(), 1, "unfocused tab pane is skipped");
     assert_eq!(panes[0].0.id, WindowId(1));
+
+    // Focusing a full-screen Tab pane must hide the underlying Split pane so
+    // opening a second file does not trigger multi-pane overlays or dim veils.
+    host.focused = Some(WindowId(2));
+    let panes = frame_panes(&host);
+    assert_eq!(panes.len(), 1, "focused tab pane renders alone");
+    assert_eq!(panes[0].0.id, WindowId(2));
 }
 
 #[test]

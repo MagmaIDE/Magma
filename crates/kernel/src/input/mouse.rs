@@ -816,11 +816,18 @@ fn dispatch_release(ed: &mut Editor) {
 /// focused one is visible and clickable.
 pub fn hit_test_pane(ed: &Editor, x: u16, y: u16) -> Option<(Pane, usize)> {
     let focused = ed.view_tree.focused_window();
+    let focused_is_tab = focused
+        .and_then(|fid| ed.view_tree.pane(fid))
+        .is_some_and(|p| p.layout == crate::render::view_tree::LayoutConstraint::Tab);
     for (i, pane) in ed.view_tree.panes().iter().enumerate().rev() {
-        if pane.buffer_id.is_none()
-            || (pane.layout == crate::render::view_tree::LayoutConstraint::Tab
-                && focused != Some(pane.id))
-        {
+        if pane.buffer_id.is_none() {
+            continue;
+        }
+        if focused_is_tab {
+            if focused != Some(pane.id) {
+                continue;
+            }
+        } else if pane.layout == crate::render::view_tree::LayoutConstraint::Tab {
             continue;
         }
         if x >= pane.x && x < pane.x + pane.width && y >= pane.y && y < pane.y + pane.height {

@@ -283,3 +283,22 @@ fn scroll_marks_surface_invalidation_without_moving_cursor() {
         "wheel scroll must invalidate the editor surface so the view repaints"
     );
 }
+
+#[test]
+fn hit_test_pane_only_matches_focused_tab_pane() {
+    let mut ed = make_editor_with_buffer("first\n");
+    ed.view_tree.resize(80, 24);
+    let second_buf = ed.create_buffer_from_str("second.rs", "second\n");
+    let tab_id = ed.view_tree.open_tab(Some(second_buf));
+    assert_eq!(ed.view_tree.focused_window(), Some(tab_id));
+
+    let (hit, _) = mouse::hit_test_pane(&ed, 10, 2).expect("focused tab hit");
+    assert_eq!(hit.id, tab_id);
+
+    // Even if the focused tab pane is empty, clicks must not bleed through to
+    // the hidden split pane underneath.
+    if let Some(p) = ed.view_tree.pane_mut(tab_id) {
+        p.buffer_id = None;
+    }
+    assert!(mouse::hit_test_pane(&ed, 10, 2).is_none());
+}
