@@ -244,6 +244,10 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
         app.set_pane_height(0.0);
         app.set_gutter_visible(false);
         app.set_gutter(slint::Image::default());
+        state.surface_sig = 0;
+        state.gutter_sig = 0;
+        state.image_pane_key = 0;
+        state.pane_row_sigs.clear();
     }
     tool_windows::sync_tabs(&app, state);
     tool_windows::sync_outline(&app, state);

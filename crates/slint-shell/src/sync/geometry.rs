@@ -242,11 +242,31 @@ pub(super) fn count_word_occurrences(text: &str, word: &str) -> usize {
 }
 
 pub(crate) fn revision_of(editor: &Editor) -> u64 {
-    editor
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let mix = |h: &mut u64, v: u64| {
+        *h ^= v;
+        *h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    };
+    let rev_sum: u64 = editor
         .buffers
         .iter()
         .map(|(_, arc)| arc.lock().unwrap_or_else(|e| e.into_inner()).revision())
-        .sum()
+        .sum();
+    mix(&mut h, rev_sum);
+    mix(
+        &mut h,
+        editor.view_tree.focused_window().map(|w| w.0).unwrap_or(0),
+    );
+    mix(
+        &mut h,
+        editor
+            .view_tree
+            .focused_buffer()
+            .map(|b| b as u64 + 1)
+            .unwrap_or(0),
+    );
+    mix(&mut h, editor.view_tree.len() as u64);
+    h
 }
 
 #[cfg(test)]

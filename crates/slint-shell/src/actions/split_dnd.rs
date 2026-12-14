@@ -175,6 +175,11 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                     }
                 }
             }
+            s.editor.invalidation.mark(
+                kernel::render::damage::DirtyMask::SURFACE
+                    | kernel::render::damage::DirtyMask::CHROME_TABS
+                    | kernel::render::damage::DirtyMask::MINIMAP,
+            );
             s.editor.frame_dirty = true;
             refresh(&weak, &mut s);
         });
@@ -256,6 +261,11 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                     }
                 }
             }
+            s.editor.invalidation.mark(
+                kernel::render::damage::DirtyMask::SURFACE
+                    | kernel::render::damage::DirtyMask::CHROME_TABS
+                    | kernel::render::damage::DirtyMask::MINIMAP,
+            );
             s.editor.frame_dirty = true;
             refresh(&weak, &mut s);
         });

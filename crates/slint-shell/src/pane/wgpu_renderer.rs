@@ -27,6 +27,29 @@ struct OffscreenTarget {
     height: u32,
 }
 
+/// Two-slot ping-pong ring so consecutive frames alternate between distinct
+/// `wgpu::Texture` handles: Slint compares `slint::Image` by texture identity
+/// and drops updates when a single texture is reused in place.
+struct TargetRing {
+    slots: [Option<OffscreenTarget>; 2],
+    next: usize,
+}
+
+impl TargetRing {
+    fn new() -> Self {
+        Self {
+            slots: [None, None],
+            next: 0,
+        }
+    }
+
+    fn take_slot_index(&mut self) -> usize {
+        let idx = self.next;
+        self.next ^= 1;
+        idx
+    }
+}
+
 pub(crate) struct WgpuSurfaceRenderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -39,8 +62,8 @@ pub(crate) struct WgpuSurfaceRenderer {
     atlas_texture: Option<wgpu::Texture>,
     atlas_size: (u32, u32),
     bind_group: Option<wgpu::BindGroup>,
-    pane_target: Option<OffscreenTarget>,
-    gutter_target: Option<OffscreenTarget>,
+    pane_targets: TargetRing,
+    gutter_targets: TargetRing,
 }
 
 const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -176,8 +199,8 @@ impl WgpuSurfaceRenderer {
             atlas_texture: None,
             atlas_size: (0, 0),
             bind_group: None,
-            pane_target: None,
-            gutter_target: None,
+            pane_targets: TargetRing::new(),
+            gutter_targets: TargetRing::new(),
         }
     }
 
@@ -250,10 +273,12 @@ impl WgpuSurfaceRenderer {
     }
 
     fn ensure_target(&mut self, slot: TargetSlot, width: u32, height: u32) -> &OffscreenTarget {
-        let target_slot = match slot {
-            TargetSlot::Pane => &mut self.pane_target,
-            TargetSlot::Gutter => &mut self.gutter_target,
+        let ring = match slot {
+            TargetSlot::Pane => &mut self.pane_targets,
+            TargetSlot::Gutter => &mut self.gutter_targets,
         };
+        let idx = ring.take_slot_index();
+        let target_slot = &mut ring.slots[idx];
         let needs_new = target_slot
             .as_ref()
             .is_none_or(|t| t.width != width || t.height != height);
@@ -344,10 +369,9 @@ impl WgpuSurfaceRenderer {
                 .write_buffer(&self.vertex_buf, 0, verts_as_bytes(&verts));
         }
 
-        self.ensure_target(slot, pw, ph);
-        let target = match slot {
-            TargetSlot::Pane => self.pane_target.as_ref()?,
-            TargetSlot::Gutter => self.gutter_target.as_ref()?,
+        let (target_view, target_texture) = {
+            let target = self.ensure_target(slot, pw, ph);
+            (target.view.clone(), target.texture.clone())
         };
         let bind_group = self.bind_group.as_ref()?;
 
@@ -360,7 +384,7 @@ impl WgpuSurfaceRenderer {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("magma-surface-pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &target.view,
+                    view: &target_view,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -387,7 +411,7 @@ impl WgpuSurfaceRenderer {
         }
         self.queue.submit(Some(encoder.finish()));
 
-        let image = slint::Image::try_from(target.texture.clone()).ok()?;
+        let image = slint::Image::try_from(target_texture).ok()?;
         Some((image, pw, ph))
     }
 }
@@ -544,6 +568,15 @@ impl WgpuSurfaceRenderer {
 mod tests {
     use super::*;
     use kernel::render::gpu_atlas::GlyphUv;
+
+    #[test]
+    fn target_ring_alternates_slots_between_frames() {
+        let mut ring = TargetRing::new();
+        assert_eq!(ring.take_slot_index(), 0);
+        assert_eq!(ring.take_slot_index(), 1);
+        assert_eq!(ring.take_slot_index(), 0);
+        assert_eq!(ring.take_slot_index(), 1);
+    }
 
     #[test]
     fn dirty_band_rect_maps_rows_to_exact_rgba_slice() {
