@@ -12,6 +12,8 @@
 pub mod backends;
 pub mod diff;
 pub mod event;
+pub mod merge;
+pub mod rebase;
 pub mod remote;
 
 pub use diff::DiffData;

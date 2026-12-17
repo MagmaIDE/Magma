@@ -2443,6 +2443,20 @@ Return the active connected remote workspace, or `nil` when working locally.
 
 List all registered remote workspaces.
 
+## 3-Way Merge & Interactive Rebase
+
+### `(vc/merge-conflicts buf-id)` → `[{:index :start-line :end-line :ours :theirs :base} …]`
+
+Parse 2-way or diff3 3-way merge conflict markers in `buf-id` and return each conflict hunk.
+
+### `(vc/merge-resolve buf-id hunk choice)` → integer
+
+Resolve conflict `hunk` (or `-1` for all hunks) in `buf-id` using `"ours"`, `"theirs"`, `"both"`, or `"base"`, returning the remaining unresolved conflict count.
+
+### `(vc/rebase-parse todo-text)` → `[{:action :sha :subject} …]`
+
+Parse an interactive `git-rebase-todo` script into structured rebase entries.
+
 ## Custom viewers and live previews
 
 ### `(preview/register spec)` → `:ok`

@@ -38,6 +38,7 @@ pub(crate) mod vc_actions;
 pub mod vc_blame;
 pub mod vc_diff;
 pub mod vc_hunks;
+mod vc_merge_rebase;
 pub(crate) mod vc_ops;
 pub mod vcs;
 mod visual;
@@ -61,6 +62,7 @@ pub fn register_builtin_commands(editor: &mut Editor) {
     window::register(editor);
     file::register(editor);
     vcs::register(editor);
+    vc_merge_rebase::register(editor);
     vc_actions::register(editor);
     vc_diff::register(editor);
     completion::register(editor);
