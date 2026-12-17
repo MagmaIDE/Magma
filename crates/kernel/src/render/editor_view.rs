@@ -73,13 +73,28 @@ fn cached_row_layout(
     revision: u64,
     tab_width: usize,
 ) -> std::sync::Arc<crate::render::row_layout::RowLayout> {
-    editor.row_layouts.get_or_build(
-        (buf_id, line_start, tab_width),
-        line_text,
-        revision,
-        tab_width,
-        &editor.font_config.glyph_widths,
-    )
+    let ligatures = editor.font_config.ligatures
+        || editor
+            .options
+            .get("font-ligatures")
+            .is_some_and(|v| v == "true");
+    if ligatures {
+        std::sync::Arc::new(crate::render::row_layout::RowLayout::build_with_ligatures(
+            line_text,
+            revision,
+            tab_width,
+            &editor.font_config.glyph_widths,
+            true,
+        ))
+    } else {
+        editor.row_layouts.get_or_build(
+            (buf_id, line_start, tab_width),
+            line_text,
+            revision,
+            tab_width,
+            &editor.font_config.glyph_widths,
+        )
+    }
 }
 
 pub(crate) fn first_sql_code_offset(sql: &str, mut i: usize, end: usize) -> usize {
@@ -615,6 +630,21 @@ impl View for EditorView {
             );
             crate::render::viewport_extras::paint_sticky_scroll(
                 editor, surface, area, content_x, row_offset, &headers,
+            );
+        }
+
+        if is_focused && editor.ime.is_active()
+            && let Some(vis_row) = cursor_vis_row
+            && vis_row < visible_lines
+        {
+            let caret_x = content_x + (cursor_screen_col.saturating_sub(scroll_left)) as u16;
+            let caret_y = row_offset + vis_row as u16;
+            crate::state::ime::paint_ime_preedit(
+                editor,
+                surface,
+                caret_x,
+                caret_y,
+                area.x + area.width,
             );
         }
 

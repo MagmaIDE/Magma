@@ -17,6 +17,7 @@ mod editing;
 mod file;
 pub(crate) mod gui_cmds;
 pub(crate) mod helpers;
+mod ime_cmds;
 mod indent_cmds;
 mod lsp_cmds;
 mod misc;
@@ -50,6 +51,7 @@ pub fn register_builtin_commands(editor: &mut Editor) {
     navigation::register(editor);
     motion::register(editor);
     editing::register(editor);
+    ime_cmds::register(editor);
     visual::register(editor);
     search::register(editor);
     workspace_replace::register(editor);

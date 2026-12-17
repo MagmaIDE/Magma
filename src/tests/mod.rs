@@ -40,6 +40,7 @@ mod terminal_manager_tests;
 mod terminal_palette_tests;
 mod terminal_tests;
 mod text_layout_tests;
+mod text_shaping_ime_tests;
 mod theme_registry_tests;
 mod transaction_core_tests;
 mod transaction_tests;

@@ -1,6 +1,7 @@
 //! Row layout: grapheme→cell mapping of a visible row.
 
 pub mod arabic;
+pub mod ligatures;
 pub mod wrap;
 
 use std::collections::HashMap;
@@ -43,6 +44,20 @@ impl RowLayout {
             col += w;
         }
         layout.apply_bidi(line_text);
+        layout
+    }
+
+    pub fn build_with_ligatures(
+        line_text: &str,
+        revision: u64,
+        tab_width: usize,
+        glyph_widths: &HashMap<char, u8>,
+        enable_ligatures: bool,
+    ) -> RowLayout {
+        let mut layout = Self::build(line_text, revision, tab_width, glyph_widths);
+        if enable_ligatures && !layout.is_bidi {
+            ligatures::shape_ligatures(&mut layout);
+        }
         layout
     }
 
@@ -104,6 +119,19 @@ impl RowLayout {
 
     pub fn bidi(&self) -> bool {
         self.is_bidi
+    }
+
+    /// Map a visual cell column back to its logical byte offset within the line
+    /// (BiDi-aware inverse of `visual_col_of`).
+    pub fn logical_byte_of_visual_col(&self, visual_col: usize) -> usize {
+        for i in 0..self.cols.len() {
+            let start = self.cols[i] as usize;
+            let width = (self.widths[i] as usize).max(1);
+            if visual_col >= start && visual_col < start + width {
+                return self.offsets[i] as usize;
+            }
+        }
+        self.line_len
     }
 
     pub fn cells(&self) -> usize {

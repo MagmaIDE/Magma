@@ -49,6 +49,15 @@ pub struct OptionSpec {
 /// The catalog.  Order is display order.
 pub const OPTION_SPECS: &[OptionSpec] = &[
     OptionSpec {
+        name: "font-ligatures",
+        label: "Font Ligatures",
+        kind: OptionKind::Bool,
+        choices: &[],
+        default: "false",
+        description: "Shape programming operator ligatures (e.g. ->, =>, !=, <=, >=)",
+        category: OptionCategory::Appearance,
+    },
+    OptionSpec {
         name: "word-wrap",
         label: "Word Wrap",
         kind: OptionKind::Bool,

@@ -15,6 +15,7 @@ pub mod devtools;
 pub mod editing;
 pub mod gutter;
 pub mod hover_markdown;
+pub mod ime;
 pub mod icons_theme;
 pub mod integrations;
 pub mod io;
@@ -207,6 +208,8 @@ pub struct Editor {
     pub command_history: Vec<String>,
     /// Search dialog / repeat-search / grep pipeline state (R-24).
     pub search: SearchState,
+    /// Active IME preedit / composition state.
+    pub ime: ime::ImeState,
     /// Per-buffer document outline symbols from LSP `textDocument/documentSymbol`.
     pub outline: crate::outline::OutlineState,
     /// Yank/put, macro, change-list, and last-motion state (R-24).
@@ -396,6 +399,7 @@ impl Editor {
             scope_faces: Vec::new(),
             cursor_shape: "beam".to_string(),
             hover: None,
+            ime: ime::ImeState::default(),
             frame_dirty: true,
             invalidation: crate::render::damage::InvalidationState::full(),
             ts_trees: std::collections::HashMap::new(),
