@@ -33,4 +33,39 @@ mod tests {
             assert_eq!(ed.lsp.languages_for_buffer(buf_id), vec!["typescript"]);
         });
     }
+
+    #[test]
+    fn language_define_wires_folds_and_injections_files() {
+        janet_test!(ed, {
+            let dir = std::env::temp_dir().join(format!(
+                "magma-lang-inj-{}",
+                std::process::id()
+            ));
+            let _ = std::fs::create_dir_all(&dir);
+            let folds_path = dir.join("folds.scm");
+            let inj_path = dir.join("injections.scm");
+            std::fs::write(&folds_path, "(block) @fold\n").unwrap();
+            std::fs::write(&inj_path, "(fenced_code_block) @injection.content\n").unwrap();
+            let folds_str = folds_path.to_string_lossy().replace('\\', "/");
+            let inj_str = inj_path.to_string_lossy().replace('\\', "/");
+
+            let res = scripting::eval(&format!(
+                r#"(do
+                     (language/define
+                       {{:id "demo-inj"
+                         :extensions ["dinj"]
+                         :folds "{folds_str}"
+                         :injections "{inj_str}"}})
+                     (assert (get *ts-mode-fold-queries* "demo-inj-mode"))
+                     (def b (buffer/create "a.md" "```rust\nfn main() {{}}\n```\n"))
+                     (assert (indexed? (ts/highlight-injections b *ts-mode-queries* "markdown"))))"#
+            ));
+            assert_eq!(res, "ok", "eval failed: {res:?}");
+            assert_eq!(
+                ed.integrations.ts_injections.query_for("demo-inj"),
+                Some("(fenced_code_block) @injection.content\n")
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
 }

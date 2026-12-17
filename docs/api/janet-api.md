@@ -2421,6 +2421,10 @@ Register a tree-sitter injection query for embedded languages inside `host-langu
 
 Extract embedded language byte ranges inside a buffer.
 
+### `(ts/highlight-injections buf-id child-queries &opt host-language)` → `[[start end scope] …]`
+
+Highlight embedded language ranges in `buf-id` using the `child-queries` map of language or mode name to highlight query source.
+
 ## Custom viewers and live previews
 
 ### `(preview/register spec)` → `:ok`

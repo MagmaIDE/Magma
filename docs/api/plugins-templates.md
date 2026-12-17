@@ -121,9 +121,11 @@ What registration wires, and where it lives:
   `<id>-indent-width` / `-indent-style` defaults — set only when the user
   has not configured them.
 
-Injections and folds queries are reserved for the query-based features
-that consume them today (highlighting only); declaring them is not yet
-meaningful.
+- **Fold query** (Janet): `:folds` becomes the mode's tree-sitter fold
+  query (driving foldable ranges via `@fold` captures).
+- **Injection query** (Janet): `:injections` registers an embedded-language
+  injection query (`@injection.language` / `@injection.content`), highlighted
+  into the `"injections"` layer alongside the host `"syntax"` layer.
 
 ---
 

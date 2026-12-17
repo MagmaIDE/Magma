@@ -161,7 +161,9 @@
                    (= (string/slice text s e) "Ok")))
       (set scope "constant"))
     (array/push ranges [s e scope]))
-  (buffer/set-highlights-layer buf-id "syntax" ranges))
+  (buffer/set-highlights-layer buf-id "syntax" ranges)
+  (def inj (try (ts/highlight-injections buf-id *ts-mode-queries*) ([_] @[])))
+  (buffer/set-highlights-layer buf-id "injections" inj))
 
 # Event handlers.
 #

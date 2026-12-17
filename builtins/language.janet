@@ -99,6 +99,12 @@
     (ts/load-mode-query mode syntax))
   (when-let [folds (get spec :folds)]
     (ts/load-mode-fold-query mode folds))
+  (when-let [inj (get spec :injections)]
+    (when-let [f (try (file/open inj :r) ([_] nil))]
+      (def q (file/read f :all))
+      (file/close f)
+      (when (and q (> (length q) 0))
+        (ts/register-injection id (string q)))))
   (when-let [comments (get spec :comments)]
     (set-option-default (string id "-comment-prefix") (get comments :line))
     (when-let [block (get comments :block)]
