@@ -2425,6 +2425,24 @@ Extract embedded language byte ranges inside a buffer.
 
 Highlight embedded language ranges in `buf-id` using the `child-queries` map of language or mode name to highlight query source.
 
+## Remote Workspaces
+
+### `(remote/connect uri)` → `{:id :label :kind :root :connected}`
+
+Connect to an SSH (`ssh://`), Devcontainer (`devcontainer://`), or WSL (`wsl://`) remote workspace.
+
+### `(remote/disconnect &opt id)` → `:ok`
+
+Disconnect the active remote workspace, or the target matching `id`.
+
+### `(remote/active)` → `{:id :label :kind :root :connected}` or nil
+
+Return the active connected remote workspace, or `nil` when working locally.
+
+### `(remote/list)` → `[{:id :label :kind :root :connected} …]`
+
+List all registered remote workspaces.
+
 ## Custom viewers and live previews
 
 ### `(preview/register spec)` → `:ok`

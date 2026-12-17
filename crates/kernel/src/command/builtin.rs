@@ -26,6 +26,7 @@ mod motion;
 mod navigation;
 mod project_cmds;
 mod registers;
+mod remote_cmds;
 mod run_config_cmds;
 mod scroll_cmds;
 mod search;
@@ -73,6 +74,7 @@ pub fn register_builtin_commands(editor: &mut Editor) {
     misc::register(editor);
     gui_cmds::register(editor);
     project_cmds::register(editor);
+    remote_cmds::register(editor);
     run_config_cmds::register(editor);
     diagnostics_cmds::register(editor);
     lsp_cmds::register(editor);

@@ -210,6 +210,8 @@ pub struct Editor {
     pub search: SearchState,
     /// Active IME preedit / composition state.
     pub ime: ime::ImeState,
+    /// Remote workspace manager (SSH, Devcontainers, WSL).
+    pub remote: remote::RemoteManager,
     /// Per-buffer document outline symbols from LSP `textDocument/documentSymbol`.
     pub outline: crate::outline::OutlineState,
     /// Yank/put, macro, change-list, and last-motion state (R-24).
@@ -400,6 +402,7 @@ impl Editor {
             cursor_shape: "beam".to_string(),
             hover: None,
             ime: ime::ImeState::default(),
+            remote: remote::RemoteManager::default(),
             frame_dirty: true,
             invalidation: crate::render::damage::InvalidationState::full(),
             ts_trees: std::collections::HashMap::new(),

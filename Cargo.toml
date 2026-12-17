@@ -21,6 +21,7 @@ members = [
     "crates/debug_model",
     "crates/db",
     "crates/containers",
+    "crates/remote",
     "crates/font",
     "crates/view_tree",
     "crates/row_layout",
