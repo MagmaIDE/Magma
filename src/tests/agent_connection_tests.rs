@@ -1,25 +1,28 @@
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use kernel::agent::catalog::{self, ReasoningSupport};
 use kernel::agent::connections::{
-begin_auth, cancel_auth, disconnect, note_auth_result, note_instruction, note_models,
-resolve_chat, submit_api_key,
+    ConnStatus, PendingAuth, begin_auth, cancel_auth, disconnect, note_auth_result,
+    note_instruction, note_models, resolve_chat, submit_api_key,
 };
-use kernel::agent::connections::{AgentConnections, PendingAuth};
-use kernel::agent::{AuthInstruction, Credential};
-use kernel::state::options::OptionKind;
+use kernel::agent::{AuthInstruction, Credential, ModelInfo};
 use kernel::state::Editor;
+use kernel::state::options::{OPTION_SPECS, OptionKind};
 
 fn editor() -> Editor {
-let mut ed = Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));
-kernel::command::builtin::register_builtin_commands(&mut ed);
-ed
+    let mut ed = Editor::new(Box::new(kernel::storage::disk::DiskFileSystem::new()));
+    kernel::command::builtin::register_builtin_commands(&mut ed);
+    ed
 }
 
-fn gpt5() -> crate::agent::ModelInfo {
-    crate::agent::ModelInfo {
+fn gpt5() -> ModelInfo {
+    ModelInfo {
         id: "gpt-5".into(),
         display: "GPT-5".into(),
         context_window: Some(400_000),
         max_output: None,
-        reasoning: ReasoningSupport::Levels(agent::catalog::effort_levels(true)),
+        reasoning: ReasoningSupport::Levels(catalog::effort_levels(true)),
         tools: true,
         image_input: true,
         note: String::new(),
@@ -325,7 +328,7 @@ fn note_instruction_only_touches_the_matching_flow() {
 
 #[test]
 fn agent_provider_option_is_a_registry_backed_str() {
-    let spec = crate::state::options::OPTION_SPECS
+    let spec = OPTION_SPECS
         .iter()
         .find(|s| s.name == "agent.provider")
         .expect("spec exists");

@@ -123,3 +123,10 @@ fn the_for_loop_builtin_mirrors_its_index_three_times() {
     let (_, stops) = expand_lsp(&expand("for").unwrap());
     assert_eq!(numbers(&stops), vec![1, 1, 2, 1, 0]);
 }
+
+#[test]
+fn bare_multi_digit_tabstop_parses_and_terminates() {
+    let (text, stops) = expand_lsp("a$12b$0");
+    assert_eq!(text, "ab");
+    assert_eq!(expanded(&stops), vec![(12, 1, ""), (0, 2, "")]);
+}

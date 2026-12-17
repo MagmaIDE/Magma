@@ -286,19 +286,14 @@ own event type.
 
 ### `crates/snippet`
 
-The snippet engine: `TabStop`, `parse_tabstops` (brace placeholders,
-`$N` stops, `$0` final cursor), `expand(trigger)`, and the built-in snippet
-table. It is pure — no editor state, no buffer access.
+The snippet engine: `TabStop`, `expand_lsp` (brace placeholders, `$N` stops
+including multi-digit stops, `$0` final cursor, `$$` literal), `expand(trigger)`,
+and the built-in snippet table. It is pure — no editor state, no buffer access.
 
-Kept in the kernel (`src/kernel/snippet/mod.rs`): the two editor-facing
-stubs the command layer already calls, `expand_snippet(&Editor, trigger)`
-and `register_snippet(&mut Editor, …)`. The first delegates to
-`snippet::expand`; the second is still a no-op because snippets are not yet
-stored on `Editor`.
-
-Known limitation carried over unchanged: a bare multi-digit stop (`$12`)
-does not terminate in `parse_tabstops`. Built-in expansions use only the
-`${…}` form, so it is unreachable from the current UI.
+Kept in the kernel (`crates/kernel/src/snippet/mod.rs`): the editor-facing
+facade `expand_snippet(&Editor, trigger)` and `register_snippet(&mut Editor, …)`
+backed by `Editor.snippet.registry`, with `snippet::expand` as the built-in
+fallback.
 
 ### `crates/icons`
 
