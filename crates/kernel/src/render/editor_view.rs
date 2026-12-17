@@ -262,8 +262,34 @@ impl View for EditorView {
         // Visible rows extracted once: (line_start, line_end_incl_newline, text).
         // No whole-document copy is made to render a viewport (§9.1).
         // Row construction is pure buffer/fold logic, independent of Editor.
-        let rows: Vec<VisibleRow> =
-            build_visible_rows(&buf, folds, scroll_top, visible_lines, total_lines);
+        let word_wrap = editor
+            .options
+            .get("word-wrap")
+            .is_some_and(|v| v == "true");
+        let show_minimap = editor.options.get("minimap").is_some_and(|v| v == "true");
+        let show_sticky = editor
+            .options
+            .get("sticky-scroll")
+            .is_some_and(|v| v == "true");
+        let effective_cols = if show_minimap {
+            content_cols.saturating_sub(crate::render::viewport_extras::MINIMAP_WIDTH as usize)
+        } else {
+            content_cols
+        };
+        let rows: Vec<VisibleRow> = if word_wrap {
+            crate::render::viewport_extras::build_wrapped_visible_rows(
+                &buf,
+                folds,
+                scroll_top,
+                visible_lines,
+                total_lines,
+                effective_cols.max(1),
+                tab_w,
+                &editor.font_config.glyph_widths,
+            )
+        } else {
+            build_visible_rows(&buf, folds, scroll_top, visible_lines, total_lines)
+        };
 
         let mut display_row = 0usize;
         for row in &rows {
@@ -566,6 +592,30 @@ impl View for EditorView {
                     }
                 }
             }
+        }
+
+        if show_minimap {
+            crate::render::viewport_extras::paint_minimap(
+                editor,
+                surface,
+                area,
+                row_offset,
+                visible_lines,
+                &buf,
+                scroll_top,
+                total_lines,
+            );
+        }
+        if show_sticky {
+            let headers = crate::render::viewport_extras::sticky_header_lines(
+                &buf,
+                editor.outline.by_buffer.get(&buf_id).map(|v| v.as_slice()),
+                scroll_top,
+                crate::render::viewport_extras::MAX_STICKY_HEADERS,
+            );
+            crate::render::viewport_extras::paint_sticky_scroll(
+                editor, surface, area, content_x, row_offset, &headers,
+            );
         }
 
         if is_focused && stamps {

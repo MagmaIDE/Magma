@@ -1,6 +1,7 @@
 //! Row layout: grapheme→cell mapping of a visible row.
 
 pub mod arabic;
+pub mod wrap;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

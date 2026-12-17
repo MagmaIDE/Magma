@@ -108,5 +108,6 @@ mod task_output_parser_tests;
 mod tiered_semantic_tests;
 mod unified_index_tests;
 mod vc_event_tests;
+mod viewport_extras_tests;
 mod viewport_scroll_tests;
 mod workspace_model_tests;

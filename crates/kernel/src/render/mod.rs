@@ -19,6 +19,7 @@ pub use gpu::{gpu_atlas, shapes};
 pub use row_layout;
 pub mod decorations;
 pub mod tabs;
+pub mod viewport_extras;
 
 pub use view::{CursorPaint, RenderCtx};
 pub use view_tree::{LayoutConstraint, Pane, SplitDirection, ViewTree};

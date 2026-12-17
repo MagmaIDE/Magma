@@ -49,6 +49,33 @@ pub struct OptionSpec {
 /// The catalog.  Order is display order.
 pub const OPTION_SPECS: &[OptionSpec] = &[
     OptionSpec {
+        name: "word-wrap",
+        label: "Word Wrap",
+        kind: OptionKind::Bool,
+        choices: &[],
+        default: "false",
+        description: "Soft-wrap long lines at the editor viewport edge",
+        category: OptionCategory::Editing,
+    },
+    OptionSpec {
+        name: "minimap",
+        label: "Minimap",
+        kind: OptionKind::Bool,
+        choices: &[],
+        default: "false",
+        description: "Show a compact code overview minimap on the right edge of editor panes",
+        category: OptionCategory::Appearance,
+    },
+    OptionSpec {
+        name: "sticky-scroll",
+        label: "Sticky Scroll",
+        kind: OptionKind::Bool,
+        choices: &[],
+        default: "false",
+        description: "Pin enclosing scope headers at the top of the editor viewport",
+        category: OptionCategory::Appearance,
+    },
+    OptionSpec {
         name: "gui-theme",
         label: "Theme",
         kind: OptionKind::Enum,
