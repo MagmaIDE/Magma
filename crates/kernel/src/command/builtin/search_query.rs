@@ -4,6 +4,13 @@
 
 use regex::Regex;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SearchOptions {
+    pub regex: bool,
+    pub case_sensitive: Option<bool>,
+    pub whole_word: bool,
+}
+
 #[derive(Clone)]
 pub enum SearchQuery {
     /// Case-sensitive literal — the chunk-scan fast path.
@@ -20,11 +27,25 @@ fn smart_case_insensitive(pattern: &str) -> bool {
 
 impl SearchQuery {
     pub fn compile(pattern: &str, regex_mode: bool) -> Result<SearchQuery, String> {
+        Self::compile_with(
+            pattern,
+            SearchOptions {
+                regex: regex_mode,
+                case_sensitive: None,
+                whole_word: false,
+            },
+        )
+    }
+
+    pub fn compile_with(pattern: &str, opts: SearchOptions) -> Result<SearchQuery, String> {
         if pattern.is_empty() {
             return Err("empty search pattern".to_string());
         }
-        let ci = smart_case_insensitive(pattern);
-        if !regex_mode {
+        let ci = match opts.case_sensitive {
+            Some(cs) => !cs,
+            None => smart_case_insensitive(pattern),
+        };
+        if !opts.regex && !opts.whole_word {
             if !ci {
                 return Ok(SearchQuery::Literal(pattern.to_string()));
             }
@@ -32,12 +53,18 @@ impl SearchQuery {
                 return Ok(SearchQuery::LiteralAsciiCi(pattern.to_string()));
             }
         }
-        let body = if regex_mode {
+        let raw = if opts.regex {
             pattern.to_string()
         } else {
             regex::escape(pattern)
         };
-        let re = Regex::new(&format!("(?i){body}")).map_err(|e| format!("invalid pattern: {e}"))?;
+        let body = if opts.whole_word {
+            format!(r"\b(?:{raw})\b")
+        } else {
+            raw
+        };
+        let pat = if ci { format!("(?i){body}") } else { body };
+        let re = Regex::new(&pat).map_err(|e| format!("invalid pattern: {e}"))?;
         Ok(SearchQuery::Regex(re))
     }
 
@@ -180,7 +207,25 @@ pub fn replace_all(
     replacement: &str,
     regex_mode: bool,
 ) -> Result<usize, String> {
-    let query = SearchQuery::compile(pattern, regex_mode)?;
+    replace_all_with(
+        ed,
+        pattern,
+        replacement,
+        SearchOptions {
+            regex: regex_mode,
+            case_sensitive: None,
+            whole_word: false,
+        },
+    )
+}
+
+pub fn replace_all_with(
+    ed: &mut crate::state::Editor,
+    pattern: &str,
+    replacement: &str,
+    opts: SearchOptions,
+) -> Result<usize, String> {
+    let query = SearchQuery::compile_with(pattern, opts)?;
     let buf_id = ed
         .view_tree
         .focused_window()
@@ -222,7 +267,25 @@ pub fn replace_next(
     replacement: &str,
     regex_mode: bool,
 ) -> Result<bool, String> {
-    let query = SearchQuery::compile(pattern, regex_mode)?;
+    replace_next_with(
+        ed,
+        pattern,
+        replacement,
+        SearchOptions {
+            regex: regex_mode,
+            case_sensitive: None,
+            whole_word: false,
+        },
+    )
+}
+
+pub fn replace_next_with(
+    ed: &mut crate::state::Editor,
+    pattern: &str,
+    replacement: &str,
+    opts: SearchOptions,
+) -> Result<bool, String> {
+    let query = SearchQuery::compile_with(pattern, opts)?;
     let buf_id = ed
         .view_tree
         .focused_window()

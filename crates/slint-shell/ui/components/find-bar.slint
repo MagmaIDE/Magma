@@ -42,14 +42,19 @@ export component FindBar inherits Rectangle {
     in property <string> match-text: "";
     in property <bool> has-error: false;
     in property <bool> regex: false;
+    in property <bool> case-sensitive: false;
+    in property <bool> whole-word: false;
 
     callback query-changed();
     callback find-next();
     callback find-prev();
     callback replace-next();
     callback replace-all();
+    callback replace-in-files();
     callback toggle-replace();
     callback toggle-regex();
+    callback toggle-case();
+    callback toggle-whole-word();
     callback close();
 
     height: replace-visible ? 68px : 38px;
@@ -147,6 +152,20 @@ export component FindBar inherits Rectangle {
             }
             MiniButton {
                 y: (parent.height - self.height) / 2;
+                label: "Aa";
+                mono: true;
+                active: root.case-sensitive;
+                clicked => { root.toggle-case(); }
+            }
+            MiniButton {
+                y: (parent.height - self.height) / 2;
+                label: "W";
+                mono: true;
+                active: root.whole-word;
+                clicked => { root.toggle-whole-word(); }
+            }
+            MiniButton {
+                y: (parent.height - self.height) / 2;
                 label: ".*";
                 mono: true;
                 active: root.regex;
@@ -216,6 +235,7 @@ export component FindBar inherits Rectangle {
 
             MiniButton { y: (parent.height - self.height) / 2; label: "Replace"; clicked => { root.replace-next(); } }
             MiniButton { y: (parent.height - self.height) / 2; label: "Replace All"; clicked => { root.replace-all(); } }
+            MiniButton { y: (parent.height - self.height) / 2; label: "In Files"; clicked => { root.replace-in-files(); } }
         }
     }
 

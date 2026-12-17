@@ -28,6 +28,7 @@ mod run_config_cmds;
 mod scroll_cmds;
 mod search;
 pub mod search_query;
+pub mod workspace_replace;
 mod template_cmds;
 mod tree_cmds;
 pub(crate) mod vc_actions;
@@ -51,6 +52,7 @@ pub fn register_builtin_commands(editor: &mut Editor) {
     editing::register(editor);
     visual::register(editor);
     search::register(editor);
+    workspace_replace::register(editor);
     registers::register(editor);
     window::register(editor);
     file::register(editor);

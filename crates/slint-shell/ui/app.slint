@@ -432,6 +432,8 @@ export component AppWindow inherits Window {
     in-out property <string> find-bar-replacement: "";
     in property <bool> find-bar-replace-visible: false;
     in property <bool> find-bar-regex: false;
+    in property <bool> find-bar-case-sensitive: false;
+    in property <bool> find-bar-whole-word: false;
     in property <string> find-bar-match-text: "";
     in property <bool> find-bar-has-error: false;
 
@@ -616,6 +618,9 @@ export component AppWindow inherits Window {
     callback find-bar-replace-all();
     callback find-bar-toggle-replace();
     callback find-bar-toggle-regex();
+    callback find-bar-toggle-case();
+    callback find-bar-toggle-whole-word();
+    callback find-bar-replace-in-files();
     callback find-bar-close();
     callback context-command(string);
     callback context-dismissed();
@@ -1328,13 +1333,18 @@ export component AppWindow inherits Window {
                             match-text: root.find-bar-match-text;
                             has-error: root.find-bar-has-error;
                             regex: root.find-bar-regex;
+                            case-sensitive: root.find-bar-case-sensitive;
+                            whole-word: root.find-bar-whole-word;
                             query-changed => { root.find-bar-changed(); }
                             find-next => { root.find-bar-next(); }
                             find-prev => { root.find-bar-prev(); }
                             replace-next => { root.find-bar-replace-next(); }
                             replace-all => { root.find-bar-replace-all(); }
+                            replace-in-files => { root.find-bar-replace-in-files(); }
                             toggle-replace => { root.find-bar-toggle-replace(); }
                             toggle-regex => { root.find-bar-toggle-regex(); }
+                            toggle-case => { root.find-bar-toggle-case(); }
+                            toggle-whole-word => { root.find-bar-toggle-whole-word(); }
                             close => { root.find-bar-close(); }
                         }
                     }

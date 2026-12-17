@@ -212,6 +212,8 @@ pub(crate) struct AppState {
     pub(crate) find_replace_visible: bool,
     /// The find bar's `.*` toggle: search and replace compile as regex.
     pub(crate) find_regex: bool,
+    pub(crate) find_case_sensitive: bool,
+    pub(crate) find_whole_word: bool,
     pub(crate) find_query: String,
     pub(crate) find_replacement: String,
     pub(crate) find_match_text: String,

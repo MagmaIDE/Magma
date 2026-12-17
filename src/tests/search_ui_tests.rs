@@ -190,3 +190,54 @@ fn display_label_renders_buffer_names_for_users() {
     assert_eq!(tabs::display_label("main.rs"), "main.rs");
     assert_eq!(tabs::display_label("src/lib.rs"), "lib.rs");
 }
+
+#[test]
+fn search_buffer_supports_case_sensitive_and_whole_word() {
+    use kernel::command::args::ArgValue;
+    let mut ed = make_editor_with_buffer("foo Foo foobar foo");
+    let mut args = HashMap::new();
+    args.insert("pattern".into(), ArgValue::String("foo".into()));
+    args.insert("case_sensitive".into(), ArgValue::Boolean(true));
+    args.insert("whole_word".into(), ArgValue::Boolean(true));
+    execute_command(&mut ed, "search-buffer", &args).unwrap();
+    assert_eq!(ed.search.last_match_count, 2);
+}
+
+#[test]
+fn workspace_replace_preview_and_apply_across_buffers_and_disk() {
+    use kernel::command::args::ArgValue;
+    let dir = std::env::temp_dir().join(format!("magma-ws-replace-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let f1 = dir.join("a.txt");
+    let f2 = dir.join("b.txt");
+    std::fs::write(&f1, "alpha beta alpha\n").unwrap();
+    std::fs::write(&f2, "alpha gamma\n").unwrap();
+
+    let mut ed = make_editor_with_buffer("");
+    let p1 = f1.to_string_lossy().to_string();
+    let b1 = ed.create_buffer_from_str("a.txt", "alpha beta alpha\n");
+    {
+        let arc = ed.buffers.get(b1).unwrap();
+        arc.lock().unwrap().path = Some(p1.clone());
+    }
+    ed.project_manager.project.root = Some(dir.clone());
+    ed.project_manager.project.files = vec!["a.txt".into(), "b.txt".into()];
+
+    let mut args = HashMap::new();
+    args.insert("pattern".into(), ArgValue::String("alpha".into()));
+    args.insert("replacement".into(), ArgValue::String("omega".into()));
+    args.insert("whole_word".into(), ArgValue::Boolean(true));
+    execute_command(&mut ed, "workspace-replace-preview", &args).unwrap();
+    assert_eq!(ed.search.results.len(), 2);
+
+    execute_command(&mut ed, "workspace-replace-apply", &args).unwrap();
+    let b1_text = {
+        let arc = ed.buffers.get(b1).unwrap();
+        let b = arc.lock().unwrap();
+        b.slice(0, b.len())
+    };
+    assert_eq!(b1_text, "omega beta omega\n");
+    assert_eq!(std::fs::read_to_string(&f2).unwrap(), "omega gamma\n");
+    let _ = std::fs::remove_dir_all(&dir);
+}

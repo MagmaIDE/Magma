@@ -77,10 +77,63 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         app.on_find_bar_toggle_regex(move || {
             let mut s = state.borrow_mut();
             s.find_regex = !s.find_regex;
-            // Re-run the live query under the new mode; an invalid pattern
-            // shows the same find-bar error path as plain typing.
             let query = s.find_query.clone();
             find_in_buffer(&mut s, &query);
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_find_bar_toggle_case(move || {
+            let mut s = state.borrow_mut();
+            s.find_case_sensitive = !s.find_case_sensitive;
+            let query = s.find_query.clone();
+            find_in_buffer(&mut s, &query);
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_find_bar_toggle_whole_word(move || {
+            let mut s = state.borrow_mut();
+            s.find_whole_word = !s.find_whole_word;
+            let query = s.find_query.clone();
+            find_in_buffer(&mut s, &query);
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_find_bar_replace_in_files(move || {
+            let mut s = state.borrow_mut();
+            if let Some(a) = weak.upgrade() {
+                s.find_replacement = a.get_find_bar_replacement().to_string();
+            }
+            let mut args = HashMap::new();
+            args.insert("pattern".to_string(), ArgValue::String(s.find_query.clone()));
+            args.insert(
+                "replacement".to_string(),
+                ArgValue::String(s.find_replacement.clone()),
+            );
+            args.insert("regex".to_string(), ArgValue::Boolean(s.find_regex));
+            args.insert(
+                "case_sensitive".to_string(),
+                ArgValue::Boolean(s.find_case_sensitive),
+            );
+            args.insert(
+                "whole_word".to_string(),
+                ArgValue::Boolean(s.find_whole_word),
+            );
+            match execute_command(&mut s.editor, "workspace-replace-apply", &args) {
+                Ok(()) => s.find_has_error = false,
+                Err(e) => {
+                    s.find_has_error = true;
+                    s.find_match_text = e;
+                }
+            }
             refresh(&weak, &mut s);
         });
     }
@@ -101,6 +154,12 @@ fn find_in_buffer(s: &mut AppState, pattern: &str) {
     args.insert("pattern".to_string(), ArgValue::String(pattern.to_string()));
     if s.find_regex {
         args.insert("regex".to_string(), ArgValue::Boolean(true));
+    }
+    if s.find_case_sensitive {
+        args.insert("case_sensitive".to_string(), ArgValue::Boolean(true));
+    }
+    if s.find_whole_word {
+        args.insert("whole_word".to_string(), ArgValue::Boolean(true));
     }
     match execute_command(&mut s.editor, "search-buffer", &args) {
         Ok(()) => {
@@ -134,6 +193,12 @@ fn run_replace(weak: &slint::Weak<AppWindow>, s: &mut AppState, all: bool) {
     );
     if s.find_regex {
         args.insert("regex".to_string(), ArgValue::Boolean(true));
+    }
+    if s.find_case_sensitive {
+        args.insert("case_sensitive".to_string(), ArgValue::Boolean(true));
+    }
+    if s.find_whole_word {
+        args.insert("whole_word".to_string(), ArgValue::Boolean(true));
     }
     let command = if all { "replace-all" } else { "replace-next" };
     match execute_command(&mut s.editor, command, &args) {

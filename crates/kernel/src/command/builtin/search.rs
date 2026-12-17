@@ -99,6 +99,16 @@ pub(super) fn register(editor: &mut Editor) {
                 crate::command::args::ArgType::Boolean,
                 crate::command::args::ArgValue::Boolean(false),
             ),
+            crate::command::args::ArgSpec::optional(
+                "case_sensitive",
+                crate::command::args::ArgType::Boolean,
+                crate::command::args::ArgValue::Boolean(false),
+            ),
+            crate::command::args::ArgSpec::optional(
+                "whole_word",
+                crate::command::args::ArgType::Boolean,
+                crate::command::args::ArgValue::Boolean(false),
+            ),
         ],
         |editor, args| {
             let pattern = args
@@ -107,6 +117,16 @@ pub(super) fn register(editor: &mut Editor) {
                 .unwrap_or_default()
                 .to_string();
             let regex = args.get("regex").and_then(|a| a.as_bool()).unwrap_or(false);
+            let case_sensitive = args
+                .get("case_sensitive")
+                .and_then(|a| a.as_bool())
+                .unwrap_or(false);
+            let whole_word = args
+                .get("whole_word")
+                .and_then(|a| a.as_bool())
+                .unwrap_or(false);
+            editor.search.case_sensitive = case_sensitive;
+            editor.search.whole_word = whole_word;
             search_buffer(editor, &pattern, true, regex)
         },
     );
@@ -139,8 +159,18 @@ pub(super) fn register(editor: &mut Editor) {
         ],
         |editor, args| {
             let (pattern, replacement) = search_args(args)?;
-            let regex = args.get("regex").and_then(|a| a.as_bool()).unwrap_or(false);
-            let replaced = super::search_query::replace_next(editor, pattern, replacement, regex)?;
+            let opts = crate::command::builtin::search_query::SearchOptions {
+                regex: args.get("regex").and_then(|a| a.as_bool()).unwrap_or(false),
+                case_sensitive: args
+                    .get("case_sensitive")
+                    .and_then(|a| a.as_bool())
+                    .filter(|&b| b),
+                whole_word: args
+                    .get("whole_word")
+                    .and_then(|a| a.as_bool())
+                    .unwrap_or(false),
+            };
+            let replaced = super::search_query::replace_next_with(editor, pattern, replacement, opts)?;
             if replaced {
                 let regex_mode = editor.search.regex;
                 search_buffer(editor, pattern, true, regex_mode)?;
@@ -161,8 +191,18 @@ pub(super) fn register(editor: &mut Editor) {
         ],
         |editor, args| {
             let (pattern, replacement) = search_args(args)?;
-            let regex = args.get("regex").and_then(|a| a.as_bool()).unwrap_or(false);
-            let count = super::search_query::replace_all(editor, pattern, replacement, regex)?;
+            let opts = crate::command::builtin::search_query::SearchOptions {
+                regex: args.get("regex").and_then(|a| a.as_bool()).unwrap_or(false),
+                case_sensitive: args
+                    .get("case_sensitive")
+                    .and_then(|a| a.as_bool())
+                    .filter(|&b| b),
+                whole_word: args
+                    .get("whole_word")
+                    .and_then(|a| a.as_bool())
+                    .unwrap_or(false),
+            };
+            let count = super::search_query::replace_all_with(editor, pattern, replacement, opts)?;
             if count == 0 {
                 editor.show_message(
                     crate::state::MessageKind::Info,
@@ -265,7 +305,12 @@ fn search_buffer(
         emit_cursor_moved(editor);
         return Ok(());
     }
-    let query = crate::command::builtin::search_query::SearchQuery::compile(pattern, regex_mode)?;
+    let opts = crate::command::builtin::search_query::SearchOptions {
+        regex: regex_mode,
+        case_sensitive: editor.search.case_sensitive.then_some(true),
+        whole_word: editor.search.whole_word,
+    };
+    let query = crate::command::builtin::search_query::SearchQuery::compile_with(pattern, opts)?;
     editor.search.regex = regex_mode;
     let buf_id = get_current_buffer_id(editor);
     let pos = editor
@@ -364,7 +409,12 @@ fn execute_search(editor: &mut Editor, pattern: &str, forward: bool) -> CommandR
     // The same compiled query the find bar used — n/N step the highlighted
     // match set (smart case and regex mode included), never a re-scan of it.
     let regex_mode = editor.search.regex;
-    let query = crate::command::builtin::search_query::SearchQuery::compile(pattern, regex_mode)?;
+    let opts = crate::command::builtin::search_query::SearchOptions {
+        regex: regex_mode,
+        case_sensitive: editor.search.case_sensitive.then_some(true),
+        whole_word: editor.search.whole_word,
+    };
+    let query = crate::command::builtin::search_query::SearchQuery::compile_with(pattern, opts)?;
 
     let (found, spans) = {
         let Some(arc) = editor.buffers.get(buf_id) else {

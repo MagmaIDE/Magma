@@ -398,6 +398,9 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     app.set_find_bar_replace_visible(state.find_replace_visible);
     app.set_find_bar_match_text(state.find_match_text.as_str().into());
     app.set_find_bar_has_error(state.find_has_error);
+    app.set_find_bar_regex(state.find_regex);
+    app.set_find_bar_case_sensitive(state.find_case_sensitive);
+    app.set_find_bar_whole_word(state.find_whole_word);
     app.set_context_menu_visible(state.context_menu.is_some());
 
     state.editor.chrome.file_conflicts.retain(|c| {

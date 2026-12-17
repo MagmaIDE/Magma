@@ -24,6 +24,10 @@ pub struct SearchState {
     /// Whether the last search ran in regex mode — `n`/`N` must step the
     /// same match set the find bar highlighted.
     pub regex: bool,
+    /// When true, search forces exact case matching instead of smart case.
+    pub case_sensitive: bool,
+    /// When true, search restricts matches to whole word boundaries.
+    pub whole_word: bool,
     /// Monotonic counter bumped whenever `results` or `in_progress` changes,
     /// so UI projections can cache without missing streamed batches.
     pub results_epoch: u64,
