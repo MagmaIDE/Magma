@@ -2457,6 +2457,24 @@ Resolve conflict `hunk` (or `-1` for all hunks) in `buf-id` using `"ours"`, `"th
 
 Parse an interactive `git-rebase-todo` script into structured rebase entries.
 
+## Profiler & Code Coverage
+
+### `(coverage/load-lcov text)` → `{:covered :total :percent}`
+
+Load LCOV coverage data from `text` and enable the `:coverage` gutter overlay.
+
+### `(coverage/file-summary path)` → `{:covered :total :percent}`
+
+Return covered line count, total executable lines, and coverage percentage for `path`.
+
+### `(coverage/clear)` → `:ok`
+
+Clear loaded code coverage data and hide the `:coverage` gutter overlay.
+
+### `(profile/load-folded title text)` → `[{:name :samples :percent} …]`
+
+Parse folded-stack profiler output (`frame1;frame2 count`) and return the top hotspots by self samples.
+
 ## Custom viewers and live previews
 
 ### `(preview/register spec)` → `:ok`

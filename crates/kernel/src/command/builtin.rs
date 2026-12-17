@@ -24,6 +24,7 @@ mod lsp_extended_cmds;
 mod misc;
 mod motion;
 mod navigation;
+mod profiler_cmds;
 mod project_cmds;
 mod registers;
 mod remote_cmds;
@@ -76,6 +77,7 @@ pub fn register_builtin_commands(editor: &mut Editor) {
     misc::register(editor);
     gui_cmds::register(editor);
     project_cmds::register(editor);
+    profiler_cmds::register(editor);
     remote_cmds::register(editor);
     run_config_cmds::register(editor);
     diagnostics_cmds::register(editor);

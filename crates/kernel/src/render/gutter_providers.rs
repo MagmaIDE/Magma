@@ -224,7 +224,8 @@ impl GutterProvider for Breakpoints {
 
 // ── Coverage ──────────────────────────────────────────────────────────────────
 
-/// Placeholder for a future code-coverage provider.  Always renders blank.
+/// Renders per-line code coverage bars (green = covered, red = uncovered)
+/// when coverage data is loaded on `Editor.profiler`.
 pub struct Coverage;
 
 impl GutterProvider for Coverage {
@@ -234,8 +235,26 @@ impl GutterProvider for Coverage {
     fn width(&self) -> usize {
         1
     }
-    fn render(&self, _line: usize, _ctx: &GutterCtx) -> Option<GutterCell> {
-        None
+    fn render(&self, line: usize, ctx: &GutterCtx) -> Option<GutterCell> {
+        if !ctx.editor.profiler.show_coverage_gutter || ctx.editor.profiler.coverage.is_empty() {
+            return None;
+        }
+        let path = ctx.buf_path?;
+        let hits = ctx.editor.profiler.coverage.line_hits(path, line + 1)?;
+        let fg = if hits > 0 {
+            ctx.editor.theme_color("diff-add")
+        } else {
+            ctx.editor.theme_color("error")
+        };
+        let bg = ctx.editor.theme_color("line-num-bg");
+        Some(GutterCell {
+            text: "▎".to_string(),
+            style: Style {
+                fg,
+                bg,
+                ..Default::default()
+            },
+        })
     }
 }
 

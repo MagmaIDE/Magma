@@ -12,6 +12,7 @@ pub mod icons;
 pub use event;
 pub use extension;
 pub use remote;
+pub use profiler;
 pub use vcs;
 pub mod containers;
 pub mod db;

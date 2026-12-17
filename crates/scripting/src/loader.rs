@@ -146,6 +146,7 @@ pub fn init_vm() {
         regs.extend(super::lsp_edit_api::register());
         regs.extend(super::lsp_nav_api::register());
         regs.extend(super::multilsp_api::register());
+        regs.extend(super::profiler_api::register());
         regs.extend(super::remote_api::register());
         regs.extend(super::vc_merge_api::register());
         regs.extend(super::vc_api::register());

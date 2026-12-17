@@ -22,6 +22,7 @@ members = [
     "crates/db",
     "crates/containers",
     "crates/remote",
+    "crates/profiler",
     "crates/font",
     "crates/view_tree",
     "crates/row_layout",
