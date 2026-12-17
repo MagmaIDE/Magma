@@ -603,3 +603,28 @@ fn clearing_a_condition_omits_the_field() {
     assert!(json.contains(r#"{"line":9}"#));
     assert!(!json.contains("condition"));
 }
+
+#[test]
+fn dbg_bp_edit_and_exception_filters_commands_update_state() {
+    let mut ed = crate::tests::helpers::make_editor();
+    kernel::command::builtin::register_builtin_commands(&mut ed);
+    ed.debug.add_breakpoint("/tmp/main.rs".into(), 12);
+
+    let mut args = std::collections::HashMap::new();
+    args.insert("path".into(), kernel::command::args::ArgValue::Path("/tmp/main.rs".into()));
+    args.insert("line".into(), kernel::command::args::ArgValue::Integer(12));
+    args.insert("condition".into(), kernel::command::args::ArgValue::String("i > 5".into()));
+    args.insert("hit_condition".into(), kernel::command::args::ArgValue::String(">= 3".into()));
+    args.insert("log_message".into(), kernel::command::args::ArgValue::String("x={x}".into()));
+    kernel::command::execute_command(&mut ed, "dbg-bp-edit", &args).unwrap();
+
+    let bp = &ed.debug.breakpoints_for("/tmp/main.rs")[0];
+    assert_eq!(bp.condition.as_deref(), Some("i > 5"));
+    assert_eq!(bp.hit_condition.as_deref(), Some(">= 3"));
+    assert_eq!(bp.log_message.as_deref(), Some("x={x}"));
+
+    let mut fargs = std::collections::HashMap::new();
+    fargs.insert("filters".into(), kernel::command::args::ArgValue::String("raised,uncaught".into()));
+    kernel::command::execute_command(&mut ed, "dbg-exception-filters", &fargs).unwrap();
+    assert_eq!(ed.debug.exception_filters, vec!["raised", "uncaught"]);
+}

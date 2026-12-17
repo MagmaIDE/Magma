@@ -36,6 +36,8 @@ pub struct DebugManager {
     /// order.  The DAP response echoes lines but not the file, so this
     /// queue is the only way to verify the right file's breakpoints.
     pub pending_bp_files: Vec<(SessionId, String)>,
+    /// Active DAP exception breakpoint filter ids (e.g. `"raised"`, `"uncaught"`).
+    pub exception_filters: Vec<String>,
     next_session_id: SessionId,
     next_bp_id: u64,
 }
@@ -49,6 +51,7 @@ impl DebugManager {
             connections: HashMap::new(),
             watches: Vec::new(),
             pending_bp_files: Vec::new(),
+            exception_filters: Vec::new(),
             next_session_id: 1,
             next_bp_id: 1,
         }

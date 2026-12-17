@@ -28,6 +28,16 @@ export component DebuggerPanel inherits Rectangle {
     in-out property <bool> show-breakpoints: true;
     in-out property <bool> show-console: true;
     in-out property <string> watch-draft;
+    in-out property <string> console-draft;
+    in-out property <string> memory-draft;
+    in-out property <bool> break-on-raised: false;
+    in-out property <bool> break-on-uncaught: false;
+    in-out property <bool> editing-bp: false;
+    in-out property <string> edit-bp-file;
+    in-out property <int> edit-bp-line: 0;
+    in-out property <string> edit-bp-condition;
+    in-out property <string> edit-bp-hit;
+    in-out property <string> edit-bp-log;
 
     callback command(string);
     callback select-frame(int);
@@ -37,6 +47,11 @@ export component DebuggerPanel inherits Rectangle {
     callback bp-toggle(string, int, bool);
     callback bp-remove(string, int);
     callback bp-open(string, int);
+    callback bp-edit(string, int, string, string, string);
+    callback exception-filters-changed(string);
+    callback console-eval();
+    callback read-memory(string);
+    callback disassemble(string);
 
     property <string> hint;
     property <length> hint-x;
@@ -165,6 +180,14 @@ export component DebuggerPanel inherits Rectangle {
                         toggled(f, l, on) => { root.bp-toggle(f, l, on); }
                         removed(f, l) => { root.bp-remove(f, l); }
                         opened(f, l) => { root.bp-open(f, l); }
+                        edit-requested(f, l, c, h, m) => {
+                            root.edit-bp-file = f;
+                            root.edit-bp-line = l;
+                            root.edit-bp-condition = c;
+                            root.edit-bp-hit = h;
+                            root.edit-bp-log = m;
+                            root.editing-bp = true;
+                        }
                     }
                 }
             }
@@ -325,6 +348,144 @@ export component DebuggerPanel inherits Rectangle {
                                     toggled(f, l, on) => { root.bp-toggle(f, l, on); }
                                     removed(f, l) => { root.bp-remove(f, l); }
                                     opened(f, l) => { root.bp-open(f, l); }
+                                    edit-requested(f, l, c, h, m) => {
+                                        root.edit-bp-file = f;
+                                        root.edit-bp-line = l;
+                                        root.edit-bp-condition = c;
+                                        root.edit-bp-hit = h;
+                                        root.edit-bp-log = m;
+                                        root.editing-bp = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.show-breakpoints : HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 10px;
+                        padding-top: 2px;
+                        padding-bottom: 4px;
+                        spacing: 10px;
+
+                        Rectangle {
+                            height: 20px;
+                            width: raised-lbl.preferred-width + 14px;
+                            border-radius: Theme.radius;
+                            border-width: 1px;
+                            border-color: root.break-on-raised ? Theme.accent : Theme.border;
+                            background: root.break-on-raised ? Theme.accent.transparentize(0.84) : Theme.surface;
+                            raised-lbl := Text {
+                                text: "Raised";
+                                color: root.break-on-raised ? Theme.accent : Theme.text-muted;
+                                font-size: 9px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.break-on-raised = !root.break-on-raised;
+                                    root.exception-filters-changed(
+                                        (root.break-on-raised ? "raised" : "")
+                                        + (root.break-on-raised && root.break-on-uncaught ? "," : "")
+                                        + (root.break-on-uncaught ? "uncaught" : "")
+                                    );
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 20px;
+                            width: uncaught-lbl.preferred-width + 14px;
+                            border-radius: Theme.radius;
+                            border-width: 1px;
+                            border-color: root.break-on-uncaught ? Theme.accent : Theme.border;
+                            background: root.break-on-uncaught ? Theme.accent.transparentize(0.84) : Theme.surface;
+                            uncaught-lbl := Text {
+                                text: "Uncaught";
+                                color: root.break-on-uncaught ? Theme.accent : Theme.text-muted;
+                                font-size: 9px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.break-on-uncaught = !root.break-on-uncaught;
+                                    root.exception-filters-changed(
+                                        (root.break-on-raised ? "raised" : "")
+                                        + (root.break-on-raised && root.break-on-uncaught ? "," : "")
+                                        + (root.break-on-uncaught ? "uncaught" : "")
+                                    );
+                                }
+                            }
+                        }
+                    }
+
+                    if root.editing-bp : VerticalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        padding-bottom: 6px;
+                        spacing: 4px;
+                        Field {
+                            placeholder: "Condition (e.g. i > 10)";
+                            font-size: 10px;
+                            text <=> root.edit-bp-condition;
+                            accepted => {
+                                root.bp-edit(root.edit-bp-file, root.edit-bp-line, root.edit-bp-condition, root.edit-bp-hit, root.edit-bp-log);
+                                root.editing-bp = false;
+                            }
+                        }
+                        Field {
+                            placeholder: "Hit count (e.g. >= 5)";
+                            font-size: 10px;
+                            text <=> root.edit-bp-hit;
+                        }
+                        Field {
+                            placeholder: "Logpoint message (e.g. x = {x})";
+                            font-size: 10px;
+                            text <=> root.edit-bp-log;
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Rectangle {
+                                height: 22px;
+                                horizontal-stretch: 1;
+                                border-radius: Theme.radius;
+                                background: Theme.accent;
+                                Text {
+                                    text: "Save Breakpoint";
+                                    color: #ffffff;
+                                    font-size: 10px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.bp-edit(root.edit-bp-file, root.edit-bp-line, root.edit-bp-condition, root.edit-bp-hit, root.edit-bp-log);
+                                        root.editing-bp = false;
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                height: 22px;
+                                width: 56px;
+                                border-radius: Theme.radius;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                background: Theme.surface;
+                                Text {
+                                    text: "Cancel";
+                                    color: Theme.text-muted;
+                                    font-size: 10px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.editing-bp = false; }
                                 }
                             }
                         }
@@ -341,6 +502,7 @@ export component DebuggerPanel inherits Rectangle {
                         padding-left: 8px;
                         padding-right: 8px;
                         padding-bottom: 8px;
+                        spacing: 4px;
                         Card {
                             preferred-height: 150px;
                             min-height: 64px;
@@ -424,6 +586,63 @@ export component DebuggerPanel inherits Rectangle {
                                         mouse-cursor: pointer;
                                         clicked => { scroll.follow = true; scroll.reveal-tail(); }
                                     }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Field {
+                                horizontal-stretch: 1;
+                                placeholder: "Evaluate expression (REPL)…";
+                                font-size: 10px;
+                                text <=> root.console-draft;
+                                accepted => { root.console-eval(); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Field {
+                                horizontal-stretch: 1;
+                                placeholder: "Memory / PC address (0x…)";
+                                font-size: 10px;
+                                text <=> root.memory-draft;
+                            }
+                            Rectangle {
+                                width: 42px;
+                                height: Theme.control-height;
+                                border-radius: Theme.radius;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                background: mem-touch.has-hover ? Theme.fill : Theme.surface;
+                                Text {
+                                    text: "Mem";
+                                    color: Theme.text-secondary;
+                                    font-size: 9px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                mem-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.read-memory(root.memory-draft); }
+                                }
+                            }
+                            Rectangle {
+                                width: 42px;
+                                height: Theme.control-height;
+                                border-radius: Theme.radius;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                background: asm-touch.has-hover ? Theme.fill : Theme.surface;
+                                Text {
+                                    text: "Asm";
+                                    color: Theme.text-secondary;
+                                    font-size: 9px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                asm-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.disassemble(root.memory-draft); }
                                 }
                             }
                         }

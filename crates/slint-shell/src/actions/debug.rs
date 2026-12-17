@@ -118,6 +118,77 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
+        app.on_debug_bp_edit(move |file, line, condition, hit, log| {
+            let mut s = state.borrow_mut();
+            let mut args = HashMap::new();
+            args.insert("path".to_string(), ArgValue::Path(file.to_string()));
+            args.insert("line".to_string(), ArgValue::Integer(line as i64));
+            args.insert("condition".to_string(), ArgValue::String(condition.to_string()));
+            args.insert("hit_condition".to_string(), ArgValue::String(hit.to_string()));
+            args.insert("log_message".to_string(), ArgValue::String(log.to_string()));
+            if let Err(e) = execute_command(&mut s.editor, "dbg-bp-edit", &args) {
+                s.message = e;
+            }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_debug_exception_filters(move |filters| {
+            let mut s = state.borrow_mut();
+            exec(
+                &mut s,
+                "dbg-exception-filters",
+                ("filters", ArgValue::String(filters.to_string())),
+            );
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_debug_console_eval(move || {
+            let Some(app) = weak.upgrade() else { return };
+            let expr = app.get_debug_console_draft().trim().to_string();
+            if expr.is_empty() {
+                return;
+            }
+            let mut s = state.borrow_mut();
+            exec(&mut s, "dbg-eval", ("expr", ArgValue::String(expr)));
+            app.set_debug_console_draft("".into());
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_debug_read_memory(move |addr| {
+            let mut s = state.borrow_mut();
+            exec(
+                &mut s,
+                "dbg-read-memory",
+                ("address", ArgValue::String(addr.to_string())),
+            );
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
+        app.on_debug_disassemble(move |addr| {
+            let mut s = state.borrow_mut();
+            exec(
+                &mut s,
+                "dbg-disassemble",
+                ("address", ArgValue::String(addr.to_string())),
+            );
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
         app.on_sidebar_resized(move |delta| {
             let mut s = state.borrow_mut();
             let rail = s.rail.clamp(0, 2) as usize;

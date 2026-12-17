@@ -288,6 +288,8 @@ fn all_breakpoints(ed: &Editor) -> Vec<DebugBpRow> {
             enabled: bp.enabled,
             verified: bp.verified,
             condition: bp.condition.clone().unwrap_or_default().into(),
+            hit_condition: bp.hit_condition.clone().unwrap_or_default().into(),
+            log_message: bp.log_message.clone().unwrap_or_default().into(),
         })
         .collect()
 }

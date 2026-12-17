@@ -37,6 +37,8 @@ export struct DebugBpRow {
     enabled: bool,
     verified: bool,
     condition: string,
+    hit-condition: string,
+    log-message: string,
 }
 
 export struct ConsoleRow {
@@ -250,10 +252,11 @@ export component BreakpointRow inherits Rectangle {
     callback toggled(string, int, bool);
     callback removed(string, int);
     callback opened(string, int);
+    callback edit-requested(string, int, string, string, string);
 
     height: Theme.row-height - 2px;
 
-    RowPill { width: 100%; height: 100%; hovered: touch.has-hover || remove-touch.has-hover; }
+    RowPill { width: 100%; height: 100%; hovered: touch.has-hover || edit-touch.has-hover || remove-touch.has-hover; }
 
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -319,12 +322,68 @@ export component BreakpointRow inherits Rectangle {
             }
         }
 
+        if bp.hit-condition != "" : Rectangle {
+            y: (parent.height - 16px) / 2;
+            width: min(hit-text.preferred-width + 10px, 54px);
+            height: 16px;
+            border-radius: Theme.radius;
+            background: Theme.accent.transparentize(0.86);
+            hit-text := Text {
+                width: parent.width - 8px;
+                x: 4px;
+                text: "#" + bp.hit-condition;
+                color: Theme.accent;
+                font-family: Theme.font-mono;
+                font-size: 9px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        if bp.log-message != "" : Rectangle {
+            y: (parent.height - 16px) / 2;
+            width: min(log-text.preferred-width + 10px, 64px);
+            height: 16px;
+            border-radius: Theme.radius;
+            background: Theme.success.transparentize(0.86);
+            log-text := Text {
+                width: parent.width - 8px;
+                x: 4px;
+                text: "log:" + bp.log-message;
+                color: Theme.success;
+                font-family: Theme.font-mono;
+                font-size: 9px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
         Rectangle {
             y: (parent.height - 18px) / 2;
             width: 18px;
             height: 18px;
             border-radius: Theme.radius;
-            visible: touch.has-hover || remove-touch.has-hover;
+            visible: touch.has-hover || edit-touch.has-hover || remove-touch.has-hover;
+            background: edit-touch.has-hover ? Theme.fill : transparent;
+            MIcon {
+                name: "ui/edit";
+                size: 11px;
+                tint: edit-touch.has-hover ? Theme.text-primary : Theme.text-faint;
+            }
+            edit-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.edit-requested(bp.file, bp.line-no, bp.condition, bp.hit-condition, bp.log-message);
+                }
+            }
+        }
+
+        Rectangle {
+            y: (parent.height - 18px) / 2;
+            width: 18px;
+            height: 18px;
+            border-radius: Theme.radius;
+            visible: touch.has-hover || edit-touch.has-hover || remove-touch.has-hover;
             background: remove-touch.has-hover ? Theme.fill : transparent;
             MIcon {
                 name: "ui/close";

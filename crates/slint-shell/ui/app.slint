@@ -223,6 +223,8 @@ export component AppWindow inherits Window {
     in property <[ConsoleRow]> debug-console;
     in property <int> debug-console-total: 0;
     in-out property <string> debug-watch-draft;
+    in-out property <string> debug-console-draft;
+    in-out property <string> debug-memory-draft;
 
     public function focus-editor() {
         editor-pane.focus-editor();
@@ -628,6 +630,11 @@ export component AppWindow inherits Window {
     callback debug-bp-toggle(string, int, bool);
     callback debug-bp-remove(string, int);
     callback debug-bp-open(string, int);
+    callback debug-bp-edit(string, int, string, string, string);
+    callback debug-exception-filters(string);
+    callback debug-console-eval();
+    callback debug-read-memory(string);
+    callback debug-disassemble(string);
     callback agent-toggle();
     callback agent-new-session();
     callback agent-submit();
@@ -1043,6 +1050,8 @@ export component AppWindow inherits Window {
                 console: root.debug-console;
                 console-total: root.debug-console-total;
                 watch-draft <=> root.debug-watch-draft;
+                console-draft <=> root.debug-console-draft;
+                memory-draft <=> root.debug-memory-draft;
                 command(cmd) => { root.debug-cmd(cmd); }
                 select-frame(id) => { root.debug-frame-selected(id); }
                 toggle-expand(r) => { root.debug-toggle-expand(r); }
@@ -1051,6 +1060,11 @@ export component AppWindow inherits Window {
                 bp-toggle(f, l, on) => { root.debug-bp-toggle(f, l, on); }
                 bp-remove(f, l) => { root.debug-bp-remove(f, l); }
                 bp-open(f, l) => { root.debug-bp-open(f, l); }
+                bp-edit(f, l, c, h, m) => { root.debug-bp-edit(f, l, c, h, m); }
+                exception-filters-changed(filters) => { root.debug-exception-filters(filters); }
+                console-eval() => { root.debug-console-eval(); }
+                read-memory(addr) => { root.debug-read-memory(addr); }
+                disassemble(addr) => { root.debug-disassemble(addr); }
             }
 
             if root.left-dock-panel-visible : DockArea {
