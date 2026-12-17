@@ -12,6 +12,8 @@
 
 mod document_symbols;
 mod event;
+pub mod extended;
+pub mod incremental;
 mod protocol;
 mod registry;
 mod semantic_tokens;
@@ -32,6 +34,12 @@ use crate::lsp_proto;
 
 pub use document_symbols::parse_document_symbols;
 pub use event::{DocumentSymbolItem, Event, EventSink};
+pub use extended::{
+    CodeLensItem, DocumentHighlight, HierarchyItem, TextRange, parse_code_lenses,
+    parse_document_highlights, parse_hierarchy_items, parse_linked_editing_ranges,
+    parse_selection_ranges,
+};
+pub use incremental::{TextChange, compute_incremental_change};
 pub use protocol::{
     all_locations, extract_hover_text, first_location, is_cancellation, parse_diagnostics,
 };
