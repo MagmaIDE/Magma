@@ -7,6 +7,7 @@ use std::path::Path;
 use project::{FileId, SearchScope, Vfs, WorkspaceSnapshot};
 
 use crate::builtin_indexers::StubEntry;
+use crate::import_paths::{path_matches_candidate, resolve_import_candidate_paths};
 use crate::workspace_index::WorkspaceIndex;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,61 +37,6 @@ pub struct ResolvedReference {
 
 fn is_ident_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
-}
-
-fn resolve_import_candidate_paths(from_path: &str, import_target: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let parent = Path::new(from_path).parent().unwrap_or_else(|| Path::new(""));
-
-    // TypeScript / JavaScript relative imports: "./foo", "../bar"
-    if import_target.starts_with('.') {
-        let joined = normalize_path(&parent.join(import_target));
-        for ext in ["", ".ts", ".tsx", ".js", ".jsx", "/index.ts", "/index.js"] {
-            out.push(format!("{joined}{ext}"));
-        }
-        return out;
-    }
-
-    // Rust module imports: "crate::a::b::Sym" or "super::b::Sym" or "self::b"
-    if import_target.contains("::") {
-        let segs: Vec<&str> = import_target.split("::").collect();
-        let mod_segs = match segs.first().copied() {
-            Some("crate") => &segs[1..],
-            Some("self") => &segs[1..],
-            Some("super") => &segs[1..],
-            _ => &segs[..],
-        };
-        for trim in [1usize, 0usize] {
-            if mod_segs.len() > trim {
-                let rel = mod_segs[..mod_segs.len() - trim].join("/");
-                out.push(format!("src/{rel}.rs"));
-                out.push(format!("src/{rel}/mod.rs"));
-                out.push(format!("{rel}.rs"));
-                out.push(format!("{rel}/mod.rs"));
-            }
-        }
-    }
-    out
-}
-
-fn normalize_path(path: &Path) -> String {
-    let mut stack: Vec<String> = Vec::new();
-    for comp in path.components() {
-        match comp {
-            std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => {
-                stack.pop();
-            }
-            std::path::Component::Normal(s) => stack.push(s.to_string_lossy().into_owned()),
-            std::path::Component::RootDir => stack.push("/".to_string()),
-            std::path::Component::Prefix(p) => stack.push(p.as_os_str().to_string_lossy().into_owned()),
-        }
-    }
-    if stack.first().map(String::as_str) == Some("/") {
-        format!("/{}", stack[1..].join("/"))
-    } else {
-        stack.join("/")
-    }
 }
 
 /// Resolve `ident` referenced from `from_file` without requiring an LSP server.
@@ -132,11 +78,9 @@ pub fn resolve_definition(
                 if let Some(fid) = vfs.id_of(&cand) {
                     imported_files.insert(fid);
                 } else {
-                    // Also match suffix for workspace-rooted paths like crates/foo/src/bar.rs
-                    let suffix = format!("/{cand}");
                     for (fid, _) in entries {
                         if let Some(p) = vfs.path_of(*fid)
-                            && (p == cand || p.ends_with(&suffix))
+                            && path_matches_candidate(p, &cand)
                         {
                             imported_files.insert(*fid);
                         }
