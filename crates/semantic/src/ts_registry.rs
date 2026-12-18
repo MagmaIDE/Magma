@@ -10,6 +10,8 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use streaming_iterator::StreamingIterator;
 
+pub use crate::ts_wasm::{load_grammar_from_wasm, load_grammar_from_wasm_bytes, new_parser_for};
+
 pub static TS_LANGUAGES: Mutex<Option<HashMap<String, tree_sitter::Language>>> = Mutex::new(None);
 
 /// Compiled queries, keyed by (language, query source).  Compiling a
@@ -65,8 +67,7 @@ pub fn validate_query(lang_name: &str, query_src: &str) -> Result<(), String> {
 pub fn parse_text(lang_name: &str, text: &str) -> Option<Vec<String>> {
     with_language_map(|map| {
         let language = map.get(lang_name)?;
-        let mut parser = tree_sitter::Parser::new();
-        parser.set_language(language).ok()?;
+        let mut parser = new_parser_for(language).ok()?;
         let tree = parser.parse(text.as_bytes(), None)?;
         let root = tree.root_node();
         let mut errors = Vec::new();
@@ -104,8 +105,7 @@ pub fn run_query(
 ) -> Option<Vec<(usize, usize, String)>> {
     let language = with_language_map(|map| map.get(lang_name).cloned())?;
     let query = compiled_query(&language, lang_name, query_src)?;
-    let mut parser = tree_sitter::Parser::new();
-    parser.set_language(&language).ok()?;
+    let mut parser = new_parser_for(&language).ok()?;
     let tree = parser.parse(text.as_bytes(), None)?;
     Some(query_tree(&query, &tree, text.as_bytes()))
 }
@@ -178,8 +178,7 @@ fn query_tree(
 pub fn parse_tree(lang_name: &str, text: &str) -> Option<tree_sitter::Tree> {
     with_language_map(|map| {
         let language = map.get(lang_name)?;
-        let mut parser = tree_sitter::Parser::new();
-        parser.set_language(language).ok()?;
+        let mut parser = new_parser_for(language).ok()?;
         parser.parse(text, None)
     })
 }
@@ -206,8 +205,7 @@ pub fn parse_rope_cancellable(
 ) -> Option<tree_sitter::Tree> {
     with_language_map(|map| {
         let language = map.get(lang_name)?;
-        let mut parser = tree_sitter::Parser::new();
-        parser.set_language(language).ok()?;
+        let mut parser = new_parser_for(language).ok()?;
         let mut progress = |_: &tree_sitter::ParseState| {
             if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
                 std::ops::ControlFlow::Break(())
@@ -254,8 +252,7 @@ pub fn highlight_incremental(
 ) -> Option<(Vec<(usize, usize, String)>, TsTreeState)> {
     let language = with_language_map(|map| map.get(lang_name).cloned())?;
     let query = compiled_query(&language, lang_name, query_src)?;
-    let mut parser = tree_sitter::Parser::new();
-    parser.set_language(&language).ok()?;
+    let mut parser = new_parser_for(&language).ok()?;
 
     let old_tree = old.map(|mut state| {
         for e in edits {
@@ -297,6 +294,9 @@ pub fn load_grammar_from_lib(
     lang_name: &str,
     symbol: Option<&str>,
 ) -> Result<tree_sitter::Language, String> {
+    if path.ends_with(".wasm") {
+        return load_grammar_from_wasm(path, lang_name, symbol);
+    }
     let lib = unsafe { libloading::Library::new(path) }
         .map_err(|e| format!("cannot open shared library: {}", e))?;
 

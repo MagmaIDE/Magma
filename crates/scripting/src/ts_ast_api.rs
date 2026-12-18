@@ -63,8 +63,7 @@ fn collect_syntax_errors(node: tree_sitter::Node<'_>, out: &mut Vec<SyntaxErr>) 
 
 fn parse_with_lang(lang_name: &str, text: &str) -> Option<tree_sitter::Tree> {
     let language = ts_registry::with_language_map(|map| map.get(lang_name).cloned())?;
-    let mut parser = tree_sitter::Parser::new();
-    parser.set_language(&language).ok()?;
+    let mut parser = ts_registry::new_parser_for(&language).ok()?;
     parser.parse(text.as_bytes(), None)
 }
 

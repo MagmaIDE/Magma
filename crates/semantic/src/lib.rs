@@ -27,6 +27,7 @@ pub mod symbol_index;
 pub mod treesitter_provider;
 pub mod ts_injections;
 pub mod ts_registry;
+pub mod ts_wasm;
 
 /// LSP wire protocol — framing and JSON-RPC shaping.
 pub mod lsp_proto;

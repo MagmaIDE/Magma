@@ -1284,7 +1284,7 @@ Run registered task-output parsers against `ctx` (`{:name :command :args :exit-c
 
 ### `(ts/load-grammar path name)` → true
 
-Load a tree-sitter grammar from a shared library and register it under `name`.
+Load a tree-sitter grammar from a portable `.wasm` module or native shared library and register it under `name`.
 The library must export `tree_sitter_<name>` (dashes become underscores), the
 generic `tree_sitter_language`, or the symbol named by the registering
 language spec's `:grammar-symbol`.  The grammar is ABI-validated on load; an
