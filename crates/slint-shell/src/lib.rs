@@ -456,6 +456,7 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
     // open, the editor otherwise.  Opening a project maps the editor window
     // at full size and closes the launcher — no window is ever resized, so
     // an open never flashes a partial-size app.
+    let _window_guard = actions::window::register_current_window();
     let launcher = {
         let mut s = state.borrow_mut();
         s.launcher_visible = s.editor.project_manager.project.root.is_none();

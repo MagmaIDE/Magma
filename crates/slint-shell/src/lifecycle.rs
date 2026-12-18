@@ -28,6 +28,14 @@ pub(crate) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
         }
         workspace::persist_session(&s.editor);
         workspace::close_editor_session(&mut s.editor);
+        // Only return to the Welcome launcher when this is the last open
+        // Magma window; otherwise close this window/process directly.
+        if crate::actions::window::has_other_live_windows() {
+            crate::actions::window::unregister_current_window();
+            s.editor.running = false;
+            logging::LogErr::log_err(slint::quit_event_loop());
+            return CloseRequestResponse::HideWindow;
+        }
         // Refresh maps the launcher before the editor window hides: the
         // event loop quits as soon as no window is visible.
         sync::refresh(&weak_app, &mut s);
