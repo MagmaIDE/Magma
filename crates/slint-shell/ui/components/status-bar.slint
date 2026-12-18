@@ -84,12 +84,14 @@ export component StatusBar inherits Rectangle {
     in property <bool> message-error: false;
     in property <string> branch;
     in property <string> remote-label;
+    in property <string> coverage-label;
     in property <string> position;
     in property <string> mode;
     in property <string> encoding: "UTF-8";
     callback file-clicked();
     callback branch-clicked();
     callback remote-clicked();
+    callback coverage-clicked();
     callback position-clicked();
 
     height: Theme.status-height;
@@ -196,6 +198,15 @@ export component StatusBar inherits Rectangle {
             }
         }
         if root.progress-tasks.length > 0 : StatusDivider { }
+
+        if root.coverage-label != "" : StatusPill {
+            label: root.coverage-label;
+            tint: Theme.success;
+            badge: true;
+            clickable: true;
+            clicked => { root.coverage-clicked(); }
+        }
+        if root.coverage-label != "" : StatusDivider { }
 
         StatusPill {
             label: root.position;

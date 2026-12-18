@@ -101,6 +101,10 @@ pub fn menu_items(title: &'static str) -> Vec<MenuItem> {
             ("Refresh Version Control", "vc-refresh"),
             ("3-Way Merge Conflicts…", "dialog:merge"),
             ("Interactive Rebase…", "dialog:rebase"),
+            ("", ""),
+            ("Profiler & Flamegraph…", "dialog:profiler"),
+            ("Code Coverage…", "dialog:coverage"),
+            ("Clear Coverage", "coverage-clear"),
         ],
     };
     rows.iter()

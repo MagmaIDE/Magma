@@ -49,6 +49,7 @@ import { SettingsView, SettingsRow, PluginRow, KeybindRow } from "views/settings
 import { RunConfigView, RunConfigItem, RunConfigOptionRow } from "views/run-config-view.slint";
 import { RemoteDialog, RemoteTargetRow } from "views/remote-dialog.slint";
 import { MergeRebaseView, MergeHunkRow, RebaseCommitRow } from "views/merge-rebase-view.slint";
+import { ProfilerView, HotspotRow, CoverageFileRow } from "views/profiler-view.slint";
 import { GalleryView, GalleryRow } from "views/icon-gallery-view.slint";
 import { PickerView, PickerRow } from "views/picker-view.slint";
 import { QuitView } from "views/quit-view.slint";
@@ -362,6 +363,14 @@ export component AppWindow inherits Window {
     in property <[RebaseCommitRow]> rebase-rows;
     in-out property <string> rebase-onto: "HEAD~5";
     in property <string> merge-rebase-note;
+    in property <string> status-coverage;
+    in property <bool> profiler-visible: false;
+    in-out property <int> profiler-tab: 0;
+    in property <string> profiler-header;
+    in property <[HotspotRow]> profiler-hotspots;
+    in property <string> profiler-coverage-header;
+    in property <[CoverageFileRow]> profiler-coverage-files;
+    in property <string> profiler-note;
     in property <string> status-position;
     in property <string> status-mode;
     in property <string> status-encoding: "UTF-8";
@@ -647,6 +656,11 @@ export component AppWindow inherits Window {
     callback rebase-move(int, int);
     callback rebase-apply(string);
     callback merge-rebase-close();
+    callback coverage-open();
+    callback profiler-load-profile();
+    callback profiler-load-coverage();
+    callback profiler-clear-coverage();
+    callback profiler-close();
     callback find-bar-close();
     callback context-command(string);
     callback context-dismissed();
@@ -852,6 +866,10 @@ export component AppWindow inherits Window {
             MenuItem { title: "Refresh Version Control"; activated => { root.command("vc-refresh"); } }
             MenuItem { title: "3-Way Merge Conflicts…"; activated => { root.command("dialog:merge"); } }
             MenuItem { title: "Interactive Rebase…"; activated => { root.command("dialog:rebase"); } }
+            MenuSeparator {}
+            MenuItem { title: "Profiler & Flamegraph…"; activated => { root.command("dialog:profiler"); } }
+            MenuItem { title: "Code Coverage…"; activated => { root.command("dialog:coverage"); } }
+            MenuItem { title: "Clear Coverage"; activated => { root.command("coverage-clear"); } }
         }
     }
 
@@ -1717,12 +1735,14 @@ export component AppWindow inherits Window {
             message-error: root.status-error;
             branch: root.status-branch;
             remote-label: root.status-remote;
+            coverage-label: root.status-coverage;
             position: root.status-position;
             mode: root.status-mode;
             encoding: root.status-encoding;
             file-clicked => { root.copy-file-path(); }
             branch-clicked => { root.command("gui-branches"); }
             remote-clicked => { root.remote-open(); }
+            coverage-clicked => { root.coverage-open(); }
             position-clicked => { root.command("gui-goto-line"); }
         }
     }
@@ -1975,6 +1995,19 @@ export component AppWindow inherits Window {
         rebase-move(f, t) => { root.rebase-move(f, t); }
         rebase-apply(o) => { root.rebase-apply(o); }
         close => { root.merge-rebase-close(); }
+    }
+
+    if root.profiler-visible : ProfilerView {
+        active-tab <=> root.profiler-tab;
+        profile-header: root.profiler-header;
+        hotspots: root.profiler-hotspots;
+        coverage-header: root.profiler-coverage-header;
+        coverage-files: root.profiler-coverage-files;
+        status-note: root.profiler-note;
+        load-profile => { root.profiler-load-profile(); }
+        load-coverage => { root.profiler-load-coverage(); }
+        clear-coverage => { root.profiler-clear-coverage(); }
+        close => { root.profiler-close(); }
     }
 
     if root.refactor-preview-visible : RefactorPreviewView {

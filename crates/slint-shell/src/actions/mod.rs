@@ -26,6 +26,7 @@ mod navigation;
 pub(crate) mod picker;
 pub(crate) mod plugins;
 mod preview;
+pub(crate) mod profiler;
 pub(crate) mod remote;
 pub(crate) mod run_config;
 pub(crate) mod settings;
@@ -56,6 +57,7 @@ pub(crate) fn install(app: &crate::AppWindow, state: Rc<RefCell<AppState>>) {
     containers::install(app, Rc::clone(&state));
     remote::install(app, Rc::clone(&state));
     merge_rebase::install(app, Rc::clone(&state));
+    profiler::install(app, Rc::clone(&state));
     run_config::install(app, Rc::clone(&state));
     debug::install(app, Rc::clone(&state));
     agent::install(app, Rc::clone(&state));
