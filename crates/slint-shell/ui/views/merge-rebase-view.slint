@@ -1,0 +1,283 @@
+import { Theme } from "../theme.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Field } from "../components/controls.slint";
+
+export struct MergeHunkRow {
+    index: int,
+    line-range: string,
+    ours-label: string,
+    theirs-label: string,
+    ours: string,
+    base: string,
+    theirs: string,
+    has-base: bool,
+}
+
+export struct RebaseCommitRow {
+    index: int,
+    action: string,
+    sha: string,
+    subject: string,
+}
+
+component ActionPill inherits Rectangle {
+    in property <string> label;
+    in property <color> tint: Theme.text-primary;
+    callback clicked();
+
+    height: 22px;
+    width: txt.preferred-width + 14px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: ta.has-hover ? Theme.fill : Theme.surface;
+
+    txt := Text {
+        text: root.label;
+        color: root.tint;
+        font-size: 10px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component MergeRebaseView inherits Rectangle {
+    in-out property <int> active-tab: 0; // 0 = 3-Way Merge, 1 = Interactive Rebase
+    in property <[MergeHunkRow]> hunks;
+    in property <[RebaseCommitRow]> rebase-rows;
+    in-out property <string> rebase-onto: "HEAD~5";
+    in property <string> status-note;
+
+    callback resolve-hunk(int, string);
+    callback rebase-load(string);
+    callback rebase-cycle-action(int);
+    callback rebase-move(int, int);
+    callback rebase-apply(string);
+    callback close();
+
+    background: #00000080;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: min(parent.width - 64px, 820px);
+        height: min(parent.height - 64px, 560px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.surface-panel;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000077;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                ActionPill {
+                    label: "3-Way Merge (" + root.hunks.length + ")";
+                    tint: root.active-tab == 0 ? Theme.accent : Theme.text-muted;
+                    clicked => { root.active-tab = 0; }
+                }
+                ActionPill {
+                    label: "Interactive Rebase";
+                    tint: root.active-tab == 1 ? Theme.accent : Theme.text-muted;
+                    clicked => { root.active-tab = 1; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if root.active-tab == 0 && root.hunks.length > 0 : HorizontalLayout {
+                    spacing: 4px;
+                    ActionPill { label: "All Ours"; tint: Theme.success; clicked => { root.resolve-hunk(-1, "ours"); } }
+                    ActionPill { label: "All Theirs"; tint: Theme.accent; clicked => { root.resolve-hunk(-1, "theirs"); } }
+                    ActionPill { label: "All Both"; clicked => { root.resolve-hunk(-1, "both"); } }
+                }
+                ActionPill { label: "Close"; clicked => { root.close(); } }
+            }
+
+            if root.status-note != "" : Text {
+                text: root.status-note;
+                color: Theme.text-muted;
+                font-size: Theme.font-small;
+            }
+
+            // ── Tab 0: Visual 3-Way Merge Conflict Editor ────────────────
+            if root.active-tab == 0 : Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.surface;
+
+                if root.hunks.length == 0 : Text {
+                    text: "No merge conflict markers in the focused buffer.";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-ui;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                if root.hunks.length > 0 : ScrollView {
+                    width: 100%;
+                    height: 100%;
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 10px;
+                        alignment: start;
+
+                        for h in root.hunks : Rectangle {
+                            border-radius: Theme.radius;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            background: Theme.surface-panel;
+
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 6px;
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: "Conflict #" + (h.index + 1) + " · " + h.line-range;
+                                        color: Theme.warning;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    ActionPill { label: "Accept Ours"; tint: Theme.success; clicked => { root.resolve-hunk(h.index, "ours"); } }
+                                    ActionPill { label: "Accept Theirs"; tint: Theme.accent; clicked => { root.resolve-hunk(h.index, "theirs"); } }
+                                    ActionPill { label: "Accept Both"; clicked => { root.resolve-hunk(h.index, "both"); } }
+                                    if h.has-base : ActionPill { label: "Base"; clicked => { root.resolve-hunk(h.index, "base"); } }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        border-radius: Theme.radius;
+                                        background: Theme.surface;
+                                        VerticalLayout {
+                                            padding: 6px;
+                                            spacing: 2px;
+                                            Text { text: "Ours (" + h.ours-label + ")"; color: Theme.success; font-size: 9px; font-weight: 600; }
+                                            Text { text: h.ours; color: Theme.text-primary; font-family: Theme.font-mono; font-size: 10px; wrap: word-wrap; }
+                                        }
+                                    }
+                                    if h.has-base : Rectangle {
+                                        horizontal-stretch: 1;
+                                        border-radius: Theme.radius;
+                                        background: Theme.surface;
+                                        VerticalLayout {
+                                            padding: 6px;
+                                            spacing: 2px;
+                                            Text { text: "Base"; color: Theme.text-muted; font-size: 9px; font-weight: 600; }
+                                            Text { text: h.base; color: Theme.text-secondary; font-family: Theme.font-mono; font-size: 10px; wrap: word-wrap; }
+                                        }
+                                    }
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        border-radius: Theme.radius;
+                                        background: Theme.surface;
+                                        VerticalLayout {
+                                            padding: 6px;
+                                            spacing: 2px;
+                                            Text { text: "Theirs (" + h.theirs-label + ")"; color: Theme.accent; font-size: 9px; font-weight: 600; }
+                                            Text { text: h.theirs; color: Theme.text-primary; font-family: Theme.font-mono; font-size: 10px; wrap: word-wrap; }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Tab 1: Interactive Rebase Planner ────────────────────────
+            if root.active-tab == 1 : VerticalLayout {
+                vertical-stretch: 1;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Field {
+                        horizontal-stretch: 1;
+                        placeholder: "Base ref (e.g. main, HEAD~5)";
+                        font-size: 11px;
+                        text <=> root.rebase-onto;
+                        accepted => { root.rebase-load(root.rebase-onto); }
+                    }
+                    ActionPill { label: "Load Commits"; clicked => { root.rebase-load(root.rebase-onto); } }
+                    ActionPill { label: "Execute Rebase"; tint: Theme.accent; clicked => { root.rebase-apply(root.rebase-onto); } }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.surface;
+
+                    if root.rebase-rows.length == 0 : Text {
+                        text: "Click 'Load Commits' to inspect and reorder commits for interactive rebase.";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-small;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    if root.rebase-rows.length > 0 : ScrollView {
+                        width: 100%;
+                        height: 100%;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 4px;
+                            alignment: start;
+
+                            for r in root.rebase-rows : HorizontalLayout {
+                                height: 26px;
+                                spacing: 6px;
+                                ActionPill {
+                                    label: r.action;
+                                    tint: r.action == "drop" ? Theme.danger
+                                        : r.action == "squash" || r.action == "fixup" ? Theme.warning
+                                        : Theme.accent;
+                                    clicked => { root.rebase-cycle-action(r.index); }
+                                }
+                                Text {
+                                    text: r.sha;
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-mono;
+                                    font-size: 10px;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: r.subject;
+                                    color: Theme.text-primary;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                ActionPill { label: "↑"; clicked => { root.rebase-move(r.index, r.index - 1); } }
+                                ActionPill { label: "↓"; clicked => { root.rebase-move(r.index, r.index + 1); } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

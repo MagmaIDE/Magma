@@ -402,6 +402,7 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
     app.set_find_bar_case_sensitive(state.find_case_sensitive);
     app.set_find_bar_whole_word(state.find_whole_word);
     crate::actions::remote::sync(&app, state);
+    crate::actions::merge_rebase::sync(&app, state);
     app.set_context_menu_visible(state.context_menu.is_some());
 
     state.editor.chrome.file_conflicts.retain(|c| {

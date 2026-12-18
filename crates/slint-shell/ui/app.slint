@@ -48,6 +48,7 @@ import { PickerChoice } from "components/agent-composer.slint";
 import { SettingsView, SettingsRow, PluginRow, KeybindRow } from "views/settings-view.slint";
 import { RunConfigView, RunConfigItem, RunConfigOptionRow } from "views/run-config-view.slint";
 import { RemoteDialog, RemoteTargetRow } from "views/remote-dialog.slint";
+import { MergeRebaseView, MergeHunkRow, RebaseCommitRow } from "views/merge-rebase-view.slint";
 import { GalleryView, GalleryRow } from "views/icon-gallery-view.slint";
 import { PickerView, PickerRow } from "views/picker-view.slint";
 import { QuitView } from "views/quit-view.slint";
@@ -355,6 +356,12 @@ export component AppWindow inherits Window {
     in property <string> remote-active-label;
     in-out property <string> remote-uri-draft;
     in property <string> remote-status-note;
+    in property <bool> merge-rebase-visible: false;
+    in-out property <int> merge-rebase-tab: 0;
+    in property <[MergeHunkRow]> merge-hunks;
+    in property <[RebaseCommitRow]> rebase-rows;
+    in-out property <string> rebase-onto: "HEAD~5";
+    in property <string> merge-rebase-note;
     in property <string> status-position;
     in property <string> status-mode;
     in property <string> status-encoding: "UTF-8";
@@ -634,6 +641,12 @@ export component AppWindow inherits Window {
     callback remote-detect-devcontainer();
     callback remote-disconnect(string);
     callback remote-close();
+    callback merge-resolve-hunk(int, string);
+    callback rebase-load(string);
+    callback rebase-cycle-action(int);
+    callback rebase-move(int, int);
+    callback rebase-apply(string);
+    callback merge-rebase-close();
     callback find-bar-close();
     callback context-command(string);
     callback context-dismissed();
@@ -837,6 +850,8 @@ export component AppWindow inherits Window {
             MenuItem { title: "Edit Configurations…"; activated => { root.command("dialog:run-configs"); } }
             MenuSeparator {}
             MenuItem { title: "Refresh Version Control"; activated => { root.command("vc-refresh"); } }
+            MenuItem { title: "3-Way Merge Conflicts…"; activated => { root.command("dialog:merge"); } }
+            MenuItem { title: "Interactive Rebase…"; activated => { root.command("dialog:rebase"); } }
         }
     }
 
@@ -1946,6 +1961,20 @@ export component AppWindow inherits Window {
         detect-devcontainer => { root.remote-detect-devcontainer(); }
         disconnect(id) => { root.remote-disconnect(id); }
         close => { root.remote-close(); }
+    }
+
+    if root.merge-rebase-visible : MergeRebaseView {
+        active-tab <=> root.merge-rebase-tab;
+        hunks: root.merge-hunks;
+        rebase-rows: root.rebase-rows;
+        rebase-onto <=> root.rebase-onto;
+        status-note: root.merge-rebase-note;
+        resolve-hunk(h, c) => { root.merge-resolve-hunk(h, c); }
+        rebase-load(o) => { root.rebase-load(o); }
+        rebase-cycle-action(i) => { root.rebase-cycle-action(i); }
+        rebase-move(f, t) => { root.rebase-move(f, t); }
+        rebase-apply(o) => { root.rebase-apply(o); }
+        close => { root.merge-rebase-close(); }
     }
 
     if root.refactor-preview-visible : RefactorPreviewView {

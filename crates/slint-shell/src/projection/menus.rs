@@ -99,6 +99,8 @@ pub fn menu_items(title: &'static str) -> Vec<MenuItem> {
             ("Edit Configurations…", "dialog:run-configs"),
             ("", ""),
             ("Refresh Version Control", "vc-refresh"),
+            ("3-Way Merge Conflicts…", "dialog:merge"),
+            ("Interactive Rebase…", "dialog:rebase"),
         ],
     };
     rows.iter()

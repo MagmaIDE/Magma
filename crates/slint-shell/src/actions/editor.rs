@@ -470,6 +470,12 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 "dialog:remote" => {
                     crate::actions::remote::open(&mut s);
                 }
+                "dialog:merge" => {
+                    crate::actions::merge_rebase::open(&mut s, 0);
+                }
+                "dialog:rebase" => {
+                    crate::actions::merge_rebase::open(&mut s, 1);
+                }
                 c if c.starts_with("settings:") || c.starts_with("dialog:") => {
                     settings::command(&weak, &mut s, &command);
                 }

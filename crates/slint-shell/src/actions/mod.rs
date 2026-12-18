@@ -21,6 +21,7 @@ mod editor_scrollbar;
 pub(crate) mod find_bar;
 pub(crate) mod fonts;
 pub(crate) mod gallery;
+pub(crate) mod merge_rebase;
 mod navigation;
 pub(crate) mod picker;
 pub(crate) mod plugins;
@@ -54,6 +55,7 @@ pub(crate) fn install(app: &crate::AppWindow, state: Rc<RefCell<AppState>>) {
     build_tools::install(app, Rc::clone(&state));
     containers::install(app, Rc::clone(&state));
     remote::install(app, Rc::clone(&state));
+    merge_rebase::install(app, Rc::clone(&state));
     run_config::install(app, Rc::clone(&state));
     debug::install(app, Rc::clone(&state));
     agent::install(app, Rc::clone(&state));
