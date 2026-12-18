@@ -77,18 +77,26 @@ pub struct DiskFileSystem;
 /// file at `path`.
 pub fn atomic_write(path: &str, content: &str) -> Result<(), FsError> {
     use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
     let target = Path::new(path);
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let tmp = format!("{}.magma-tmp-{}", path, std::process::id());
-    {
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = format!("{}.magma-tmp-{}-{}", path, std::process::id(), seq);
+    let write_res = (|| -> std::io::Result<()> {
         let mut f = std::fs::File::create(&tmp)?;
         f.write_all(content.as_bytes())?;
         f.sync_all()?;
+        std::fs::rename(&tmp, target)
+    })();
+    if let Err(err) = write_res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err.into());
     }
-    std::fs::rename(&tmp, target)?;
     #[cfg(unix)]
     if let Some(parent) = target.parent()
         && let Ok(dir) = std::fs::File::open(parent)

@@ -130,6 +130,7 @@ pub fn collect_from(crash_root: &Path) -> Vec<RecoverableSession> {
     let mut sessions: Vec<(PathBuf, std::time::SystemTime)> = entries
         .flatten()
         .filter(|e| e.path().is_dir())
+        .filter(|e| !session_pid(&e.path()).is_some_and(is_process_alive))
         .filter_map(|e| {
             let meta = e.metadata().ok()?;
             Some((e.path(), meta.modified().ok()?))
@@ -189,4 +190,31 @@ fn read_manifest(dir: &Path) -> Vec<serde_json::Value> {
         .ok()
         .and_then(|s| serde_json::from_str::<Vec<serde_json::Value>>(&s).ok())
         .unwrap_or_default()
+}
+
+fn session_pid(dir: &Path) -> Option<u32> {
+    let name = dir.file_name()?.to_str()?;
+    let (_, pid_str) = name.rsplit_once('-')?;
+    pid_str.parse::<u32>().ok().filter(|&pid| pid > 0)
+}
+
+#[cfg(unix)]
+fn is_process_alive(pid: u32) -> bool {
+    unsafe extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    let Ok(pid_i32) = i32::try_from(pid) else {
+        return false;
+    };
+    if unsafe { kill(pid_i32, 0) } == 0 {
+        return true;
+    }
+    // EPERM means the process exists under another UID; ESRCH means dead.
+    const EPERM: i32 = 1;
+    std::io::Error::last_os_error().raw_os_error() == Some(EPERM)
+}
+
+#[cfg(not(unix))]
+fn is_process_alive(pid: u32) -> bool {
+    pid == std::process::id()
 }

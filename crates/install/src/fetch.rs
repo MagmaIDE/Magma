@@ -33,7 +33,11 @@ pub fn fetch_to_file(
         .unwrap_or(0);
     let mut reader = resp.into_reader().take(1024 * 1024 * 1024);
 
-    let tmp = dest.with_extension("magma-part");
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = dest.with_extension(format!("magma-part-{}-{seq}", std::process::id()));
     let mut out =
         fs::File::create(&tmp).map_err(|e| format!("cannot create {}: {e}", tmp.display()))?;
     let mut done: u64 = 0;

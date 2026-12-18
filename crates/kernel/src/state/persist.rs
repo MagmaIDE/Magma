@@ -76,12 +76,27 @@ pub fn load_command_history() -> Vec<String> {
     }
 }
 
-/// Save command history to `~/.magma/history` (last 500 entries).
+/// Save command history to `~/.magma/history` (last 500 entries), preserving
+/// entries written by other Magma windows since this window loaded it.
 pub fn save_command_history(history: &[String]) {
     let path = state_dir().join(HISTORY_FILE);
-    let max = history.len().min(500);
-    let content = history[history.len() - max..].join("\n");
+    let merged = merge_command_history(&load_command_history(), history);
+    let content = merged.join("\n");
     write_logged(&path, &content);
+}
+
+/// Merge on-disk history with this window's in-memory history (last 500).
+pub fn merge_command_history(disk: &[String], local: &[String]) -> Vec<String> {
+    let mut merged: Vec<String> = disk.to_vec();
+    for entry in local {
+        if !entry.is_empty() && !merged.iter().any(|existing| existing == entry) {
+            merged.push(entry.clone());
+        }
+    }
+    if merged.len() > 500 {
+        merged.drain(0..merged.len() - 500);
+    }
+    merged
 }
 
 // ── Marks persistence ────────────────────────────────────────────────
@@ -160,6 +175,32 @@ pub fn save_recent_projects(projects: &[String]) {
     write_logged(&path, projects.join("\n"));
 }
 
+/// Merge on-disk recent projects with this window's list, optionally placing
+/// `front` at the head (MRU first, deduplicated, capped at 50).
+pub fn merge_recent_projects(
+    disk: &[String],
+    local: &[String],
+    front: Option<&str>,
+) -> Vec<String> {
+    let mut merged = Vec::new();
+    let mut push_unique = |p: &str| {
+        if !p.is_empty() && !merged.iter().any(|existing: &String| existing == p) {
+            merged.push(p.to_string());
+        }
+    };
+    if let Some(p) = front {
+        push_unique(p);
+    }
+    for p in disk {
+        push_unique(p);
+    }
+    for p in local {
+        push_unique(p);
+    }
+    merged.truncate(50);
+    merged
+}
+
 /// The most recently opened project that still exists on disk — the one to
 /// reopen at startup, skipping any paths that have since been moved or deleted.
 pub fn most_recent_existing_project(projects: &[String]) -> Option<String> {
@@ -167,4 +208,25 @@ pub fn most_recent_existing_project(projects: &[String]) -> Option<String> {
         .iter()
         .find(|p| std::path::Path::new(p).is_dir())
         .cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_recent_projects_preserves_other_windows_entries() {
+        let disk = vec!["/proj/b".to_string(), "/proj/a".to_string()];
+        let local = vec!["/proj/a".to_string()];
+        let merged = merge_recent_projects(&disk, &local, Some("/proj/c"));
+        assert_eq!(merged, vec!["/proj/c", "/proj/b", "/proj/a"]);
+    }
+
+    #[test]
+    fn merge_command_history_preserves_other_windows_commands() {
+        let disk = vec!["open-file".to_string(), "vc-status".to_string()];
+        let local = vec!["open-file".to_string(), "save-buffer".to_string()];
+        let merged = merge_command_history(&disk, &local);
+        assert_eq!(merged, vec!["open-file", "vc-status", "save-buffer"]);
+    }
 }

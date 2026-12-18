@@ -383,19 +383,27 @@ pub fn open_root(editor: &mut crate::state::Editor, path: &str) -> Result<(), St
 }
 
 /// Move `path` to the front of the recent list (deduped, capped at 50)
-/// and persist it.
+/// and persist it, merging entries written by other windows.
 pub fn push_recent(editor: &mut crate::state::Editor, path: &str) {
-    editor.project_manager.recent_projects.retain(|p| p != path);
-    editor
-        .project_manager
-        .recent_projects
-        .insert(0, path.to_string());
-    editor.project_manager.recent_projects.truncate(50);
+    let disk = crate::state::persist::load_recent_projects();
+    editor.project_manager.recent_projects = crate::state::persist::merge_recent_projects(
+        &disk,
+        &editor.project_manager.recent_projects,
+        Some(path),
+    );
     crate::state::persist::save_recent_projects(&editor.project_manager.recent_projects);
 }
 
-/// Remove `path` from the recent list and persist.
+/// Remove `path` from the recent list and persist, preserving entries
+/// written by other windows.
 pub fn remove_recent(editor: &mut crate::state::Editor, path: &str) {
-    editor.project_manager.recent_projects.retain(|p| p != path);
+    let disk = crate::state::persist::load_recent_projects();
+    let mut merged = crate::state::persist::merge_recent_projects(
+        &disk,
+        &editor.project_manager.recent_projects,
+        None,
+    );
+    merged.retain(|p| p != path);
+    editor.project_manager.recent_projects = merged;
     crate::state::persist::save_recent_projects(&editor.project_manager.recent_projects);
 }

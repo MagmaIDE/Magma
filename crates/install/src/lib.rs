@@ -109,7 +109,11 @@ pub fn install(
     if cached.is_file() {
         return Ok(cached);
     }
-    let payload_dir = dest_dir.with_extension("magma-fetch");
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static FETCH_SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = FETCH_SEQ.fetch_add(1, Ordering::Relaxed);
+    let payload_dir = dest_dir.with_extension(format!("magma-fetch-{}-{seq}", std::process::id()));
     fs::create_dir_all(&payload_dir)
         .map_err(|e| format!("cannot create {}: {e}", payload_dir.display()))?;
     let payload = payload_dir.join("payload");

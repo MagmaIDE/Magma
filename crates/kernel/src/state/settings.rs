@@ -188,7 +188,16 @@ pub fn save_settings_to(dir: &Path, ed: &super::Editor) {
 /// Secrets sit in the same directory; write atomically (temp + fsync + rename)
 /// and keep owner-only permissions where the OS supports mode bits.
 pub(crate) fn write_private(path: &Path, content: &str) {
-    let tmp = path.with_extension("json.tmp");
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = PathBuf::from(format!(
+        "{}.magma-tmp-{}-{}",
+        path.display(),
+        std::process::id(),
+        seq
+    ));
     #[cfg(unix)]
     {
         use std::io::Write as _;

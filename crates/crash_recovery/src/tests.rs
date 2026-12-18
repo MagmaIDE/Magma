@@ -148,3 +148,30 @@ fn new_session_dir_lives_under_the_given_state_dir() {
     );
     assert!(new_session_dir(Path::new("/other")).starts_with("/other/crash"));
 }
+
+#[test]
+fn live_window_session_is_skipped_and_never_pruned() {
+    let root = temp_root("live-pid");
+    let live_dir = root.join(format!("1000-{}", std::process::id()));
+    write_snapshot(&live_dir, "unsaved.rs", Some("/proj-a/unsaved.rs"), "wip");
+    std::thread::sleep(std::time::Duration::from_millis(5));
+
+    for i in 0..(MAX_SESSIONS + 2) {
+        let dead = root.join(format!("200{i}-99999999"));
+        write_snapshot(&dead, &format!("dead{i}.rs"), None, "old");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+
+    let sessions = collect_from(&root);
+    assert_eq!(sessions.len(), MAX_SESSIONS);
+    assert!(
+        sessions.iter().all(|s| s.dir != live_dir),
+        "live window's unsaved snapshots must not be recovered by another window"
+    );
+    assert!(
+        live_dir.exists(),
+        "pruning dead sessions must never delete a live window's crash directory"
+    );
+    assert_eq!(read_snapshots(&live_dir).len(), 1);
+    let _ = std::fs::remove_dir_all(&root);
+}

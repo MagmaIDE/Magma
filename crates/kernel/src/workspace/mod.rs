@@ -122,6 +122,14 @@ pub fn close_editor_session(ed: &mut Editor) {
     ed.io.terminals.close_all();
     ed.debug.disconnect_all();
     logging::LogErr::log_err(ed.index.flush());
+    let disk_recents = crate::state::persist::load_recent_projects();
+    if !disk_recents.is_empty() {
+        ed.project_manager.recent_projects = crate::state::persist::merge_recent_projects(
+            &disk_recents,
+            &ed.project_manager.recent_projects,
+            None,
+        );
+    }
 }
 
 /// Persist history + marks on shutdown; the project session joins them when
