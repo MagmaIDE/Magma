@@ -368,3 +368,122 @@ fn main() {
         );
     });
 }
+
+#[test]
+fn real_rust_plugin_enables_and_populates_inlay_hints() {
+    let rust_plugin_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("magma-plugins/plugin-rust");
+    if !rust_plugin_root.is_dir() {
+        return;
+    }
+    janet_test!(ed, {
+        let dir = std::env::temp_dir().join(format!("magma_real_rust_{}", std::process::id()));
+        let pdir = dir.join("rust");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&pdir).unwrap();
+        for f in [
+            "manifest.janet",
+            "main.janet",
+            "intel.janet",
+            "rust_stdlib.janet",
+            "rust_ast.janet",
+            "rust_types.janet",
+            "config.janet",
+            "task_parser.janet",
+            "snippets.janet",
+        ] {
+            let src = rust_plugin_root.join(f);
+            if src.is_file() {
+                std::fs::copy(&src, pdir.join(f)).unwrap();
+            }
+        }
+        let wasm_src = rust_plugin_root.join("grammars/tree-sitter-rust.wasm");
+        if wasm_src.is_file() {
+            std::fs::create_dir_all(pdir.join("grammars")).unwrap();
+            std::fs::copy(&wasm_src, pdir.join("grammars/tree-sitter-rust.wasm")).unwrap();
+        }
+        let dir_str = dir.to_string_lossy().replace('\\', "/");
+        let enable_res = scripting::eval_result(&format!(
+            r#"(do
+                 (plugin/discover "{dir_str}")
+                 (plugin/enable "rust"))"#
+        ))
+        .unwrap();
+        assert_eq!(enable_res, ":ok", "plugin/enable rust failed: {enable_res}");
+
+        let has_intel = scripting::eval_result(r#"(truthy? (lang-intel/get "rust"))"#).unwrap();
+        assert_eq!(has_intel, "true", "rust intel should be registered after enable");
+
+        let rust_src = "\
+struct User {
+    /// Primary contact email.
+    pub email: String,
+}
+impl User {
+    /// Returns the user's domain.
+    pub fn domain(&self) -> &str {
+        &self.email
+    }
+}
+fn inspect(users: Vec<User>) {
+    let first = users.first().unwrap();
+    let mail = first.email;
+    let dom = first.domain();
+}
+";
+        let buf_id = ed.create_buffer_from_str("demo.rs", rust_src);
+        if let Some(win) = ed.view_tree.focused_window_mut() {
+            win.buffer_id = Some(buf_id);
+        }
+        scripting::eval_result(&format!(
+            r#"(do
+                 (buffer/set-path {buf_id} "demo.rs")
+                 (activate-mode "rust-mode" {buf_id})
+                 (ts/ensure-language {buf_id} "rust-mode")
+                 (lang-intel/analyze-buffer {buf_id}))"#
+        ))
+        .unwrap();
+        let decors = scripting::eval_result(&format!(
+            r#"(string/format "%j" (buffer/decor-get {buf_id} "lsp-inlay"))"#
+        ))
+        .unwrap();
+        assert!(decors.contains(": &User"), "expected chained generic hint : &User, got {decors}");
+        assert!(decors.contains(": String"), "expected struct field hint : String, got {decors}");
+        assert!(decors.contains(": &str"), "expected impl method hint : &str, got {decors}");
+
+        // Hover over `first.domain` should show impl method signature + rustdoc.
+        ed.hover = Some(kernel::state::HoverCard {
+            word: "domain".into(),
+            buf_key: buf_id,
+            offset: 180,
+            px: 0.0,
+            py: 0.0,
+            since: std::time::Instant::now(),
+            lines: Vec::new(),
+        });
+        let mut ev = std::collections::HashMap::new();
+        ev.insert("word".into(), "domain".into());
+        ev.insert("line".into(), "13".into());
+        ev.insert("line-text".into(), "    let dom = first.domain();".into());
+        ev.insert("path".into(), "demo.rs".into());
+        ed.events.emit("hover-card", ev);
+        ed.events.drain_and_dispatch();
+
+        let lines = &ed.hover.as_ref().unwrap().lines;
+        assert!(
+            lines.iter().any(|l| l.kind == "code" && l.text.contains("pub fn domain(&self) -> &str")),
+            "expected impl method signature in hover, got {lines:?}"
+        );
+        assert!(
+            lines.iter().any(|l| l.kind == "text" && l.text.contains("Returns the user's domain.")),
+            "expected impl method doc in hover, got {lines:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+}

@@ -11,8 +11,10 @@ use super::conv;
 use super::with_editor;
 use evil_janet::*;
 use kernel::semantic::ts_registry;
+use streaming_iterator::StreamingIterator;
 
 const MAX_NODE_TEXT_BYTES: usize = 256;
+const MAX_MATCH_TEXT_BYTES: usize = 1024;
 
 struct SyntaxErr {
     line: usize,
@@ -227,6 +229,61 @@ unsafe extern "C-unwind" fn c_ts_node_at(argc: i32, argv: *mut Janet) -> Janet {
     })
 }
 
+unsafe extern "C-unwind" fn c_ts_matches_text(argc: i32, argv: *mut Janet) -> Janet {
+    unsafe {
+        let Some(lang) = conv::get_str(argc, argv, 0) else {
+            return conv::nil();
+        };
+        let Some(text) = conv::get_str(argc, argv, 1) else {
+            return conv::nil();
+        };
+        let Some(query_src) = conv::get_str(argc, argv, 2) else {
+            return conv::nil();
+        };
+        let Some(language) = ts_registry::with_language_map(|m| m.get(&lang).cloned()) else {
+            return conv::nil();
+        };
+        let Ok(query) = tree_sitter::Query::new(&language, &query_src) else {
+            return conv::nil();
+        };
+        let Some(mut parser) = ts_registry::new_parser_for(&language).ok() else {
+            return conv::nil();
+        };
+        let Some(tree) = parser.parse(text.as_bytes(), None) else {
+            return conv::nil();
+        };
+
+        let capture_names = query.capture_names();
+        let mut cursor = tree_sitter::QueryCursor::new();
+        let mut matches = cursor.matches(&query, tree.root_node(), text.as_bytes());
+        let out = janet_array(16);
+        while let Some(m) = matches.next() {
+            let row = janet_table(m.captures().len() as i32);
+            for cap in m.captures() {
+                let Some(cname) = capture_names.get(cap.index as usize) else {
+                    continue;
+                };
+                let node = cap.node;
+                let start = node.start_byte();
+                let end = node.end_byte().min(text.len());
+                let slice_end = text.floor_char_boundary(end.min(start + MAX_MATCH_TEXT_BYTES));
+                let slice = text.get(start..slice_end).unwrap_or("");
+                let sp = node.start_position();
+
+                let info = janet_table(5);
+                janet_table_put(info, conv::keyword("start"), conv::integer(start as i32));
+                janet_table_put(info, conv::keyword("end"), conv::integer(end as i32));
+                janet_table_put(info, conv::keyword("line"), conv::integer((sp.row + 1) as i32));
+                janet_table_put(info, conv::keyword("col"), conv::integer(sp.column as i32));
+                janet_table_put(info, conv::keyword("text"), conv::string(slice));
+                janet_table_put(row, conv::keyword(cname), janet_wrap_table(info));
+            }
+            janet_array_push(out, janet_wrap_table(row));
+        }
+        janet_wrap_array(out)
+    }
+}
+
 pub fn register() -> Vec<JanetReg> {
     vec![
         JanetReg {
@@ -253,6 +310,12 @@ pub fn register() -> Vec<JanetReg> {
             name: c"ts/node-at".as_ptr() as *const _,
             cfun: Some(c_ts_node_at as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
             documentation: c"Return the tree-sitter AST node at a byte offset in a buffer"
+                .as_ptr() as *const _,
+        },
+        JanetReg {
+            name: c"ts/matches-text".as_ptr() as *const _,
+            cfun: Some(c_ts_matches_text as unsafe extern "C-unwind" fn(i32, *mut Janet) -> Janet),
+            documentation: c"Parse text with a loaded grammar and return structured match tables per query match"
                 .as_ptr() as *const _,
         },
     ]

@@ -2678,6 +2678,10 @@ Parse `text` with the loaded tree-sitter grammar `lang` and return its syntax er
 
 Parse `text` with the loaded tree-sitter grammar `lang` and run `query`, returning captured byte ranges.
 
+### `(ts/matches-text lang text query)` → `[{:capture {:start :end :line :col :text} …} …]` or `nil`
+
+Parse `text` with the loaded tree-sitter grammar `lang` and return one capture-keyed table per query match.
+
 ### `(ts/node-at buf-id byte-offset)` → `{:kind :start :end :start-line :start-col :end-line :end-col :text :parent-kind}` or `nil`
 
 Return the smallest tree-sitter AST node covering `byte-offset` in buffer `buf-id`.
