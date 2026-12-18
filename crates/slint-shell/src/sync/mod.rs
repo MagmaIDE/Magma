@@ -131,6 +131,9 @@ pub(crate) fn refresh(weak: &slint::Weak<AppWindow>, state: &mut AppState) {
                 state.bottom = 0;
                 continue;
             }
+            if crate::actions::window::handle_request(state, &request) {
+                continue;
+            }
             if crate::actions::tree_ops::handle_request(weak, state, &request) {
                 continue;
             }

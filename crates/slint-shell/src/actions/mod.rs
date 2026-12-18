@@ -33,6 +33,7 @@ pub(crate) mod settings;
 mod split_dnd;
 mod tree;
 pub(crate) mod tree_ops;
+pub(crate) mod window;
 
 use std::cell::RefCell;
 use std::collections::HashMap;

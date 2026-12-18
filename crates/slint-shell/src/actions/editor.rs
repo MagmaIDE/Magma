@@ -398,6 +398,12 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 "open-project-dialog" => {
                     super::open_project_dialog(&mut s);
                 }
+                "new-window" => {
+                    super::window::open_new_window(&mut s);
+                }
+                "open-project-new-window-dialog" => {
+                    super::window::open_project_new_window_dialog(&mut s);
+                }
                 "toggle-theme" => {
                     let current = s
                         .editor

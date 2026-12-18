@@ -784,9 +784,11 @@ export component AppWindow inherits Window {
     if root.has-native-menu-bar : MenuBar {
         Menu {
             title: "File";
+            MenuItem { title: "New Window"; activated => { root.command("new-window"); } }
             MenuItem { title: "New Project…"; activated => { root.command("new-project-dialog"); } }
             MenuItem { title: "Open File…"; activated => { root.command("open-file-dialog"); } }
             MenuItem { title: "Open Folder…"; activated => { root.command("open-project-dialog"); } }
+            MenuItem { title: "Open Folder in New Window…"; activated => { root.command("open-project-new-window-dialog"); } }
             MenuItem { title: "Connect to Remote…"; activated => { root.command("dialog:remote"); } }
             MenuItem { title: "Detect Devcontainer"; activated => { root.command("remote-detect-devcontainer"); } }
             MenuItem { title: "Disconnect Remote"; activated => { root.command("remote-disconnect"); } }

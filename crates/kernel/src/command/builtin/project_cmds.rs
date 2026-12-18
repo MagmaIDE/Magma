@@ -72,4 +72,89 @@ pub(super) fn register(editor: &mut Editor) {
             Ok(())
         },
     );
+
+    cmds.register_fn(
+        "new-window",
+        "Open a new Magma window",
+        vec![],
+        |editor, _args| {
+            editor.ui_requests.push("new-window".to_string());
+            Ok(())
+        },
+    );
+
+    cmds.register_fn(
+        "open-project-new-window",
+        "Open a folder in a new Magma window",
+        vec![crate::command::args::ArgSpec::optional(
+            "path",
+            crate::command::args::ArgType::Path,
+            crate::command::args::ArgValue::Path(String::new()),
+        )],
+        |editor, args| {
+            let raw = args
+                .get("path")
+                .and_then(|a| a.as_string())
+                .map(str::trim)
+                .unwrap_or("");
+            if raw.is_empty() {
+                editor
+                    .ui_requests
+                    .push("open-project-new-window-dialog".to_string());
+                return Ok(());
+            }
+            let path = expand_tilde(raw);
+            if !std::path::Path::new(&path).is_dir() {
+                return Err(format!("Not a directory: {path}"));
+            }
+            editor.ui_requests.push(format!("new-window:{path}"));
+            Ok(())
+        },
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use crate::command::args::ArgValue;
+    use crate::command::execute_command;
+    use crate::state::Editor;
+    use crate::storage::disk::DiskFileSystem;
+
+    fn test_editor() -> Editor {
+        let mut ed = Editor::new(Box::new(DiskFileSystem::new()));
+        super::register(&mut ed);
+        ed
+    }
+
+    #[test]
+    fn new_window_queues_ui_request() {
+        let mut ed = test_editor();
+        execute_command(&mut ed, "new-window", &HashMap::new()).unwrap();
+        assert_eq!(ed.ui_requests, vec!["new-window"]);
+    }
+
+    #[test]
+    fn open_project_new_window_handles_empty_valid_and_invalid_paths() {
+        let mut ed = test_editor();
+        execute_command(&mut ed, "open-project-new-window", &HashMap::new()).unwrap();
+        assert_eq!(ed.ui_requests, vec!["open-project-new-window-dialog"]);
+
+        ed.ui_requests.clear();
+        let tmp = std::env::temp_dir();
+        let tmp_str = tmp.to_string_lossy().into_owned();
+        let mut args = HashMap::new();
+        args.insert("path".to_string(), ArgValue::Path(tmp_str.clone()));
+        execute_command(&mut ed, "open-project-new-window", &args).unwrap();
+        assert_eq!(ed.ui_requests, vec![format!("new-window:{tmp_str}")]);
+
+        let mut bad = HashMap::new();
+        bad.insert(
+            "path".to_string(),
+            ArgValue::Path("/nonexistent/magma-dir-999999".into()),
+        );
+        let err = execute_command(&mut ed, "open-project-new-window", &bad).unwrap_err();
+        assert!(err.contains("Not a directory"));
+    }
 }
