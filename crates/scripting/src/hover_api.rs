@@ -27,6 +27,7 @@ unsafe extern "C-unwind" fn c_hover_attach(argc: i32, argv: *mut Janet) -> Janet
                 return conv::boolean(false);
             }
             card.lines.push(kernel::state::HoverLine { kind, text });
+            ed.frame_dirty = true;
             conv::boolean(true)
         })
     }

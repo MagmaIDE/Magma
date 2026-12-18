@@ -322,6 +322,14 @@ pub fn init_vm() {
         include_str!("../../../builtins/janet_format.janet"),
     );
     load_builtin(
+        "builtins/janet_stubs.janet",
+        include_str!("../../../builtins/janet_stubs.janet"),
+    );
+    load_builtin(
+        "builtins/janet_hover_inlay.janet",
+        include_str!("../../../builtins/janet_hover_inlay.janet"),
+    );
+    load_builtin(
         "builtins/janet_intel_helpers.janet",
         include_str!("../../../builtins/janet_intel_helpers.janet"),
     );

@@ -20,6 +20,7 @@ unsafe extern "C-unwind" fn c_decor_set_inline(argc: i32, argv: *mut Janet) -> J
             ed.for_each_view_of_buffer_mut(buf_key, |view| {
                 view.decor_set_inline(&layer, line, col, text.clone(), face.clone());
             });
+            ed.frame_dirty = true;
             ed.events.emit_typed(
                 keys::events::DECORATION_CHANGED,
                 DecorationChangedPayload {
@@ -46,6 +47,7 @@ unsafe extern "C-unwind" fn c_decor_set_eol(argc: i32, argv: *mut Janet) -> Jane
             ed.for_each_view_of_buffer_mut(buf_key, |view| {
                 view.decor_set_eol(&layer, line, text.clone(), face.clone());
             });
+            ed.frame_dirty = true;
             ed.events.emit_typed(
                 keys::events::DECORATION_CHANGED,
                 DecorationChangedPayload {

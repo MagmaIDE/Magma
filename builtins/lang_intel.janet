@@ -47,10 +47,20 @@
   (def lang (intel-buf-lang buf-id path))
   (when (and path (> (length path) 0) lang)
     (when-let [spec (get *lang-intel* lang)]
+      (def text (buffer/slice buf-id 0 (buffer/len buf-id)))
+      (stubs/index-workspace lang)
+      (stubs/index-text lang path text)
       (when (not (get *lsp-servers* lang))
-        (status/set-segment "lsp" (string "Janet:" lang)))
+        (status/set-segment "lsp" (string "Janet:" lang))
+        (unless (= (option/get "inlay-hints") "false")
+          (def hints-fn (get spec :inlay-hints))
+          (def hints (if (function? hints-fn)
+                       (or (try (hints-fn buf-id path text) ([_] @[])) @[])
+                       (janet-intel/default-inlay-hints lang text)))
+          (buffer/decor-clear-layer buf-id "lsp-inlay")
+          (each h hints
+            (buffer/decor-set-inline buf-id "lsp-inlay" (in h 0) (in h 1) (in h 2) "comment-face"))))
       (when-let [analyze (get spec :analyze)]
-        (def text (buffer/slice buf-id 0 (buffer/len buf-id)))
         (def res (try (analyze buf-id path text) ([_] nil)))
         (when (dictionary? res)
           (when-let [syms (get res :symbols)]
@@ -123,17 +133,17 @@
     (def word (get ev :word))
     (def buf-id (or (when-let [s (get ev :buffer-id)] (scan-number s))
                     (buffer/current)))
+    (def path (or (get ev :path)
+                  (when buf-id (try (buffer/path buf-id) ([_] nil)))))
     (when (and word buf-id)
-      (def mode (try (buffer/major-mode buf-id) ([_] nil)))
-      (def lang (when (and mode (string/has-suffix? "-mode" mode))
-                  (string/slice mode 0 (- (length mode) 5))))
+      (def lang (intel-buf-lang buf-id path))
       (when-let [spec (and lang (get *lang-intel* lang))]
         (when-let [hover-fn (get spec :hover)]
-          (each line (or (try (hover-fn word buf-id) ([_] @[])) @[])
+          (each line (or (try (hover-fn word buf-id ev) ([_] @[])) @[])
             (hover/attach word (in line 0) (in line 1)))))
       (when-let [doc (semantic/documentation word)]
         (when (> (length doc) 0)
-          (hover/attach word "doc" doc))))))
+          (hover/attach word "text" doc))))))
 
 (event/on "buffer-created"
   (fn [ev]

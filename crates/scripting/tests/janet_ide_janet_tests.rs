@@ -245,3 +245,126 @@ fn lsp_commands_fall_back_to_pure_janet_intel_without_external_server() {
         assert!(ed.chrome.quickfix_menu.is_some(), "expected quickfix menu from lsp-code-actions");
     });
 }
+
+#[test]
+fn pure_janet_inlay_hints_and_hover_card_details_work() {
+    janet_test!(ed, {
+        let buf_id = ed.create_buffer_from_str(
+            "main.rs",
+            "fn greet() {}\nlet count = 42;\nlet name = \"magma\";\n",
+        );
+        if let Some(win) = ed.view_tree.focused_window_mut() {
+            win.buffer_id = Some(buf_id);
+        }
+        scripting::eval_result(&format!(
+            r#"(do
+                 (buffer/set-path {buf_id} "main.rs")
+                 (major-mode/define "rust-mode" {{:parent "prog"}})
+                 (activate-mode "rust-mode" {buf_id})
+                 (lang-intel/define "rust"
+                   {{:keywords ["fn" "let"]
+                     :analyze (fn [b p t] (janet-intel/analyze-text "rust" b p t [["fn " "function"]] ["use "]))
+                     :hover (janet-intel/hover-with-ast "rust")}})
+                 (lang-intel/analyze-buffer {buf_id}))"#
+        ))
+        .unwrap();
+
+        // Verify inlay hints were installed on the "lsp-inlay" layer.
+        let decors = scripting::eval_result(&format!(
+            r#"(string/format "%j" (buffer/decor-get {buf_id} "lsp-inlay"))"#
+        ))
+        .unwrap();
+        assert!(decors.contains(": i32"), "expected : i32 inlay hint, got {decors}");
+        assert!(decors.contains(": &str"), "expected : &str inlay hint, got {decors}");
+
+        // Verify hover-card attaches "code" and "text" lines to ed.hover.
+        ed.hover = Some(kernel::state::HoverCard {
+            word: "count".into(),
+            buf_key: buf_id,
+            offset: 18,
+            px: 0.0,
+            py: 0.0,
+            since: std::time::Instant::now(),
+            lines: Vec::new(),
+        });
+        let mut ev = std::collections::HashMap::new();
+        ev.insert("word".into(), "count".into());
+        ev.insert("line".into(), "1".into());
+        ev.insert("line-text".into(), "let count = 42;".into());
+        ev.insert("path".into(), "main.rs".into());
+        ed.events.emit("hover-card", ev);
+        ed.events.drain_and_dispatch();
+
+        let lines = &ed.hover.as_ref().unwrap().lines;
+        assert!(
+            lines.iter().any(|l| l.kind == "code" && l.text.contains("let count: i32")),
+            "expected inferred code hover line for local binding, got {lines:?}"
+        );
+    });
+}
+
+#[test]
+fn jetbrains_stub_index_powers_return_type_param_hints_and_doc_hover() {
+    janet_test!(ed, {
+        let src = "\
+/// Compute the total score for a player.
+pub fn compute_score(base: usize, bonus: usize) -> Option<u64> {
+    Some((base + bonus) as u64)
+}
+fn main() {
+    let total = compute_score(10, 5).unwrap();
+}
+";
+        let buf_id = ed.create_buffer_from_str("game.rs", src);
+        if let Some(win) = ed.view_tree.focused_window_mut() {
+            win.buffer_id = Some(buf_id);
+        }
+        scripting::eval_result(&format!(
+            r#"(do
+                 (buffer/set-path {buf_id} "game.rs")
+                 (major-mode/define "rust-mode" {{:parent "prog"}})
+                 (activate-mode "rust-mode" {buf_id})
+                 (lang-intel/define "rust"
+                   {{:keywords ["fn" "let" "pub"]
+                     :analyze (fn [b p t] (janet-intel/analyze-text "rust" b p t [["pub fn " "function"] ["fn " "function"]] ["use "]))
+                     :hover (janet-intel/hover-with-ast "rust")}})
+                 (lang-intel/analyze-buffer {buf_id}))"#
+        ))
+        .unwrap();
+
+        let decors = scripting::eval_result(&format!(
+            r#"(string/format "%j" (buffer/decor-get {buf_id} "lsp-inlay"))"#
+        ))
+        .unwrap();
+        assert!(decors.contains(": u64"), "expected unwrapped return-type hint : u64, got {decors}");
+        assert!(decors.contains("base: "), "expected param hint base:, got {decors}");
+        assert!(decors.contains("bonus: "), "expected param hint bonus:, got {decors}");
+
+        ed.hover = Some(kernel::state::HoverCard {
+            word: "compute_score".into(),
+            buf_key: buf_id,
+            offset: 100,
+            px: 0.0,
+            py: 0.0,
+            since: std::time::Instant::now(),
+            lines: Vec::new(),
+        });
+        let mut ev = std::collections::HashMap::new();
+        ev.insert("word".into(), "compute_score".into());
+        ev.insert("line".into(), "5".into());
+        ev.insert("line-text".into(), "    let total = compute_score(10, 5).unwrap();".into());
+        ev.insert("path".into(), "game.rs".into());
+        ed.events.emit("hover-card", ev);
+        ed.events.drain_and_dispatch();
+
+        let lines = &ed.hover.as_ref().unwrap().lines;
+        assert!(
+            lines.iter().any(|l| l.kind == "code" && l.text.contains("pub fn compute_score(base: usize, bonus: usize) -> Option<u64>")),
+            "expected full signature in hover card, got {lines:?}"
+        );
+        assert!(
+            lines.iter().any(|l| l.kind == "text" && l.text.contains("Compute the total score for a player.")),
+            "expected doc comment in hover card, got {lines:?}"
+        );
+    });
+}

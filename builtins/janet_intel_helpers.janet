@@ -109,20 +109,10 @@
         out))))
 
 (defn janet-intel/hover-with-ast
-  "Build an AST-aware `:hover` callback showing symbol definitions and node kind."
-  [_lang]
-  (fn [word buf]
-    (def out @[])
-    (each d (semantic/definitions word)
-      (array/push out ["signature" (string (in d 1) " " (in d 0) " (" (in d 2) ":" (in d 3) ")")])
-      (break))
-    (when buf
-      (def off (or (try (buffer/cursor buf) ([_] 0)) 0))
-      (when-let [node (ts/node-at buf off)]
-        (array/push out ["detail" (string "AST: " (get node :kind "")
-                                          (if-let [pk (get node :parent-kind)]
-                                            (string " in " pk) ""))])))
-    out))
+  "Build an AST-aware `:hover` callback showing symbol definitions, locals, and node kind."
+  [lang]
+  (fn [word buf &opt ev]
+    (janet-intel/hover-lines lang word buf ev)))
 
 (defn janet-intel/trailing-ws-inspection
   "Inspection flagging trailing whitespace with a one-click quick-fix."
