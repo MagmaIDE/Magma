@@ -142,3 +142,106 @@ fn ts_ast_apis_handle_unloaded_language_safely() {
         assert_eq!(res, r#""(0 0 true true)""#);
     });
 }
+
+#[test]
+fn grammar_lib_path_falls_back_to_bundled_plugins_root_and_highlights_rust() {
+    janet_test!(ed, {
+        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let bundled = repo_root.join("plugins");
+        let rust_dylib = bundled.join("rust/grammars/tree-sitter-rust.dylib");
+        if !rust_dylib.exists() {
+            return;
+        }
+        let bundled_str = bundled.to_string_lossy().replace('\\', "/");
+        let resolved = scripting::eval_result(&format!(
+            r#"(do
+                 (ts/set-bundled-plugins-root "{bundled_str}")
+                 (ts/grammar-lib-path "/nonexistent/user/plugin/rust" "rust"))"#
+        ))
+        .unwrap();
+        assert!(
+            resolved.contains("tree-sitter-rust.wasm") || resolved.contains("tree-sitter-rust.dylib"),
+            "expected bundled fallback grammar, got {resolved}"
+        );
+
+        let buf_id = ed.create_buffer_from_str("main.rs", "fn main() { let x = 42; }\n");
+        let count = scripting::eval_result(&format!(
+            r#"(do
+                 (ts/register-grammar "rust" (ts/grammar-lib-path "/nonexistent/user/plugin/rust" "rust"))
+                 (ts/set-mode-query "rust-mode" "(function_item name: (identifier) @function) (integer_literal) @constant")
+                 (major-mode/define "rust-mode" {{:parent "prog"}})
+                 (activate-mode "rust-mode" {buf_id})
+                 (ts/highlight-buffer {buf_id})
+                 (length (buffer/highlights-layer {buf_id} "syntax")))"#
+        ))
+        .unwrap();
+        let n: usize = count.parse().unwrap_or(0);
+        assert!(n >= 2, "expected Rust tree-sitter highlight ranges, got {n}");
+    });
+}
+
+#[test]
+fn grammar_lib_path_prefers_portable_wasm_over_native_dylib() {
+    janet_test!(_ed, {
+        let dir = std::env::temp_dir().join(format!("magma_wasm_pref_{}", std::process::id()));
+        let gdir = dir.join("grammars");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&gdir).unwrap();
+        std::fs::write(gdir.join("tree-sitter-demo.wasm"), b"").unwrap();
+        std::fs::write(gdir.join("tree-sitter-demo.dylib"), b"").unwrap();
+        std::fs::write(gdir.join("tree-sitter-demo.so"), b"").unwrap();
+
+        let root = dir.to_string_lossy().replace('\\', "/");
+        let resolved = scripting::eval_result(&format!(
+            r#"(ts/grammar-lib-path "{root}" "demo")"#
+        ))
+        .unwrap();
+        assert!(
+            resolved.contains("tree-sitter-demo.wasm"),
+            "expected .wasm to take precedence over native lib, got {resolved}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+}
+
+#[test]
+fn lsp_commands_fall_back_to_pure_janet_intel_without_external_server() {
+    janet_test!(ed, {
+        let buf_id = ed.create_buffer_from_str("main.rs", "fn greet() {\nlet x = 1;\n}\n");
+        if let Some(win) = ed.view_tree.focused_window_mut() {
+            win.buffer_id = Some(buf_id);
+        }
+        scripting::eval_result(&format!(
+            r#"(do
+                 (buffer/set-path {buf_id} "main.rs")
+                 (major-mode/define "rust-mode" {{:parent "prog"}})
+                 (activate-mode "rust-mode" {buf_id})
+                 (lang-intel/define "rust"
+                   {{:keywords ["fn" "let"]
+                     :formatter (fn [t &] (janet-format/brace t {{:indent 4}}))
+                     :analyze (fn [b p t] (janet-intel/analyze-text "rust" b p t [["fn " "function"]] ["use "]))
+                     :hover (janet-intel/hover-with-ast "rust")
+                     :inspections [(janet-intel/todo-inspection "rust")]
+                     :intentions [(janet-intel/doc-comment-intention "rust" "///")]}})
+                 (lang-intel/analyze-buffer {buf_id}))"#
+        ))
+        .unwrap();
+
+        // Symbol indexed and status pill reflects pure-Janet intelligence.
+        assert_eq!(ed.semantic.definitions("greet").len(), 1);
+
+        // lsp-format runs pure-Janet formatter when no external LSP is active.
+        helpers::run(&mut ed, "lsp-format");
+        let text = helpers::buf_text(&ed);
+        assert!(text.contains("    let x = 1;"), "expected formatted rust buffer, got:\n{text}");
+
+        // lsp-code-actions opens pure-Janet intention menu when no external LSP is active.
+        scripting::eval_result(&format!("(buffer/set-cursor {buf_id} 0)")).unwrap();
+        helpers::run(&mut ed, "lsp-code-actions");
+        assert!(ed.chrome.quickfix_menu.is_some(), "expected quickfix menu from lsp-code-actions");
+    });
+}

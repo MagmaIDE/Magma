@@ -30,16 +30,25 @@
 
 (defn lang-intel/get [lang] (get *lang-intel* lang))
 
+(defn- intel-buf-lang [buf-id path]
+  (def mode (try (buffer/major-mode buf-id) ([_] nil)))
+  (def from-mode
+    (when (and mode (not= mode "fundamental-mode") (string/has-suffix? "-mode" mode))
+      (string/slice mode 0 (- (length mode) 5))))
+  (or from-mode
+      (when (and path (> (length path) 0) (get-in (curenv) ['language-for-path :value]))
+        ((get-in (curenv) ['language-for-path :value]) path))))
+
 (defn lang-intel/analyze-buffer
   "Run the language's pure-Janet analyzer (if registered) and inspections on `buf-id`."
   [buf-id]
   (def path (or (try (buffer/path buf-id) ([_] nil))
                 (try (buffer/name buf-id) ([_] nil))))
-  (def mode (try (buffer/major-mode buf-id) ([_] nil)))
-  (def lang (when (and mode (string/has-suffix? "-mode" mode))
-              (string/slice mode 0 (- (length mode) 5))))
+  (def lang (intel-buf-lang buf-id path))
   (when (and path (> (length path) 0) lang)
     (when-let [spec (get *lang-intel* lang)]
+      (when (not (get *lsp-servers* lang))
+        (status/set-segment "lsp" (string "Janet:" lang)))
       (when-let [analyze (get spec :analyze)]
         (def text (buffer/slice buf-id 0 (buffer/len buf-id)))
         (def res (try (analyze buf-id path text) ([_] nil)))
@@ -53,6 +62,43 @@
           (when-let [diags (get res :diagnostics)]
             (semantic/publish-diagnostics (string "janet-" lang) path diags))))))
   (inspection/run-buffer buf-id))
+
+(defn lang-intel/hover-at-cursor
+  "Show pure-Janet hover info for the symbol under cursor in `buf-id`."
+  [buf-id]
+  (def word (try (buffer/word-under-cursor buf-id) ([_] nil)))
+  (def path (or (try (buffer/path buf-id) ([_] nil))
+                (try (buffer/name buf-id) ([_] nil))))
+  (def lang (intel-buf-lang buf-id path))
+  (when (and word (> (length word) 0))
+    (def lines @[])
+    (when-let [spec (and lang (get *lang-intel* lang))
+               hover-fn (get spec :hover)]
+      (each item (or (try (hover-fn word buf-id) ([_] @[])) @[])
+        (array/push lines (in item 1))))
+    (when-let [doc (semantic/documentation word)]
+      (when (> (length doc) 0) (array/push lines doc)))
+    (if (> (length lines) 0)
+      (do (editor/echo (string/join lines " — ")) true)
+      false)))
+
+(defn lang-intel/format-buffer
+  "Format `buf-id` with its pure-Janet `:formatter` if registered."
+  [buf-id]
+  (def path (or (try (buffer/path buf-id) ([_] nil))
+                (try (buffer/name buf-id) ([_] nil))))
+  (when-let [lang (intel-buf-lang buf-id path)
+             spec (get *lang-intel* lang)
+             fmt (get spec :formatter)]
+    (def text (buffer/slice buf-id 0 (buffer/len buf-id)))
+    (def formatted (if (function? fmt) (fmt text {:language lang}) text))
+    (when (and (string? formatted) (not= formatted text))
+      (buffer/delete buf-id 0 (buffer/len buf-id))
+      (buffer/insert buf-id 0 formatted)
+      true)))
+
+(put *janet-ide-hooks* :hover lang-intel/hover-at-cursor)
+(put *janet-ide-hooks* :format lang-intel/format-buffer)
 
 (event/on "completion-requested"
   (fn [ev]
@@ -94,7 +140,17 @@
     (when-let [buf-id (when-let [s (get ev :buffer-id)] (scan-number s))]
       (lang-intel/analyze-buffer buf-id))))
 
+(event/on "buffer-focused"
+  (fn [ev]
+    (when-let [buf-id (when-let [s (get ev :buffer-id)] (scan-number s))]
+      (lang-intel/analyze-buffer buf-id))))
+
 (event/on "buffer-after-save"
+  (fn [ev]
+    (when-let [buf-id (when-let [s (get ev :buffer-id)] (scan-number s))]
+      (lang-intel/analyze-buffer buf-id))))
+
+(event/on "ts-tree-updated"
   (fn [ev]
     (when-let [buf-id (when-let [s (get ev :buffer-id)] (scan-number s))]
       (lang-intel/analyze-buffer buf-id))))

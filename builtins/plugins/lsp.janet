@@ -9,6 +9,7 @@
 (var *lsp-servers* @{})
 (var *buffer-languages* @{})
 (var *lsp-progress* @{})
+(var *janet-ide-hooks* @{})
 
 # Buffers that have received didOpen for their server (idempotence across
 # focus/attach events).  Only marked once the server is ready — see
@@ -73,49 +74,91 @@
     (when locations (editor/log-message (string "lsp: " locations)))))
 
 (command/define "lsp-hover"
-  (fn [] (def buf-id (buffer/current)) (def lang-id (language-id-for buf-id)) (when lang-id (lsp/hover lang-id))))
+  (fn []
+    (def buf-id (buffer/current))
+    (def lang-id (when buf-id (language-id-for buf-id)))
+    (if (and lang-id (get *lsp-servers* lang-id))
+      (lsp/hover lang-id)
+      (when-let [f (and buf-id (get *janet-ide-hooks* :hover))]
+        (f buf-id)))))
 
 # Hover text lands in the pointer-dwell card (or a status message when no
 # card is showing) via the kernel; no handler is needed here.
 
 (command/define "lsp-code-actions"
-  (fn [] (def buf-id (buffer/current)) (def lang-id (language-id-for buf-id)) (when lang-id (lsp/code-actions lang-id))))
+  (fn []
+    (def buf-id (buffer/current))
+    (def lang-id (when buf-id (language-id-for buf-id)))
+    (if (and lang-id (get *lsp-servers* lang-id))
+      (lsp/code-actions lang-id)
+      (when-let [f (and buf-id (get *janet-ide-hooks* :code-actions))]
+        (f buf-id)))))
 
 (command/define "lsp-references"
-  (fn [] (def buf-id (buffer/current)) (def lang-id (language-id-for buf-id)) (when lang-id (lsp/references lang-id))))
+  (fn []
+    (def buf-id (buffer/current))
+    (def lang-id (when buf-id (language-id-for buf-id)))
+    (if (and lang-id (get *lsp-servers* lang-id))
+      (lsp/references lang-id)
+      (command/run "find-references"))))
 
 (command/define "lsp-type-definition"
-  (fn [] (def buf-id (buffer/current)) (def lang-id (language-id-for buf-id)) (when lang-id (lsp/type-definition lang-id))))
+  (fn []
+    (def buf-id (buffer/current))
+    (def lang-id (when buf-id (language-id-for buf-id)))
+    (if (and lang-id (get *lsp-servers* lang-id))
+      (lsp/type-definition lang-id)
+      (command/run "goto-definition"))))
 
 (command/define "lsp-implementation"
-  (fn [] (def buf-id (buffer/current)) (def lang-id (language-id-for buf-id)) (when lang-id (lsp/implementation lang-id))))
+  (fn []
+    (def buf-id (buffer/current))
+    (def lang-id (when buf-id (language-id-for buf-id)))
+    (if (and lang-id (get *lsp-servers* lang-id))
+      (lsp/implementation lang-id)
+      (command/run "goto-definition"))))
 
 (command/define "lsp-declaration"
-  (fn [] (def buf-id (buffer/current)) (def lang-id (language-id-for buf-id)) (when lang-id (lsp/declaration lang-id))))
+  (fn []
+    (def buf-id (buffer/current))
+    (def lang-id (when buf-id (language-id-for buf-id)))
+    (if (and lang-id (get *lsp-servers* lang-id))
+      (lsp/declaration lang-id)
+      (command/run "goto-definition"))))
 
 (command/define "lsp-format"
   (fn []
     (def buf-id (buffer/current))
-    (def lang-id (language-id-for buf-id))
-    (when lang-id
-      (def tab-width (or (scan-number (or (option/get "tab-width") "4")) 4))
-      (def style (or (option/get (string lang-id "-indent-style")) "space"))
-      (lsp/formatting lang-id tab-width (not= style "tab")))))
+    (def lang-id (when buf-id (language-id-for buf-id)))
+    (if (and lang-id (get *lsp-servers* lang-id))
+      (do
+        (def tab-width (or (scan-number (or (option/get "tab-width") "4")) 4))
+        (def style (or (option/get (string lang-id "-indent-style")) "space"))
+        (lsp/formatting lang-id tab-width (not= style "tab")))
+      (when-let [f (and buf-id (get *janet-ide-hooks* :format))]
+        (f buf-id)))))
 
 # Code-action results open the kernel's quick-fix picker; applying an
 # action routes through the shared workspace-edit applier.
 
 (command/define "lsp-completion"
-  (fn [] (def buf-id (buffer/current)) (def lang-id (language-id-for buf-id)) (when lang-id (lsp/completion lang-id))))
+  (fn []
+    (def buf-id (buffer/current))
+    (def lang-id (when buf-id (language-id-for buf-id)))
+    (if (and lang-id (get *lsp-servers* lang-id))
+      (lsp/completion lang-id)
+      (command/run "completion-trigger"))))
 
 # lsp-completion-items results are merged into the completion popup by the
 # kernel (server items lead, duplicates drop); no handler is needed here.
 
 (command/define "lsp-rename"
   (fn [new-name]
-    (def buf-id (buffer/current)) (def lang-id (language-id-for buf-id))
-    (when lang-id
-      (lsp/rename lang-id (if (empty? new-name) "new_name" new-name)))))
+    (def buf-id (buffer/current))
+    (def lang-id (when buf-id (language-id-for buf-id)))
+    (if (and lang-id (get *lsp-servers* lang-id))
+      (lsp/rename lang-id (if (empty? new-name) "new_name" new-name))
+      (command/run "rename-symbol" new-name))))
 
 (event/on "lsp-rename-result"
   (fn [ev]

@@ -12,8 +12,13 @@
 
 (defn- buf-language [buf-id]
   (def mode (try (buffer/major-mode buf-id) ([_] nil)))
-  (when (and mode (string/has-suffix? "-mode" mode))
-    (string/slice mode 0 (- (length mode) 5))))
+  (def from-mode
+    (when (and mode (not= mode "fundamental-mode") (string/has-suffix? "-mode" mode))
+      (string/slice mode 0 (- (length mode) 5))))
+  (or from-mode
+      (when-let [path (try (buffer/path buf-id) ([_] nil))]
+        (when (and (> (length path) 0) (get-in (curenv) ['language-for-path :value]))
+          ((get-in (curenv) ['language-for-path :value]) path)))))
 
 (defn- matches-lang? [langs lang]
   (or (nil? langs) (empty? langs) (and lang (has-value? langs lang))))
@@ -47,6 +52,8 @@
                 (try (buffer/name buf-id) ([_] nil))))
   (when (and path (> (length path) 0))
     (def lang (buf-language buf-id))
+    (when lang
+      (try (ts/ensure-language buf-id (string lang "-mode")) ([_] nil)))
     (def diags @[])
     (def findings @[])
 
@@ -124,6 +131,8 @@
       (when-let [f (get-in *active-actions* [buf-id aid])]
         (f buf-id)
         (inspection/run-buffer buf-id)))))
+
+(put *janet-ide-hooks* :code-actions quickfix/for-cursor)
 
 (command/define "code-actions"
   (fn []
