@@ -107,6 +107,42 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
     {
         let state = Rc::clone(&state);
         let weak = app.as_weak();
+        app.on_find_bar_preview_in_files(move || {
+            let mut s = state.borrow_mut();
+            if let Some(a) = weak.upgrade() {
+                s.find_replacement = a.get_find_bar_replacement().to_string();
+            }
+            let mut args = HashMap::new();
+            args.insert("pattern".to_string(), ArgValue::String(s.find_query.clone()));
+            args.insert(
+                "replacement".to_string(),
+                ArgValue::String(s.find_replacement.clone()),
+            );
+            args.insert("regex".to_string(), ArgValue::Boolean(s.find_regex));
+            args.insert(
+                "case_sensitive".to_string(),
+                ArgValue::Boolean(s.find_case_sensitive),
+            );
+            args.insert(
+                "whole_word".to_string(),
+                ArgValue::Boolean(s.find_whole_word),
+            );
+            match execute_command(&mut s.editor, "workspace-replace-preview", &args) {
+                Ok(()) => {
+                    s.find_has_error = false;
+                    s.bottom = 3; // Find results panel
+                }
+                Err(e) => {
+                    s.find_has_error = true;
+                    s.find_match_text = e;
+                }
+            }
+            refresh(&weak, &mut s);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = app.as_weak();
         app.on_find_bar_replace_in_files(move || {
             let mut s = state.borrow_mut();
             if let Some(a) = weak.upgrade() {

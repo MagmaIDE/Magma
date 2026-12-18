@@ -24,6 +24,22 @@ pub(super) fn register(editor: &mut Editor) {
         vec![],
         |ed, _| request(ed, "find"),
     );
+    for (cmd, desc, opt) in [
+        ("toggle-word-wrap", "Toggle soft word wrap", "word-wrap"),
+        ("toggle-sticky-scroll", "Toggle sticky scroll scope headers", "sticky-scroll"),
+        ("toggle-font-ligatures", "Toggle programming font ligatures", "font-ligatures"),
+        ("toggle-minimap", "Toggle the editor minimap", "minimap-enabled"),
+    ] {
+        cmds.register_fn(cmd, desc, vec![], move |ed, _| {
+            let next = ed.options.get(opt).map(String::as_str) != Some("true");
+            ed.options.insert(opt.to_string(), next.to_string());
+            if opt == "font-ligatures" {
+                ed.font_config.ligatures = next;
+            }
+            ed.frame_dirty = true;
+            Ok(())
+        });
+    }
     cmds.register_fn(
         "gui-replace",
         "Open the find bar in replace mode",

@@ -67,15 +67,6 @@ pub const OPTION_SPECS: &[OptionSpec] = &[
         category: OptionCategory::Editing,
     },
     OptionSpec {
-        name: "minimap",
-        label: "Minimap",
-        kind: OptionKind::Bool,
-        choices: &[],
-        default: "false",
-        description: "Show a compact code overview minimap on the right edge of editor panes",
-        category: OptionCategory::Appearance,
-    },
-    OptionSpec {
         name: "sticky-scroll",
         label: "Sticky Scroll",
         kind: OptionKind::Bool,

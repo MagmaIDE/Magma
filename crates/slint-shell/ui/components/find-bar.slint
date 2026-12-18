@@ -50,6 +50,7 @@ export component FindBar inherits Rectangle {
     callback find-prev();
     callback replace-next();
     callback replace-all();
+    callback preview-in-files();
     callback replace-in-files();
     callback toggle-replace();
     callback toggle-regex();
@@ -235,6 +236,7 @@ export component FindBar inherits Rectangle {
 
             MiniButton { y: (parent.height - self.height) / 2; label: "Replace"; clicked => { root.replace-next(); } }
             MiniButton { y: (parent.height - self.height) / 2; label: "Replace All"; clicked => { root.replace-all(); } }
+            MiniButton { y: (parent.height - self.height) / 2; label: "Preview"; clicked => { root.preview-in-files(); } }
             MiniButton { y: (parent.height - self.height) / 2; label: "In Files"; clicked => { root.replace-in-files(); } }
         }
     }

@@ -620,6 +620,7 @@ export component AppWindow inherits Window {
     callback find-bar-toggle-regex();
     callback find-bar-toggle-case();
     callback find-bar-toggle-whole-word();
+    callback find-bar-preview-in-files();
     callback find-bar-replace-in-files();
     callback find-bar-close();
     callback context-command(string);
@@ -780,6 +781,10 @@ export component AppWindow inherits Window {
             MenuItem { title: "Close Split"; activated => { root.command("window-close"); } }
             MenuSeparator {}
             MenuItem { title: "Toggle Theme"; activated => { root.command("toggle-theme"); } }
+            MenuItem { title: "Toggle Word Wrap"; activated => { root.command("toggle-word-wrap"); } }
+            MenuItem { title: "Toggle Sticky Scroll"; activated => { root.command("toggle-sticky-scroll"); } }
+            MenuItem { title: "Toggle Font Ligatures"; activated => { root.command("toggle-font-ligatures"); } }
+            MenuItem { title: "Toggle Minimap"; activated => { root.command("toggle-minimap"); } }
             MenuItem { title: "Zoom In"; activated => { root.command("zoom-in"); } }
             MenuItem { title: "Zoom Out"; activated => { root.command("zoom-out"); } }
             MenuItem { title: "Reset Zoom"; activated => { root.command("zoom-reset"); } }
@@ -1340,6 +1345,7 @@ export component AppWindow inherits Window {
                             find-prev => { root.find-bar-prev(); }
                             replace-next => { root.find-bar-replace-next(); }
                             replace-all => { root.find-bar-replace-all(); }
+                            preview-in-files => { root.find-bar-preview-in-files(); }
                             replace-in-files => { root.find-bar-replace-in-files(); }
                             toggle-replace => { root.find-bar-toggle-replace(); }
                             toggle-regex => { root.find-bar-toggle-regex(); }
