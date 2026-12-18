@@ -388,6 +388,8 @@ mod eval_api;
 #[cfg(feature = "janet")]
 mod event_api;
 #[cfg(feature = "janet")]
+mod completion_api;
+#[cfg(feature = "janet")]
 mod extension_api;
 #[cfg(feature = "janet")]
 mod face_api;
@@ -405,6 +407,8 @@ mod hover_api;
 mod icons_api;
 #[cfg(feature = "janet")]
 mod install_api;
+#[cfg(feature = "janet")]
+mod json_api;
 #[cfg(feature = "janet")]
 mod jtable;
 #[cfg(feature = "janet")]
@@ -494,6 +498,8 @@ mod tool_window_api;
 mod toolchain_api;
 #[cfg(feature = "janet")]
 mod treesitter_api;
+#[cfg(feature = "janet")]
+mod ts_ast_api;
 #[cfg(feature = "janet")]
 mod ui_api;
 #[cfg(feature = "janet")]

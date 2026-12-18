@@ -159,6 +159,9 @@ pub fn init_vm() {
         regs.extend(super::workspace_model_api::register());
         regs.extend(super::face_api::register());
         regs.extend(super::treesitter_api::register());
+        regs.extend(super::ts_ast_api::register());
+        regs.extend(super::json_api::register());
+        regs.extend(super::completion_api::register());
         regs.extend(super::semantic_api::register());
         regs.extend(super::semantic_publish_api::register());
         regs.extend(super::display_api::register());
@@ -309,6 +312,22 @@ pub fn init_vm() {
     load_builtin(
         "builtins/symbols.janet",
         include_str!("../../../builtins/symbols.janet"),
+    );
+    load_builtin(
+        "builtins/inspections.janet",
+        include_str!("../../../builtins/inspections.janet"),
+    );
+    load_builtin(
+        "builtins/janet_format.janet",
+        include_str!("../../../builtins/janet_format.janet"),
+    );
+    load_builtin(
+        "builtins/janet_intel_helpers.janet",
+        include_str!("../../../builtins/janet_intel_helpers.janet"),
+    );
+    load_builtin(
+        "builtins/lang_intel.janet",
+        include_str!("../../../builtins/lang_intel.janet"),
     );
     load_builtin(
         "builtins/picker_sources.janet",

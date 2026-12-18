@@ -38,12 +38,22 @@
       nil)))
 
 (defn formatter/format
-  "Run `lang`'s formatter over `text`.  Returns the text unchanged when the
-   formatter is missing, fails, or produces nothing — and says so the
-   first time each failure happens."
+  "Run `lang`'s formatter over `text`.  Supports pure-Janet `:fn` formatters
+   and external `:command` formatters.  Returns the text unchanged when the
+   formatter is missing, fails, or produces nothing."
   [lang text]
-  (if (empty? (get *formatters* lang))
-    text
+  (def spec (get *formatters* lang))
+  (cond
+    (empty? spec) text
+
+    (function? (get spec :fn))
+    (try
+      (let [out ((get spec :fn) text {:language lang})]
+        (if (and (string? out) (> (length out) 0)) out text))
+      ([err]
+        (editor/log-message (string "[formatter] " lang " janet error: " err))
+        text))
+
     (let [resolved (resolve-command lang)]
       (if (nil? resolved)
         text

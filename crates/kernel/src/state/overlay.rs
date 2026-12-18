@@ -65,7 +65,7 @@ pub fn attach_lsp_hover(ed: &mut crate::state::Editor, buf_key: usize, contents:
     );
 }
 
-/// One code action from the language server.
+/// One code action from the language server or a Janet intention/quick-fix provider.
 #[derive(Debug, Clone)]
 pub struct CodeAction {
     pub title: String,
@@ -73,6 +73,8 @@ pub struct CodeAction {
     /// The action's `edit` (WorkspaceEdit JSON) when the server sent it
     /// inline; actions that only carry a `command` apply nothing yet.
     pub edit_json: Option<String>,
+    /// Optional Janet action id; accepting emits `quickfix-accepted`.
+    pub action_id: Option<String>,
 }
 
 /// The quick-fix picker: server code actions for one buffer, navigated
@@ -105,6 +107,7 @@ pub fn parse_code_actions(json: &str) -> Vec<CodeAction> {
                 title,
                 kind,
                 edit_json,
+                action_id: None,
             })
         })
         .collect()
@@ -139,14 +142,23 @@ pub fn quickfix_menu_accept(ed: &mut crate::state::Editor) {
     let Some(action) = menu.items.get(menu.idx) else {
         return;
     };
-    match &action.edit_json {
-        Some(json) => {
+    match (&action.edit_json, &action.action_id) {
+        (Some(json), _) => {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(json) {
                 crate::semantic::edit_apply::apply_workspace_edit(ed, &v);
                 ed.frame_dirty = true;
             }
         }
-        None => {
+        (None, Some(action_id)) => {
+            let mut data = std::collections::HashMap::new();
+            data.insert("buffer-id".to_string(), menu.buf_key.to_string());
+            data.insert("action-id".to_string(), action_id.clone());
+            data.insert("title".to_string(), action.title.clone());
+            data.insert("kind".to_string(), action.kind.clone());
+            ed.events.emit("quickfix-accepted", data);
+            ed.frame_dirty = true;
+        }
+        (None, None) => {
             ed.show_message(
                 crate::state::MessageKind::Info,
                 format!("'{}' has no edit to apply", action.title),

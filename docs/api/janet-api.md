@@ -2663,3 +2663,37 @@ Resolve the owning Cargo package and target for `file-path` under `root`.
 ### `(build/parse-cargo-json text)` → `[{:file :line :column :severity :code :message} …]`
 
 Parse `cargo --message-format=json` output into structured compiler diagnostic tables.
+
+## Tree-sitter AST, JSON, Completion & Quick-Fix
+
+### `(ts/syntax-errors buf-id)` → `[[line col end-line end-col message] …]`
+
+Return syntax error and missing-token ranges from buffer `buf-id`'s tree-sitter parse tree.
+
+### `(ts/syntax-errors-text lang text)` → `[[line col end-line end-col message] …]`
+
+Parse `text` with the loaded tree-sitter grammar `lang` and return its syntax error and missing-token ranges.
+
+### `(ts/query-text lang text query)` → `[[start-byte end-byte capture-name] …]` or `nil`
+
+Parse `text` with the loaded tree-sitter grammar `lang` and run `query`, returning captured byte ranges.
+
+### `(ts/node-at buf-id byte-offset)` → `{:kind :start :end :start-line :start-col :end-line :end-col :text :parent-kind}` or `nil`
+
+Return the smallest tree-sitter AST node covering `byte-offset` in buffer `buf-id`.
+
+### `(json/decode str)` → value
+
+Parse a JSON string into Janet tables, arrays, strings, numbers, booleans, and `nil`.
+
+### `(json/encode val)` → string
+
+Serialize a Janet value into a compact JSON string.
+
+### `(completion/publish items &opt prefix)` → integer
+
+Merge or display Janet-contributed completion items in the active completion popup and return the item count.
+
+### `(quickfix/open buf-id actions)` → integer
+
+Open the quick-fix picker for buffer `buf-id` with Janet-provided code actions and return the action count.

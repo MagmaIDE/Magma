@@ -19,7 +19,7 @@ use crate::state::completion::CompletionItem;
 
 /// Minimum typed prefix for the automatic popup (ctrl-space triggers at 1).
 const AUTO_TRIGGER_PREFIX: usize = 2;
-pub(crate) const MAX_ITEMS: usize = 50;
+pub const MAX_ITEMS: usize = 50;
 /// Rows the popup overlay can show at once; the list scrolls in a window
 /// around the selection.
 pub const POPUP_ROWS: usize = 10;
@@ -133,8 +133,16 @@ pub fn trigger(editor: &mut Editor) {
     // they land (merge_lsp_items).  Per-keystroke requests supersede their
     // predecessor server-side ($/cancelRequest), so this stays cheap.
     let lsp_requested = request_lsp_completion(editor, buf_id, &prefix);
+    let mut ev_data = std::collections::HashMap::new();
+    ev_data.insert("buffer-id".to_string(), buf_id.to_string());
+    ev_data.insert("prefix".to_string(), prefix.clone());
+    if let Some(lang) = &buffer_language {
+        ev_data.insert("language".to_string(), lang.clone());
+    }
+    editor.events.emit("completion-requested", ev_data);
     if items.is_empty() && !lsp_requested {
         dismiss(editor);
+        editor.completion.prefix = prefix;
         return;
     }
     editor.completion.prefix = prefix;

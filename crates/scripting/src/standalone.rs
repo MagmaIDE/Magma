@@ -13,6 +13,15 @@ pub fn run_script(script_path: &str, args: &[String]) -> Result<(), String> {
         janet_init();
         let env = janet_core_env(std::ptr::null_mut());
 
+        // Expose JSON encoding/decoding to standalone scripts.
+        let mut regs = super::json_api::register();
+        regs.push(JanetReg {
+            name: std::ptr::null(),
+            cfun: None,
+            documentation: std::ptr::null(),
+        });
+        janet_cfuns(env, c"".as_ptr() as *const _, regs.as_ptr());
+
         // Populate (dyn :args) with [script_path, ...args], matching the janet CLI.
         let jargs = janet_array((args.len() + 1) as i32);
         janet_array_push(jargs, crate::conv::string(script_path));

@@ -128,7 +128,7 @@
 # "K", so hover lives on alt+K (the GUI names keyboard alt "meta-").
 (keymap/set "meta-k" "lsp-hover"      :editor)
 (keymap/set "shift-f6" "gui-rename-symbol" :editor)
-(keymap/set "meta-return" "lsp-code-actions" :editor)
+(keymap/set "meta-return" "code-actions" :editor)
 
 # GUI surfaces.  The chords are the ones the welcome card teaches: the
 # commands queue a request the shell drains (find bar, pickers), so the

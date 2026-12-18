@@ -44,7 +44,7 @@
   (def mode (string id "-mode"))
   (def layer (keyword mode))
 
-  (each prov (get spec :providers ["treesitter" "lsp"])
+  (each prov (get spec :providers ["treesitter"])
     (semantic/register-provider id prov))
 
   (when-let [tp (get spec :task-parser)]
@@ -97,6 +97,9 @@
           (unless (run-gutter/run-at-or-above buf)
             (editor/echo err-msg "error")))))
     (keymap/set "space c t" cmd layer))
+
+  (when-let [intel (get spec :intel)]
+    (lang-intel/define id intel))
 
   (when (get spec :lsp-nav true)
     (keymap/set "g t" "lsp-type-definition" layer)
