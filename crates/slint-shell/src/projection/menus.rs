@@ -139,5 +139,26 @@ mod menu_tests {
             "File menu must expose Open File…, got {:?}",
             items.iter().map(|i| i.label.clone()).collect::<Vec<_>>()
         );
+        assert!(items.iter().any(|i| i.command == "dialog:remote"));
+    }
+
+    #[test]
+    fn view_navigate_and_run_menus_expose_new_ide_surfaces() {
+        let view = menu_items("View");
+        assert!(view.iter().any(|i| i.command == "toggle-word-wrap"));
+        assert!(view.iter().any(|i| i.command == "toggle-sticky-scroll"));
+        assert!(view.iter().any(|i| i.command == "toggle-font-ligatures"));
+        assert!(view.iter().any(|i| i.command == "toggle-minimap"));
+
+        let nav = menu_items("Navigate");
+        assert!(nav.iter().any(|i| i.command == "lsp-call-hierarchy"));
+        assert!(nav.iter().any(|i| i.command == "lsp-type-hierarchy"));
+        assert!(nav.iter().any(|i| i.command == "lsp-selection-range"));
+
+        let run = menu_items("Run");
+        assert!(run.iter().any(|i| i.command == "dialog:merge"));
+        assert!(run.iter().any(|i| i.command == "dialog:rebase"));
+        assert!(run.iter().any(|i| i.command == "dialog:profiler"));
+        assert!(run.iter().any(|i| i.command == "dialog:coverage"));
     }
 }

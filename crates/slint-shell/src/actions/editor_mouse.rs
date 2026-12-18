@@ -116,7 +116,17 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
             if s.quit_confirm_visible || s.new_project.visible {
                 return;
             }
-            kernel::input::dispatch_key(&mut s.editor, &text);
+            let committed = text.to_string();
+            if committed.chars().count() > 1 || s.editor.ime.is_active() {
+                let mut args = std::collections::HashMap::new();
+                args.insert(
+                    "text".to_string(),
+                    kernel::command::args::ArgValue::String(committed),
+                );
+                let _ = kernel::command::execute_command(&mut s.editor, "ime-commit", &args);
+            } else {
+                kernel::input::dispatch_key(&mut s.editor, &committed);
+            }
             s.editor.dispatch_events_scoped();
             s.editor.frame_dirty = true;
             refresh(&weak, &mut s);
