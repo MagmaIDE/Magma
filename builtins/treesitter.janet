@@ -8,6 +8,12 @@
 # Registered tree-sitter languages: lang-name → grammar-path
 (def *ts-grammars* @{})
 
+# Bundled plugins root (set by plugin/bootstrap) for shared prebuilt grammars.
+(var *ts-bundled-plugins-root* nil)
+
+(defn ts/set-bundled-plugins-root [path]
+  (set *ts-bundled-plugins-root* path))
+
 # Per-mode tree-sitter highlight queries: mode-name → query source.
 (def *ts-mode-queries* @{})
 
@@ -31,14 +37,22 @@
 # applies).
 (defn ts/grammar-lib-path
   [root lang]
-  (def path
-    (string root "/grammars/tree-sitter-" lang
-            "." (case (os/which)
-                  :macos "dylib"
-                  :windows "dll"
-                  :mingw "dll"
-                  "so")))
-  (when (ts-grammar-file? path) path))
+  (def ext (case (os/which)
+             :macos "dylib"
+             :windows "dll"
+             :mingw "dll"
+             "so"))
+  (def wasm-rel (string "/grammars/tree-sitter-" lang ".wasm"))
+  (def nat-rel (string "/grammars/tree-sitter-" lang "." ext))
+  (def home (os/getenv "HOME" ""))
+  (def b (and *ts-bundled-plugins-root* (> (length *ts-bundled-plugins-root*) 0) *ts-bundled-plugins-root*))
+  (find |(and $ (ts-grammar-file? $))
+        @[(string root wasm-rel)
+          (string root nat-rel)
+          (when b (string b "/" lang wasm-rel))
+          (when b (string b "/" lang nat-rel))
+          (when (> (length home) 0) (string home "/.config/magma/grammars/tree-sitter-" lang ".wasm"))
+          (when (> (length home) 0) (string home "/.config/magma/grammars/tree-sitter-" lang "." ext))]))
 
 # Resolve a mode (or language id) to a grammar loaded in the registry,
 # loading it from *ts-grammars* on first use.  Returns nil when no grammar
@@ -132,6 +146,9 @@
   (def query (get *ts-mode-queries* lang))
   (when (nil? query) (break))
   (ts/ensure-language buf-id lang)
+  # When no tree-sitter grammar backs this buffer, leave the native fallback
+  # highlighter's syntax layer untouched instead of wiping it blank.
+  (unless (try (ts/has-tree? buf-id) ([_] false)) (break))
   (def result (try
     (ts/highlight buf-id query)
     ([e]

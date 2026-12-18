@@ -80,6 +80,18 @@
 
 # ── Startup ──────────────────────────────────────────────────────────────────
 
+(defn- find-bundled-plugins-root [cwd]
+  (def exe (or (try (editor/exe-path) ([_] nil)) ""))
+  (def parts (if (> (length exe) 0) (string/split "/" exe) @[]))
+  (def exe-dir (when (> (length parts) 1)
+                 (string/join (array/slice parts 0 (- (length parts) 1)) "/")))
+  (def repo-dir (when (> (length parts) 3)
+                  (string/join (array/slice parts 0 (- (length parts) 3)) "/")))
+  (find |(and $ (dir-exists? $))
+        @[(string cwd "/plugins")
+          (when exe-dir (string exe-dir "/plugins"))
+          (when repo-dir (string repo-dir "/plugins"))]))
+
 (defn plugin/bootstrap
   "Discover plugins from disk — nothing loads here except :core plugins,
    which enable right after discovery (they provide editor-wide surfaces
@@ -93,8 +105,10 @@
    ~/.config/magma/plugins); plugins-disabled names are never offered.
    The bundled directory is <cwd>/plugins."
   [cwd home]
+  (def bundled (or (find-bundled-plugins-root cwd) (string cwd "/plugins")))
+  (ts/set-bundled-plugins-root bundled)
   (unless (= (option/get "plugins-enabled") "false")
-    (plugin/discover (string cwd "/plugins"))
+    (plugin/discover bundled)
     (def configured (option/get "plugins-root"))
     (def user-root
       (cond
