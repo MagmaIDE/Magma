@@ -12,6 +12,7 @@ mod fs;
 mod index;
 mod install;
 mod lsp;
+mod lsp_extended;
 mod net;
 mod plugin_ipc;
 pub(crate) mod plugin_marketplace;

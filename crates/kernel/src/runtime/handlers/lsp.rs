@@ -185,6 +185,7 @@ fn handle_lsp_event(ed: &mut Editor, event: crate::semantic::Event) {
             buf_key,
             revision,
         } if revision_current(ed, buf_key, revision) => {
+            super::lsp_extended::handle_extended_response(ed, &method, &result, buf_key);
             ed.events.emit_typed(
                 keys::events::LSP_RESPONSE,
                 LspResponsePayload {

@@ -801,6 +801,12 @@ export component AppWindow inherits Window {
             MenuItem { title: "Switch Buffer…"; activated => { root.command("dialog:buffers"); } }
             MenuItem { title: "Go to Line…"; activated => { root.command("dialog:goto-line"); } }
             MenuItem { title: "Go to Definition"; activated => { root.command("goto-definition"); } }
+            MenuItem { title: "Call Hierarchy"; activated => { root.command("lsp-call-hierarchy"); } }
+            MenuItem { title: "Type Hierarchy"; activated => { root.command("lsp-type-hierarchy"); } }
+            MenuItem { title: "Document Highlight"; activated => { root.command("lsp-document-highlight"); } }
+            MenuItem { title: "Expand Selection"; activated => { root.command("lsp-selection-range"); } }
+            MenuItem { title: "Code Lens"; activated => { root.command("lsp-code-lens"); } }
+            MenuItem { title: "Pull Diagnostics"; activated => { root.command("lsp-pull-diagnostics"); } }
             MenuSeparator {}
             MenuItem { title: "Next Tab"; activated => { root.command("buffer-next"); } }
             MenuItem { title: "Previous Tab"; activated => { root.command("buffer-prev"); } }

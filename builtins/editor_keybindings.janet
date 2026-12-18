@@ -156,6 +156,13 @@
 (keymap/set "ctrl-\\" "window-vsplit" :editor)
 (keymap/set "ctrl-shift-\\" "window-split" :editor)
 
+# Extended LSP navigation
+(keymap/set "alt-shift-h" "lsp-call-hierarchy" :editor)
+(keymap/set "alt-shift-t" "lsp-type-hierarchy" :editor)
+(keymap/set "alt-shift-e" "lsp-selection-range" :editor)
+(keymap/set "alt-shift-l" "lsp-code-lens" :editor)
+(keymap/set "alt-shift-d" "lsp-document-highlight" :editor)
+
 # Session (global)
 (keymap/set "ctrl-s" "save-buffer")
 (keymap/set "ctrl-z" "undo")
