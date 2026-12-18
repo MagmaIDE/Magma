@@ -314,30 +314,6 @@ pub fn init_vm() {
         include_str!("../../../builtins/symbols.janet"),
     );
     load_builtin(
-        "builtins/inspections.janet",
-        include_str!("../../../builtins/inspections.janet"),
-    );
-    load_builtin(
-        "builtins/janet_format.janet",
-        include_str!("../../../builtins/janet_format.janet"),
-    );
-    load_builtin(
-        "builtins/janet_stubs.janet",
-        include_str!("../../../builtins/janet_stubs.janet"),
-    );
-    load_builtin(
-        "builtins/janet_hover_inlay.janet",
-        include_str!("../../../builtins/janet_hover_inlay.janet"),
-    );
-    load_builtin(
-        "builtins/janet_intel_helpers.janet",
-        include_str!("../../../builtins/janet_intel_helpers.janet"),
-    );
-    load_builtin(
-        "builtins/lang_intel.janet",
-        include_str!("../../../builtins/lang_intel.janet"),
-    );
-    load_builtin(
         "builtins/picker_sources.janet",
         include_str!("../../../builtins/picker_sources.janet"),
     );
@@ -384,6 +360,30 @@ pub fn init_vm() {
     load_builtin(
         "builtins/language.janet",
         include_str!("../../../builtins/language.janet"),
+    );
+    load_builtin(
+        "builtins/inspections.janet",
+        include_str!("../../../builtins/inspections.janet"),
+    );
+    load_builtin(
+        "builtins/janet_format.janet",
+        include_str!("../../../builtins/janet_format.janet"),
+    );
+    load_builtin(
+        "builtins/janet_stubs.janet",
+        include_str!("../../../builtins/janet_stubs.janet"),
+    );
+    load_builtin(
+        "builtins/janet_hover_inlay.janet",
+        include_str!("../../../builtins/janet_hover_inlay.janet"),
+    );
+    load_builtin(
+        "builtins/janet_intel_helpers.janet",
+        include_str!("../../../builtins/janet_intel_helpers.janet"),
+    );
+    load_builtin(
+        "builtins/lang_intel.janet",
+        include_str!("../../../builtins/lang_intel.janet"),
     );
     load_builtin(
         "builtins/lang_plugin.janet",

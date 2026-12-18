@@ -50,16 +50,6 @@
       (def text (buffer/slice buf-id 0 (buffer/len buf-id)))
       (stubs/index-workspace lang)
       (stubs/index-text lang path text)
-      (when (not (get *lsp-servers* lang))
-        (status/set-segment "lsp" (string "Janet:" lang))
-        (unless (= (option/get "inlay-hints") "false")
-          (def hints-fn (get spec :inlay-hints))
-          (def hints (if (function? hints-fn)
-                       (or (try (hints-fn buf-id path text) ([_] @[])) @[])
-                       (janet-intel/default-inlay-hints lang text)))
-          (buffer/decor-clear-layer buf-id "lsp-inlay")
-          (each h hints
-            (buffer/decor-set-inline buf-id "lsp-inlay" (in h 0) (in h 1) (in h 2) "comment-face"))))
       (when-let [analyze (get spec :analyze)]
         (def res (try (analyze buf-id path text) ([_] nil)))
         (when (dictionary? res)
@@ -70,7 +60,17 @@
           (when-let [deps (get res :dependencies)]
             (semantic/publish-dependencies path deps))
           (when-let [diags (get res :diagnostics)]
-            (semantic/publish-diagnostics (string "janet-" lang) path diags))))))
+            (semantic/publish-diagnostics (string "janet-" lang) path diags))))
+      (when (not (get *lsp-servers* lang))
+        (status/set-segment "lsp" (string "Janet:" lang))
+        (unless (= (option/get "inlay-hints") "false")
+          (def hints-fn (get spec :inlay-hints))
+          (def hints (if (function? hints-fn)
+                       (or (try (hints-fn buf-id path text) ([_] @[])) @[])
+                       (janet-intel/default-inlay-hints lang text)))
+          (buffer/decor-clear-layer buf-id "lsp-inlay")
+          (each h hints
+            (buffer/decor-set-inline buf-id "lsp-inlay" (in h 0) (in h 1) (in h 2) "comment-face"))))))
   (inspection/run-buffer buf-id))
 
 (defn lang-intel/hover-at-cursor
@@ -163,6 +163,11 @@
 (event/on "ts-tree-updated"
   (fn [ev]
     (when-let [buf-id (when-let [s (get ev :buffer-id)] (scan-number s))]
+      (lang-intel/analyze-buffer buf-id))))
+
+(event/on "file-indexed"
+  (fn [_]
+    (when-let [buf-id (buffer/current)]
       (lang-intel/analyze-buffer buf-id))))
 
 (event/on "language-unregistered"

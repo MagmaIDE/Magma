@@ -180,14 +180,14 @@
   (def root (or (try (project/root) ([_] "")) ""))
   (def key (string lang "::" root))
   (when (and (> (length root) 0) (not (get *stub-indexed-roots* key)))
-    (put *stub-indexed-roots* key true)
     (def files (or (try (project/files) ([_] @[])) @[]))
-    (def lfp (get-in (curenv) ['language-for-path :value]))
-    (var n 0)
-    (each rel files
-      (when (>= n 200) (break))
-      (when (and lfp (= (lfp rel) lang))
-        (def full (if (string/has-prefix? "/" rel) rel (string root "/" rel)))
-        (when-let [txt (try (slurp full) ([_] nil))]
-          (stubs/index-text lang rel txt)
-          (++ n))))))
+    (when (> (length files) 0)
+      (put *stub-indexed-roots* key true)
+      (var n 0)
+      (each rel files
+        (when (>= n 200) (break))
+        (when (= (language-for-path rel) lang)
+          (def full (if (string/has-prefix? "/" rel) rel (string root "/" rel)))
+          (when-let [txt (try (slurp full) ([_] nil))]
+            (stubs/index-text lang rel txt)
+            (++ n)))))))

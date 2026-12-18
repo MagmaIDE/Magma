@@ -82,7 +82,14 @@
 (event/on "buffer-created"
   (fn [data]
     (when-let [lang (plugin/language-of-path (get data :path ""))]
-      (each c (plugin/candidates-for-languages [lang])
-        (install/offer-enable
-          (get c :name) (get c :name)
-          (string "Support for " lang " files — highlighting, language server, run tasks."))))))
+      (def disabled (disabled-names))
+      (unless (some |(and (get $ :loaded) (has-value? (get $ :languages @[]) lang))
+                    (plugin/list))
+        (when-let [p (find |(and (not (get $ :loaded))
+                                 (has-value? (get $ :languages @[]) lang))
+                           (plugin/list))]
+          (def name (get p :name))
+          (unless (has-value? disabled name)
+            (when (= :ok (plugin/enable name))
+              (editor/log-message (string "[plugin] auto-enabled: " name))
+              (plugin/relight-buffers))))))))
