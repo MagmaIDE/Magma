@@ -25,6 +25,7 @@ mod navigation;
 pub(crate) mod picker;
 pub(crate) mod plugins;
 mod preview;
+pub(crate) mod remote;
 pub(crate) mod run_config;
 pub(crate) mod settings;
 mod split_dnd;
@@ -52,6 +53,7 @@ pub(crate) fn install(app: &crate::AppWindow, state: Rc<RefCell<AppState>>) {
     preview::install(app, Rc::clone(&state));
     build_tools::install(app, Rc::clone(&state));
     containers::install(app, Rc::clone(&state));
+    remote::install(app, Rc::clone(&state));
     run_config::install(app, Rc::clone(&state));
     debug::install(app, Rc::clone(&state));
     agent::install(app, Rc::clone(&state));

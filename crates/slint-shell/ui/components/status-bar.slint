@@ -83,11 +83,13 @@ export component StatusBar inherits Rectangle {
     in property <string> message;
     in property <bool> message-error: false;
     in property <string> branch;
+    in property <string> remote-label;
     in property <string> position;
     in property <string> mode;
     in property <string> encoding: "UTF-8";
     callback file-clicked();
     callback branch-clicked();
+    callback remote-clicked();
     callback position-clicked();
 
     height: Theme.status-height;
@@ -107,6 +109,15 @@ export component StatusBar inherits Rectangle {
         spacing: 2px;
 
         // ── Left: what you're editing and what's happening ──
+        StatusPill {
+            label: root.remote-label != "" ? root.remote-label : "Local";
+            tint: root.remote-label != "" ? Theme.accent : Theme.text-faint;
+            badge: root.remote-label != "";
+            clickable: true;
+            clicked => { root.remote-clicked(); }
+        }
+        StatusDivider { }
+
         if root.branch != "" : StatusPill {
             label: root.branch;
             icon: "ui/branch";

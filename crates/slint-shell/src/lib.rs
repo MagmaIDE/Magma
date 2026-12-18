@@ -244,6 +244,8 @@ pub fn run(start: StartOptions) -> Result<(), Box<dyn std::error::Error>> {
         find_regex: false,
         find_case_sensitive: false,
         find_whole_word: false,
+        remote_visible: false,
+        remote_note: String::new(),
         find_query: String::new(),
         find_replacement: String::new(),
         find_match_text: String::new(),

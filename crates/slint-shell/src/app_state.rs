@@ -214,6 +214,8 @@ pub(crate) struct AppState {
     pub(crate) find_regex: bool,
     pub(crate) find_case_sensitive: bool,
     pub(crate) find_whole_word: bool,
+    pub(crate) remote_visible: bool,
+    pub(crate) remote_note: String,
     pub(crate) find_query: String,
     pub(crate) find_replacement: String,
     pub(crate) find_match_text: String,

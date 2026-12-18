@@ -1,0 +1,212 @@
+import { Theme } from "../theme.slint";
+import { Field } from "../components/controls.slint";
+
+export struct RemoteTargetRow {
+    id: string,
+    label: string,
+    kind: string,
+    root: string,
+    connected: bool,
+}
+
+export component RemoteDialog inherits Rectangle {
+    in property <[RemoteTargetRow]> targets;
+    in property <string> active-label;
+    in-out property <string> uri-draft;
+    in property <string> status-note;
+    callback connect(string);
+    callback detect-devcontainer();
+    callback disconnect(string);
+    callback close();
+
+    background: #00000080;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: 520px;
+        height: 340px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.surface-panel;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000077;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                Text {
+                    horizontal-stretch: 1;
+                    text: "Remote Workspaces (SSH / Devcontainer / WSL)";
+                    color: Theme.text-primary;
+                    font-size: 13px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: Theme.radius;
+                    background: close-ta.has-hover ? Theme.fill : transparent;
+                    Text {
+                        text: "×";
+                        color: Theme.text-muted;
+                        font-size: 15px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    close-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+
+            if root.active-label != "" : Text {
+                text: "Connected: " + root.active-label;
+                color: Theme.success;
+                font-size: Theme.font-small;
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                Field {
+                    horizontal-stretch: 1;
+                    placeholder: "ssh://user@host:22/path  or  devcontainer://id/workspaces/app  or  wsl://Ubuntu/home/dev";
+                    font-size: 11px;
+                    text <=> root.uri-draft;
+                    accepted => { root.connect(root.uri-draft); }
+                }
+                Rectangle {
+                    width: 76px;
+                    height: Theme.control-height;
+                    border-radius: Theme.radius;
+                    background: Theme.accent;
+                    Text {
+                        text: "Connect";
+                        color: #ffffff;
+                        font-size: Theme.font-small;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.connect(root.uri-draft); }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    height: 26px;
+                    width: 148px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: dc-ta.has-hover ? Theme.fill : Theme.surface;
+                    Text {
+                        text: "Detect Devcontainer";
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-small;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    dc-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.detect-devcontainer(); }
+                    }
+                }
+                Rectangle {
+                    height: 26px;
+                    width: 116px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: disc-ta.has-hover ? Theme.fill : Theme.surface;
+                    Text {
+                        text: "Disconnect All";
+                        color: Theme.danger;
+                        font-size: Theme.font-small;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    disc-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.disconnect(""); }
+                    }
+                }
+            }
+
+            if root.status-note != "" : Text {
+                text: root.status-note;
+                color: Theme.text-muted;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.surface;
+
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 4px;
+                    alignment: start;
+
+                    if root.targets.length == 0 : Text {
+                        text: "No remote workspaces registered yet.";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-small;
+                    }
+
+                    for t in root.targets : HorizontalLayout {
+                        height: 24px;
+                        spacing: 8px;
+                        Text {
+                            text: "[" + t.kind + "] " + t.label + " — " + t.root;
+                            color: t.connected ? Theme.success : Theme.text-secondary;
+                            font-family: Theme.font-mono;
+                            font-size: 10px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        if t.connected : Rectangle {
+                            width: 72px;
+                            height: 20px;
+                            border-radius: Theme.radius;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            background: Theme.fill-muted;
+                            Text {
+                                text: "Disconnect";
+                                color: Theme.text-primary;
+                                font-size: 9px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.disconnect(t.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

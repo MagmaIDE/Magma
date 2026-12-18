@@ -467,6 +467,9 @@ pub(super) fn install(app: &AppWindow, state: Rc<RefCell<AppState>>) {
                 "dialog:run-configs" => {
                     crate::actions::run_config::open(&mut s);
                 }
+                "dialog:remote" => {
+                    crate::actions::remote::open(&mut s);
+                }
                 c if c.starts_with("settings:") || c.starts_with("dialog:") => {
                     settings::command(&weak, &mut s, &command);
                 }
