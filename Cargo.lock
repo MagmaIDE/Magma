@@ -3329,9 +3329,11 @@ dependencies = [
  "notify",
  "pdf-extract",
  "portable-pty",
+ "profiler",
  "project",
  "pty",
  "regex",
+ "remote",
  "ropey",
  "row_layout",
  "run_config",
@@ -5078,6 +5080,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "profiler"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5457,6 +5467,14 @@ name = "regex-syntax"
 version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
+
+[[package]]
+name = "remote"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "renderdoc-sys"

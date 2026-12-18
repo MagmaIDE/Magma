@@ -96,4 +96,3 @@
       # on every change; servers debounce on their side.
       (lsp/semantic-tokens lang-id buf-id))))
 
-(print "lsp-sync loaded")
